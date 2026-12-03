@@ -39,6 +39,10 @@ GitHub Actions remains the preferred verifier and long-running repository-native
 
 The primary operator rule is simple: live GitHub state is authoritative, and an uncertain write is never blindly retried.
 
+## Repository-native cloud execution
+
+The isolated CEP_RELEASE route uses authenticated GitHub Actions MCP and the target repository's own Windows runner. It does not replace the existing CEP/Jules adapter. See [`docs/REPOSITORY_NATIVE_CLOUD_EXECUTION.md`](docs/REPOSITORY_NATIVE_CLOUD_EXECUTION.md) for the bounded plan/receipt protocol.
+
 ## Start here
 
 Choose the manual that matches the job:
