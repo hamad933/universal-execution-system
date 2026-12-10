@@ -4,8 +4,12 @@ on:
     inputs:
       stage:
         type: choice
-        options: [dependencies, provider, http]
-        default: provider
+        options: [dependencies, provider, http, mounted]
+        default: mounted
+      residual_case:
+        type: choice
+        options: [spatial-ack-recovery, spatial-history-durability, writer-b-context, reference-move, large-transfer]
+        default: spatial-ack-recovery
 permissions:
   contents: read
 jobs:
@@ -43,4 +47,12 @@ jobs:
         shell: pwsh
         run: |
           node --expose-gc cep-qualification/ues-http-proof.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run exact mounted CEP residual proof
+        if: inputs.stage == 'mounted'
+        shell: pwsh
+        env:
+          CEP_CASE: ${{ inputs.residual_case }}
+        run: |
+          node cep-qualification/ues-mounted-proof.mjs $env:CEP_CASE
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
