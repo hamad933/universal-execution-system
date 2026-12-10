@@ -140,7 +140,8 @@ body .stickyhost{z-index:215}
 /* C41 serial convergence: the shared rail also precedes donor-owned docScroll.
    Reserve its height in that real content host; nested domain tabs must never
    compete with the pane reveal controls for the same pointer hit area. */
-#centerPane>.docscroll,#centerPane>#notesManager{padding-block-start:44px;box-sizing:border-box}
+#centerPane>.docscroll{margin-block-start:44px;padding-block-start:0;box-sizing:border-box}
+#centerPane>#notesManager{padding-block-start:44px;box-sizing:border-box}
 
 /* Final preference projection: inherit the existing theme palette in shared chrome. */
 html[data-theme] #leftPane .phead h2,html[data-theme] #rightPane .phead h2{color:var(--text)!important}

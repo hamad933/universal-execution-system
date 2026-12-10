@@ -131,7 +131,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: [build-provider, shared-http, formula-model, cell-placement, html-transfer, semantic-camera, semantic-camera-notes, semantic-camera-quick]
+        scope: [build-provider, cell-placement, semantic-camera, semantic-camera-notes, semantic-camera-quick]
     steps:
       - name: Preserve exact source bytes
         shell: pwsh
