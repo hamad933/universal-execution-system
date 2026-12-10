@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {spatialClipboardSession,spatialClipboardIntent,recordSpatialClipboardMutation,reconcileSpatialClipboard,settleSpatialTransferPresentation} from '../dist/foundation/spatial/clipboard-session.js';
+const owner={},session=spatialClipboardSession(owner,'visualize'),other=spatialClipboardSession(owner,'enterprise');
+assert.equal(spatialClipboardSession(owner,'visualize'),session);assert.notEqual(session,other);
+const capture={intent:'cut',fragment:Object.freeze({id:'source'})};session.capture=capture;const result={ok:true,refs:[{kind:'node',id:'source'}]};
+assert.equal(spatialClipboardIntent(capture),'cut');recordSpatialClipboardMutation(capture,'cut',result,'map');
+assert.throws(()=>recordSpatialClipboardMutation(capture,'cut',result,'map'),/ALREADY_PENDING/);
+let calls=0;const mismatch=await reconcileSpatialClipboard(capture,'other',()=>{calls++;});assert.equal(mismatch.ok,false);assert.equal(calls,0);
+const uncertain=await reconcileSpatialClipboard(capture,'map',async()=>{calls++;throw Error('lost acknowledgement');});assert.equal(uncertain.persistencePending,true);assert.equal(spatialClipboardIntent(capture),'cut');assert.equal(capture.pending.result,result);
+const newer={ok:true,persisted:false,persistedCapturedState:true,readback:true},durable={ok:true,persisted:true,readback:true};
+const unproven={ok:true,persisted:false,persistedCapturedState:true,readback:false};const denied=await reconcileSpatialClipboard(capture,'map',async()=>{calls++;return unproven;});assert.equal(denied.ok,false);assert.equal(capture.pending.result,result);assert.equal(spatialClipboardIntent(capture),'cut');
+const settled=await reconcileSpatialClipboard(capture,'map',async()=>{calls++;return newer;});assert.equal(settled.ok,true);assert.equal(calls,3);assert.equal(settled.receipt.persisted,false);assert.equal(settled.receipt.persistedCapturedState,true);assert.equal(capture.pending,null);assert.equal(spatialClipboardIntent(capture),'copy');assert.equal(capture.fragment.id,'source');
+for(let i=0;i<2;i++){const copied={ok:true,refs:[{kind:'node',id:'new-'+i}]};recordSpatialClipboardMutation(capture,spatialClipboardIntent(capture),copied,'map');assert.equal((await reconcileSpatialClipboard(capture,'map',async()=>durable)).ok,true);assert.equal(spatialClipboardIntent(capture),'copy');}
+const fresh={intent:'cut'};session.capture=fresh;assert.equal(spatialClipboardIntent(fresh),'cut');assert.equal(spatialClipboardIntent(capture),'copy');recordSpatialClipboardMutation(fresh,'cut',result,'map');const pending=await reconcileSpatialClipboard(fresh,'map',async()=>({...newer,persistedCapturedState:false}));assert.equal(pending.ok,false);assert.equal(pending.persistencePending,true);assert.equal(spatialClipboardIntent(fresh),'cut');assert.equal((await reconcileSpatialClipboard(fresh,'map',async()=>durable)).ok,true);
+const faults={intent:'cut'};recordSpatialClipboardMutation(faults,'cut',result,'map');let saves=0,reports=[];
+const transfer=await settleSpatialTransferPresentation(faults,'map',async()=>{saves++;return durable;},()=>true,()=>{throw Error('render failure');},s=>reports.push(s),()=>{throw Error('focus failure');});
+assert.equal(transfer.ok,true);assert.equal(transfer.presentationReceipt,'PRESENTATION_FAILED');assert.equal(saves,1);assert.equal(faults.pending,null);assert.equal(spatialClipboardIntent(faults),'copy');assert.deepEqual(reports,['render failure','focus failure']);
+console.log('PASS spatial clipboard lifecycle: owner/session isolation, unconfirmed retry without mutation, latest capture reconciliation, repeat copy, fresh cut, scope guard');
