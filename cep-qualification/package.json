@@ -1,0 +1,21 @@
+{
+  "name": "cep-private-release",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node tools/serve.mjs --port 4173 --host 127.0.0.1",
+    "runtime:local": "node stack/local-runtime/server.mjs",
+    "build:modules": "node tools/build-runtime.mjs && node stack/native-typescript/foundation/operational/xterm-runtime-assets.mjs",
+    "build:full": "python tools/extract_donor.py && node tools/build-runtime.mjs && node stack/native-typescript/foundation/operational/xterm-runtime-assets.mjs"
+  },
+  "engines": {
+    "node": "22.16.0"
+  },
+  "dependencies": {
+    "@xterm/xterm": "6.0.0",
+    "marked": "18.4.0",
+    "node-pty": "1.1.0",
+    "prismjs": "1.30.0"
+  }
+}
