@@ -1,0 +1,34 @@
+{
+  "source_commit": "5543aeb44ace39213401a744705721b450e9ed04",
+  "scope": "SCOPED_PLACEMENT_COMPONENT_TEST_ONLY",
+  "files": [
+    {
+      "path": "dist/foundation/spatial/working-presentation.js",
+      "blob": "a364d3ef1e5597d9ff83efee679e5dc4d135cee4"
+    },
+    {
+      "path": "dist/foundation/spatial/interaction-kernel.js",
+      "blob": "5fd3c9e911f121250e5750573c19e8457a083f58"
+    },
+    {
+      "path": "dist/foundation/spatial/collections.js",
+      "blob": "522449efd7ad6e63cc45a62af86ca8dfc95f6990"
+    },
+    {
+      "path": "dist/foundation/global/drop-indicator.js",
+      "blob": "652b3efcf728f9d2e34e612427f04a6cbda3dfcc"
+    },
+    {
+      "path": "dist/foundation/global/input-direction.js",
+      "blob": "7086d9d2d3fd3c8aa0683eb682e8f695901406d8"
+    },
+    {
+      "path": "dist/foundation/contracts/platform-input-direction-bridge.js",
+      "blob": "b45e30fc0d3d2a5d174e9e45936715eae59396cc"
+    },
+    {
+      "path": "dist/foundation/global/rendered-text.js",
+      "blob": "6a20eaad0c12a7c88a3763a8f4955837351bc40a"
+    }
+  ]
+}

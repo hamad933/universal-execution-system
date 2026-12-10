@@ -4,40 +4,20 @@ on:
 permissions:
   contents: read
 jobs:
-  windows-runtime-probe:
-    name: Isolated Windows runtime availability
+  cep-component:
     if: github.actor == github.repository_owner
     runs-on: windows-2025
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
-      - name: Prove Windows startup
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          if ($env:RUNNER_OS -cne 'Windows') { throw 'Expected Windows runner' }
-          Write-Output 'UES_WINDOWS_START_PASS'
-          Write-Output $PSVersionTable.PSVersion
-          git --version
-          if ($LASTEXITCODE -ne 0) { throw 'Git unavailable' }
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Test isolated runtime capabilities without private inputs
+      - name: Execute source-exact isolated placement test
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
-          node --input-type=module -e "import {DatabaseSync} from 'node:sqlite'; const db=new DatabaseSync(':memory:'); db.exec('CREATE TABLE t(x INTEGER); BEGIN; INSERT INTO t VALUES(42); COMMIT;'); if(db.prepare('SELECT x FROM t').get().x!==42) throw Error('SQLITE_READBACK'); db.close(); console.log('UES_SQLITE_TRANSACTION_PASS',process.version);"
-          if ($LASTEXITCODE -ne 0) { throw 'SQLite runtime probe failed' }
-          $chrome = Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'
-          if (!(Test-Path -LiteralPath $chrome -PathType Leaf)) { throw 'Chrome executable unavailable' }
-          Write-Output 'UES_CHROME_EXECUTABLE_PRESENT'
-          $temp = Join-Path $env:RUNNER_TEMP ('ues-probe-' + [Guid]::NewGuid().ToString('N'))
-          try {
-            [IO.Directory]::CreateDirectory($temp) | Out-Null
-            $file = Join-Path $temp 'test.txt'
-            [IO.File]::WriteAllText($file,'UES_PROBE')
-            if ([IO.File]::ReadAllText($file) -cne 'UES_PROBE') { throw 'Filesystem readback failed' }
-            Write-Output 'UES_WINDOWS_FILESYSTEM_PASS'
-          } finally {
-            if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Recurse -Force }
-          }
+          node cep-execution-probe/proof.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
