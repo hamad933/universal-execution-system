@@ -1,6 +1,6 @@
 {
-  "commit": "8377ef2c26c5a58572bafc5fec1c92c4767e03db",
-  "tree": "a16de3117da5b5f4cd65d4eda9034c85d993ec5a",
+  "commit": "3bd852b21b8bf82c6c402b9b043fd64d7b33e40b",
+  "tree": "3c3979a87df14dbee7fbfd0f1a1360e3127875ce",
   "files": [
     {
       "path": ".env.example",
@@ -1799,7 +1799,7 @@
     },
     {
       "path": "scripts/chrome-cdp-smoke.mjs",
-      "blob": "5a7e73e2e270b66c30b7af469abf68df4146c812",
+      "blob": "a82b649531c04d7a4d27a6ad4ab27e94f6ed20e5",
       "size": 108288
     },
     {

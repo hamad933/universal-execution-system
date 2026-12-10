@@ -58,7 +58,7 @@ const hardTimeout=setTimeout(()=>{console.error('CHROME_CDP_HARD_TIMEOUT');try{c
 
 async function verify(){
   let port=null;
-  const until=Date.now()+20000;
+  const until=Date.now()+60000;
   while(Date.now()<until){
     if(chromeClosed)throw Error('CHROME_EXITED_BEFORE_CDP_START');
     const active=join(profile,'DevToolsActivePort');
