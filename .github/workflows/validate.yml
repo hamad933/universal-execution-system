@@ -14,6 +14,9 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 25
     steps:
+      - name: Preserve exact source bytes on isolated checkout
+        shell: pwsh
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}

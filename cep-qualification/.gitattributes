@@ -1,0 +1,2 @@
+# Qualification mirror is byte-exact; never normalize its source files.
+* -text
