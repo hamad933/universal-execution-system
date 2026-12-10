@@ -46,7 +46,7 @@ async function transferCutFinished(){
 }
 async function transferTarget(seed,noteId=null){
  const f=window.CEPFoundation,a=noteId?f.noteRuntime.documentAdapter(noteId):f.structured;
- f.preferences.setMany({autosave:false,recoveryEnabled:false,richPaste:true,clipboardMode:'formatted'},f.workspace.scope||'global');f.workspace.applyPreferences();
+ f.preferences.setMany({autosave:false,recoveryEnabled:false},f.workspace.scope||'global');if(f.preferences.isApplicable('richPaste')&&f.preferences.isApplicable('clipboardMode'))f.preferences.setMany({richPaste:true,clipboardMode:'formatted'},f.workspace.scope||'global');f.workspace.applyPreferences();
  if(!noteId)f.api.setMode('edit');
  const anchor=crypto.randomUUID();
  a.transact('Isolated target anchor',doc=>{doc.blocks.push({id:anchor,type:'paragraph',html:'Paste destination'});});
