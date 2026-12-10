@@ -4,7 +4,7 @@ on:
     inputs:
       stage:
         type: choice
-        options: [dependencies, provider, http, mounted, ack-matrix, snapshot, build]
+        options: [dependencies, provider, http, mounted, ack-matrix, snapshot, build, light-qualification, installer-snapshot]
         default: mounted
       residual_case:
         type: choice
@@ -92,3 +92,34 @@ jobs:
             throw 'DETERMINISTIC_PRODUCT_BUILD_MISMATCH'
           }
           Write-Host 'PASS_UES_DETERMINISTIC_PRODUCT_BUILD'
+
+      - name: Run exact existing release-light seed setup and HTTP owner
+        if: inputs.stage == 'light-qualification'
+        working-directory: cep-qualification
+        shell: pwsh
+        run: |
+          python ../ues-light-qualification.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Return qualified light manifest and seed
+        if: inputs.stage == 'light-qualification'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cep-light-qualification
+          path: ${{ runner.temp }}/cep-light-qualification
+          if-no-files-found: error
+          retention-days: 7
+      - name: Return exact cumulative delta before bytes
+        if: inputs.stage == 'installer-snapshot'
+        shell: pwsh
+        run: |
+          git archive --format=zip --output="$env:RUNNER_TEMP/cep-installer-base.zip" HEAD cep-installer-base
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-FileHash "$env:RUNNER_TEMP/cep-installer-base.zip" -Algorithm SHA256
+      - name: Upload cumulative delta before bytes
+        if: inputs.stage == 'installer-snapshot'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cep-installer-base
+          path: ${{ runner.temp }}/cep-installer-base.zip
+          if-no-files-found: error
+          retention-days: 7
