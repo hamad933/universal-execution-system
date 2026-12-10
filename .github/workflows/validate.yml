@@ -8,7 +8,7 @@ on:
         default: mounted
       residual_case:
         type: choice
-        options: [spatial-ack-recovery, spatial-history-durability, writer-b-context, reference-move, large-transfer, qualified-reference]
+        options: [spatial-ack-recovery, spatial-history-durability, writer-b-context, reference-move, large-transfer, qualified-reference, preferences-ui, inert-hosts, formula-ui, formula-model, cut-camera-boundary-fallback, cut-camera-sticky-parity, semantic-camera, semantic-camera-notes, semantic-camera-quick, cell-placement, html-transfer]
         default: spatial-ack-recovery
 permissions:
   contents: read
