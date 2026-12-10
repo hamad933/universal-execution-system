@@ -287,7 +287,7 @@ export class StructuredClipboardTrustOwner{
       const admitted=this.compatibility(converted.payload);if(!admitted.enabled)throw clipboardError(admitted.code,admitted.reason);
       const occupied=this._occupiedIds(snapshot.blocks),allocateId=()=>{let value;do{value=crypto.randomUUID();}while(occupied.has(value));occupied.add(value);return value;};
       const sameTable=source.documentId===snapshot.id&&table.id===target.tableId,referenceSource=sameTable?settledCellReferenceSources.get(portable):null;
-      result=pasteCellClipboard(snapshot.blocks,referenceSource||table,selection?.cellIds||table.children.map(cell=>cell.id),target.tableId,target.cellIds,{allocateId,gap:target.gap||null,sameTable,localReferenceSource:!!referenceSource,origin:referenceSource?{rowOffset:0,columnOffset:0}:{rowOffset:selection?.rowOffset??0,columnOffset:selection?.columnOffset??0}});
+      result=pasteCellClipboard(snapshot.blocks,referenceSource||table,selection?.cellIds||table.children.map(cell=>cell.id),target.tableId,target.cellIds,{allocateId,gap:target.gap||null,sameTable,localReferenceSource:!!referenceSource,referenceScope:{source,target:{documentId:snapshot.id,domainKind:this.domainKind}},origin:referenceSource?{rowOffset:0,columnOffset:0}:{rowOffset:selection?.rowOffset??0,columnOffset:selection?.columnOffset??0}});
     }
     const validation=this.treeKernel.validate(result.blocks);if(!validation.ok)throw clipboardError(validation.issues[0]?.code||'TABLE_PASTE_INVALID');
     if(move&&this.#cellRecoveryBoundary){
@@ -583,7 +583,7 @@ export class StructuredClipboardTrustOwner{
     catch(error){if(this.#preparedMove===plan)this.#preparedMove=null;throw error;}
   }
   _occupiedIds(blocks){const ids=new Set();this.treeKernel.walk(blocks,block=>{ids.add(block.id);for(const id of tableIdentities(block))ids.add(id);});return ids;}
-  _reseed(blocks,occupied,allocateId=null){
+  _reseed(blocks,occupied,allocateId=null,referenceScope=null){
     const created=[],mapping={};
     const allocate=sourceId=>{
       for(let attempt=0;attempt<10000;attempt++){
@@ -592,7 +592,7 @@ export class StructuredClipboardTrustOwner{
       }
       throw clipboardError('IDENTITY_PROVIDER_FAILED','Clipboard identity provider could not allocate a unique identity');
     };
-    const copied=reseedStructuredBlocks(blocks,sourceId=>{const id=allocate(sourceId);mapping[sourceId]=id;return id;});
+    const copied=reseedStructuredBlocks(blocks,sourceId=>{const id=allocate(sourceId);mapping[sourceId]=id;return id;},referenceScope);
     return {blocks:copied,created,mapping};
   }
   _target(targetOrIndex,document){
@@ -610,7 +610,7 @@ export class StructuredClipboardTrustOwner{
       if(identities.some(id=>occupied.has(id)))throw clipboardError('STRUCTURED_MOVE_IDENTITY_OCCUPIED');
       for(const id of identities)occupied.add(id);
       reseeded={blocks:clone(move.payload.blocks),created:[],mapping:Object.fromEntries(identities.map(id=>[id,id])),moved:identities};
-    }else reseeded={...this._reseed(value.blocks,occupied,context.allocateId),moved:[]};
+    }else reseeded={...this._reseed(value.blocks,occupied,context.allocateId,{source:value.source,target:{documentId:before.id,domainKind:this.domainKind}}),moved:[]};
     const baseTarget=this._target(targetOrIndex,before);
     const merged=planStructuredClipboardInsertion(before.blocks,baseTarget,reseeded.blocks,{treeKernel:this.treeKernel,mutationKernel:this.mutationKernel,clone,occupied,inlinePlacement:context.inlinePlacement,sanitize:html=>this.richContentOwner.sanitizeInline(html)});
     if(!merged.ok)throw clipboardError(merged.code,merged.reason);

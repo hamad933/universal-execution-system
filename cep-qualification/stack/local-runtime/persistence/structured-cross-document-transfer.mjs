@@ -3,7 +3,7 @@ import {STRUCTURED_MUTATION_KERNEL,STRUCTURED_TREE_KERNEL,cloneStructuredValue} 
 import {planStructuredClipboardInsertion,collectStructuredCutRoots} from '../../../dist/foundation/structured/clipboard-placement.js';
 import {compatibleStructuredMoveDomains} from '../../../dist/foundation/structured/clipboard-contract.js';
 import {tableIdentities} from '../../../dist/foundation/structured/table.js';
-import {structuredAnchorHrefs,structuredLocalAnchorId} from '../../../dist/foundation/structured/sanitization-policy.js';
+import {structuredAnchorHrefs,structuredLocalAnchorId,structuredQualifiedReference,remapStructuredQualifiedAnchors} from '../../../dist/foundation/structured/sanitization-policy.js';
 import {readCellCutIdentity,clearCellClipboard,cellClipboardTable,planCrossCellMove,rebaseCellCutBefore} from '../../../dist/foundation/structured/cell-clipboard.js';
 import {canonicalJson,sha256} from './structured-write-provider-preparation.mjs';
 import {encodeIndependentPayload} from './structured-revision-storage.mjs';
@@ -48,17 +48,32 @@ function hasInboundLocalAnchor(blocks,moved){
   }
   return false;
 }
-function hasContextualReference(blocks,allowLocal=false){
+function hasContextualReference(blocks,allowLocal=false,qualified=()=>false){
   const pending=[...blocks],localIds=allowLocal?blockAnchorIds(blocks):new Set();
   const coTravel=value=>{const target=structuredLocalAnchorId(value);return !!target&&localIds.has(target);};
   const external=value=>{try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)&&!!url.hostname&&!['localhost','127.0.0.1','[::1]'].includes(url.hostname)&&!url.searchParams.has('sourceDocumentId');}catch{return false;}};
   while(pending.length){
     const b=pending.pop(),links=blockReferenceHrefs(b).map(value=>value.trim());
-    if(b.type==='reference'&&(!links.length||links.some(value=>!external(value)&&!coTravel(value))))return true;
-    if(links.some(value=>/^(?:#|cep:|\/|\.{1,2}\/)/i.test(value)&&!coTravel(value)))return true;
+    if(b.type==='reference'&&(!links.length||links.some(value=>!external(value)&&!coTravel(value)&&!qualified(value))))return true;
+    if(links.some(value=>structuredQualifiedReference(value)?!qualified(value):/^(?:#|cep:|\/|\.{1,2}\/|\?)/i.test(value)&&!coTravel(value)))return true;
     pending.push(...(b.children||[]));
   }
   return false;
+}
+// Resolve the existing canonical identity lineage; never scan other documents.
+function referenceSurface(provider,documentId){
+ const row=provider.documentProvenance(documentId),prov=row?.provenance||{},kind=row?.source_kind;
+ if(kind==='learn')return 'learn';
+ if(kind!=='cep-note'&&kind!=='notes'&&(kind==='library'||prov.surface==='library'||prov.domainKind==='library')&&(!prov.surface||prov.surface==='library'))return 'library';
+ return null;
+}
+export function resolveStructuredReferenceTarget(provider,{documentId,surface,blockId}={},beforeDocuments=null){
+ if(!id(documentId)||!id(blockId)||!['library','learn'].includes(surface)||referenceSurface(provider,documentId)!==surface)return fail('REFERENCE_SOURCE_KIND_OR_PERMISSION_INVALID');
+ const custody=provider.connection.prepare('SELECT holder_document_id FROM structured_transfer_custody WHERE document_id=? AND identity_id=?').get(documentId,blockId),holder=custody?custody.holder_document_id:documentId;
+ if(!holder)return fail('REFERENCE_SOURCE_BLOCK_UNAVAILABLE');
+ const holderSurface=referenceSurface(provider,holder),read=holderSurface&&(beforeDocuments?.get(holder)||provider.readCommitted(holder));
+ if(!read||!STRUCTURED_TREE_KERNEL.findRef(read.document.blocks,blockId))return fail('REFERENCE_SOURCE_BLOCK_UNAVAILABLE');
+ return {ok:true,documentId:holder,surface:holderSurface,blockId,revisionId:read.revisionId,rebound:holder!==documentId};
 }
 function eligibleDocument(provider,document,domainKind){
   const meta=provider.documentProvenance(document.id);
@@ -280,7 +295,15 @@ export function transferCommittedCut(provider,input={}){
     const moved=transferIdentities(pre.fragment),occupied=transferIdentities(target.document.blocks);
     if([...moved].some(value=>occupied.has(value)))return fail('STRUCTURED_MOVE_IDENTITY_OCCUPIED');
     const localAnchorTravel=['library','learn'].includes(input.domainKind)&&['library','learn'].includes(input.targetDomainKind??input.domainKind);
-    if(hasContextualReference(pre.fragment,localAnchorTravel)||hasInboundLocalAnchor(pre.sourceBefore.blocks,moved))return fail('STRUCTURED_MOVE_REFERENCE_CUSTODY_REQUIRED');
+    const beforeDocuments=new Map([[input.sourceDocumentId,{document:pre.sourceBefore,revisionId:pre.saved.revisionId}],[input.targetDocumentId,target]]),qualifiedCache=new Map();
+    const qualified=value=>{
+      const ref=localAnchorTravel&&structuredQualifiedReference(value);if(!ref)return false;
+      const key=JSON.stringify(ref);if(!qualifiedCache.has(key))qualifiedCache.set(key,ref.blockId?resolveStructuredReferenceTarget(provider,ref,beforeDocuments):{ok:referenceSurface(provider,ref.documentId)===ref.surface});
+      return qualifiedCache.get(key).ok;
+    };
+    // Qualified references retain their literal target identity, which is
+    // resolved through the same atomic custody ledger after moves and swaps.
+    if(hasContextualReference(pre.fragment,localAnchorTravel,qualified)||hasInboundLocalAnchor(pre.sourceBefore.blocks,moved))return fail('STRUCTURED_MOVE_REFERENCE_CUSTODY_REQUIRED');
     const movedBlocks=[...pre.fragment];while(movedBlocks.length){const block=movedBlocks.pop();if(block.readerReference)return fail('STRUCTURED_MOVE_REFERENCE_CUSTODY_REQUIRED');movedBlocks.push(...(block.children||[]));}
     const references=prepareReferenceMoves(db,{sourceId:input.sourceDocumentId,targetId:input.targetDocumentId,sourceDomain:input.domainKind,targetDomain:input.targetDomainKind??input.domainKind,moved});
     if(!references.ok)return references;
@@ -291,7 +314,7 @@ export function transferCommittedCut(provider,input={}){
       blocks=result.blocks;sourceBlocks=result.sourceBlocks;cellIds=result.cellIds;reverseMoved=transferIdentities(result.displaced);
       const sourceOccupied=transferIdentities(pre.sourceBefore.blocks);
       if([...reverseMoved].some(value=>sourceOccupied.has(value)||moved.has(value)))return fail('STRUCTURED_MOVE_IDENTITY_OCCUPIED');
-      if(hasContextualReference(result.displaced,localAnchorTravel)||hasInboundLocalAnchor(target.document.blocks,reverseMoved))return fail('STRUCTURED_MOVE_REFERENCE_CUSTODY_REQUIRED');
+      if(hasContextualReference(result.displaced,localAnchorTravel,qualified)||hasInboundLocalAnchor(target.document.blocks,reverseMoved))return fail('STRUCTURED_MOVE_REFERENCE_CUSTODY_REQUIRED');
       const reverseForest=[...result.displaced];while(reverseForest.length){const block=reverseForest.pop();if(block.readerReference)return fail('STRUCTURED_MOVE_REFERENCE_CUSTODY_REQUIRED');reverseForest.push(...(block.children||[]));}
       reverseReferences=prepareReferenceMoves(db,{sourceId:input.targetDocumentId,targetId:input.sourceDocumentId,sourceDomain:input.targetDomainKind??input.domainKind,targetDomain:input.domainKind,moved:reverseMoved});
       if(!reverseReferences.ok)return reverseReferences;
@@ -307,6 +330,26 @@ export function transferCommittedCut(provider,input={}){
       if(!result.ok)return fail(result.code||'STRUCTURED_MOVE_TARGET_INVALID');
       blocks=result.blocks;inserted=pre.meta.roots;
     }
+    // Rebase only references whose link and target are both travelling.
+    // Other qualified references stay literal and resolve their stable
+    // historical document/identity pair through the custody ledger.
+    const rebindForest=(forest,travelling,documentId,surface)=>{
+      if(!localAnchorTravel||!travelling.size)return forest;
+      const pending=[...forest];
+      while(pending.length){
+        const block=pending.pop();
+        if(travelling.has(block.id))for(const field of ['html','titleHtml','contentHtml'])if(typeof block[field]==='string'&&block[field].includes('sourceDocumentId')){
+          block[field]=remapStructuredQualifiedAnchors(block[field],ref=>{
+            const found=qualifiedCache.get(JSON.stringify(ref));
+            return found?.ok&&travelling.has(ref.blockId)?{surface,documentId,blockId:ref.blockId}:null;
+          });
+        }
+        pending.push(...(block.children||[]));
+      }
+      return forest;
+    };
+    blocks=rebindForest(blocks,moved,input.targetDocumentId,input.targetDomainKind??input.domainKind);
+    if(sourceBlocks)sourceBlocks=rebindForest(sourceBlocks,reverseMoved,input.sourceDocumentId,input.domainKind);
     const prepared=[],read=db.prepare('SELECT origin_document_id,holder_document_id FROM structured_transfer_custody WHERE document_id=? AND identity_id=?');
     for(const [identities,fromId,toId] of [[moved,input.sourceDocumentId,input.targetDocumentId],[reverseMoved,input.targetDocumentId,input.sourceDocumentId]])for(const identityId of identities){
       const from=read.get(fromId,identityId),to=read.get(toId,identityId),originDocumentId=from?.origin_document_id||fromId;

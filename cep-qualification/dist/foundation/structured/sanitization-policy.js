@@ -31,7 +31,7 @@ function inlineStyleMarks(style            )         {
   if(decoration.includes('line-through'))marks.push('s');
   return marks;
 }
-const safeHref=value=>{const v=String(value||'').trim();return /^(?:https?:\/\/|\/|#)/i.test(v)&&!/^(?:javascript|vbscript|data):/i.test(v)?v:null};
+const safeHref=value=>{const v=String(value||'').trim();return (/^(?:https?:\/\/|\/|#)/i.test(v)||v.startsWith('?')&&structuredQualifiedReference(v))&&!/^(?:javascript|vbscript|data):/i.test(v)?v:null};
 
 // Inspect actual HTML syntax, never the authored text between tags.
 const htmlTokenPattern=()=>/<!--[\s\S]*?(?:-->|$)|<\/?[a-zA-Z][a-zA-Z0-9:-]*(?:[^"'<>]|"[^"]*"|'[^']*')*>/g;
@@ -56,6 +56,28 @@ export function structuredAnchorHrefs(html){
 export function structuredLocalAnchorId(href){
   const value=String(href??'').trim();if(!value.startsWith('#block-')||value.length===7)return null;
   try{return decodeURIComponent(value.slice(7));}catch{return null;}
+}
+// Only the existing canonical local document route owns qualified block identity.
+export function structuredQualifiedReference(href){
+  const value=String(href??'').trim();
+  if(!/^(?:\/(?!\/)|\?|https?:\/\/)/i.test(value))return null;
+  try{
+    const u=new URL(value,'http://127.0.0.1'),surface=u.searchParams.get('surface'),documentId=u.searchParams.get('sourceDocumentId'),blockId=structuredLocalAnchorId(u.hash);
+    if(!['http:','https:'].includes(u.protocol)||!['127.0.0.1','localhost','[::1]'].includes(u.hostname)||u.username||u.password||!['/','/index.html'].includes(u.pathname)||!['library','learn'].includes(surface)||!documentId||u.hash&&!blockId||u.searchParams.getAll('surface').length!==1||u.searchParams.getAll('sourceDocumentId').length!==1)return null;
+    return {surface,documentId,blockId};
+  }catch{return null;}
+}
+export function remapStructuredQualifiedAnchors(html,resolve){
+  return String(html??'').replace(htmlTokenPattern(),token=>{
+    const attr=structuredHrefAttribute(token),ref=attr&&structuredQualifiedReference(attr.value),target=ref&&resolve(ref);
+    if(!target||!target.documentId||!target.blockId||!['library','learn'].includes(target.surface))return token;
+    const url=new URL(attr.value,'http://127.0.0.1');
+    url.searchParams.set('surface',target.surface);url.searchParams.set('sourceDocumentId',target.documentId);
+    for(const key of ['referenceOrigin','restoreReference','contextObjectId','visualizeStateId','labStateId','enterpriseStateId','scenarioStateId','utility'])url.searchParams.delete(key);
+    url.hash='block-'+encodeURIComponent(target.blockId);
+    const href=url.pathname+url.search+url.hash;
+    return token.slice(0,attr.start)+' href="'+escapeAttr(href)+'"'+token.slice(attr.end);
+  });
 }
 export function remapStructuredLocalAnchors(html,resolve){
   return String(html??'').replace(htmlTokenPattern(),token=>{
@@ -101,7 +123,7 @@ export function sanitizeStructuredInlineHTML(input,policy=STRUCTURED_RICH_SANITI
     if(/\son[a-z0-9_-]+\s*=/i.test(attrs))violations.push({code:'EVENT_HANDLER_STRIPPED',tag:name});
     if(name==='bdi'){const value=String(attr(attrs,'dir')||'').toLowerCase();if(policy.bidiDirections.includes(value))admitted=` dir="${escapeAttr(value)}"`;}
     else if(name==='code'){const value=attr(attrs,'class')||'';if(policy.codeClasses.includes(value))admitted=` class="${escapeAttr(value)}"`;}
-    else if(name==='a'){const href=safeHref(attr(attrs,'href'));if(href)admitted=` href="${escapeAttr(href)}"`;else if(attr(attrs,'href')!=null)violations.push({code:'UNSAFE_URL_STRIPPED',tag:name});}
+    else if(name==='a'){const href=safeHref(decodeInspectionValue(attr(attrs,'href')));if(href)admitted=` href="${escapeAttr(href)}"`;else if(attr(attrs,'href')!=null)violations.push({code:'UNSAFE_URL_STRIPPED',tag:name});}
     else if(name==='span'||name==='mark'){const raw=attr(attrs,'style');const style=safeStyle(raw);if(name==='span'){marks=inlineStyleMarks(raw).filter(mark=>allow.has(mark));spanMarks.push(marks);}if(style)admitted=` style="${escapeAttr(style)}"`;else if(raw&&!marks.length)violations.push({code:'UNSAFE_STYLE_STRIPPED',tag:name});}
     if(/\b(?:srcdoc|src)\s*=/i.test(attrs))violations.push({code:'ACTIVE_ATTRIBUTE_STRIPPED',tag:name});
     out+=voidTags.has(name)?`<${name}>`:`<${name}${admitted}>`;

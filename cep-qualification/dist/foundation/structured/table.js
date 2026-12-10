@@ -1,5 +1,5 @@
 
-import {sanitizeStructuredInlineHTML,remapStructuredLocalAnchors} from './sanitization-policy.js';
+import {sanitizeStructuredInlineHTML,remapStructuredLocalAnchors,remapStructuredQualifiedAnchors} from './sanitization-policy.js';
 import {transformCodeAnnotations} from './code-block.js';
 
 
@@ -186,7 +186,7 @@ export function tableIdentities(block                )         {
 /** Clone a validated block forest while remapping every contained identity.
  * Table axis IDs belong to the table, so the cell placements and merges are
  * translated together. Moves never use this copy path. */
-export function reseedStructuredBlocks(blocks                  ,allocateId                    )                  {
+export function reseedStructuredBlocks(blocks                  ,allocateId                    ,referenceScope=null)                  {
   const result                  =[];
   const allocated=new Map               ();
   const mapped=(id       )=>{
@@ -228,7 +228,7 @@ export function reseedStructuredBlocks(blocks                  ,allocateId      
   }
   // Complete allocation first so forward and nested references follow the copy.
   const copied=[...result];
-  while(copied.length){const block=copied.pop();for(const field of ['html','titleHtml'])if(typeof block[field]==='string')block[field]=remapStructuredLocalAnchors(block[field],id=>blockIds.has(id)?allocated.get(id):null);copied.push(...(block.children||[]));}
+  while(copied.length){const block=copied.pop();for(const field of ['html','titleHtml','contentHtml'])if(typeof block[field]==='string'){block[field]=remapStructuredLocalAnchors(block[field],id=>blockIds.has(id)?allocated.get(id):null);if(referenceScope)block[field]=remapStructuredQualifiedAnchors(block[field],ref=>ref.documentId===referenceScope.source?.documentId&&ref.surface===referenceScope.source?.domainKind&&blockIds.has(ref.blockId)?{documentId:referenceScope.target?.documentId,surface:referenceScope.target?.domainKind,blockId:allocated.get(ref.blockId)}:null);}copied.push(...(block.children||[]));}
   return result;
 }
 

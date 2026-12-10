@@ -127,7 +127,19 @@ async function openBlockReference(){
     if(toggle){toggle.click();await frame();}
    }
    const path=STRUCTURED_TREE_KERNEL.pathFor(f.structured.transactionOwner.readonlySnapshot().blocks,blockId);
-   if(!path.length)throw Error('REFERENCE_SOURCE_BLOCK_UNAVAILABLE');
+   if(!path.length){
+    const surface=url.searchParams.get('surface');
+    if(!['library','learn'].includes(surface))throw Error('REFERENCE_SOURCE_BLOCK_UNAVAILABLE');
+    const resolved=await createLocalPersistenceClient().request('GET','/v1/persistence/reference-target?'+new URLSearchParams({documentId:source,surface,blockId}));
+    if(location.href!==url.href)return;
+    if(!resolved?.ok||resolved.blockId!==blockId||!resolved.documentId||resolved.documentId===source||!['library','learn'].includes(resolved.surface))throw Error(resolved?.code||'REFERENCE_SOURCE_BLOCK_UNAVAILABLE');
+    await verifiedDocument(resolved.documentId,resolved.surface);
+    if(location.href!==url.href)return;
+    const token=url.searchParams.get('referenceOrigin'),origin=token&&storedOrigin(token);
+    if(origin?.target?.documentId===source&&origin.target.surface===surface)sessionStorage.setItem(key+token,JSON.stringify({...origin,target:{surface:resolved.surface,documentId:resolved.documentId}}));
+    url.searchParams.set('surface',resolved.surface);url.searchParams.set('sourceDocumentId',resolved.documentId);
+    location.replace(url.href);return;
+   }
    revealStructuredTablePath(root,path);
    const selector='[data-block-id="'+CSS.escape(blockId)+'"]';
    const target=root.querySelector             (selector);

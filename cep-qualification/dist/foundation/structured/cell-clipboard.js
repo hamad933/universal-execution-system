@@ -120,8 +120,8 @@ function placementAllocator(token,forests){
   let n=0;return ()=>{let id;do{id=token+':cell-placement:'+ ++n;}while(occupied.has(id));occupied.add(id);return id;};
 }
 function validateGap(gap){if(gap!=null&&(!['rows','columns'].includes(gap.axis)||!Number.isSafeInteger(gap.index)||gap.index<0))throw Error('TABLE_GAP_OPERATION_INVALID');return gap||null;}
-function pastePayload(pairs,from,to,{move=false,sameTable=false,origin={rowOffset:0,columnOffset:0},allocateId,copyGeometry=null}={}){
-  const mapping=new Map(pairs.map(p=>[p.source.id,p.destination.id])),forest=pairs.flatMap(p=>p.source.children),copied=move?clone(forest):reseedStructuredBlocks(forest,allocateId);
+function pastePayload(pairs,from,to,{move=false,sameTable=false,origin={rowOffset:0,columnOffset:0},allocateId,copyGeometry=null,referenceScope=null}={}){
+  const mapping=new Map(pairs.map(p=>[p.source.id,p.destination.id])),forest=pairs.flatMap(p=>p.source.children),copied=move?clone(forest):reseedStructuredBlocks(forest,allocateId,referenceScope);
   let offset=0;
   for(const {source,destination} of pairs){
     const {rowId,columnId}=destination.cell;
@@ -130,12 +130,12 @@ function pastePayload(pairs,from,to,{move=false,sameTable=false,origin={rowOffse
     if(source.cell.formula)destination.cell.formula=copyGeometry?copyFormula(source.cell.formula,source,destination,copyGeometry.from,copyGeometry.after,mapping,{sameTable,origin}):remapFormula(source.cell.formula,mapping,from,to,source,destination,{move,sameTable,origin});
   }
 }
-export function pasteCellClipboard(blocks,sourceTable,sourceIds,targetTableId,targetIds,{move=false,allocateId=()=>crypto.randomUUID(),sameTable=false,origin={rowOffset:0,columnOffset:0},gap=null,localReferenceSource=false}={}){
+export function pasteCellClipboard(blocks,sourceTable,sourceIds,targetTableId,targetIds,{move=false,allocateId=()=>crypto.randomUUID(),sameTable=false,origin={rowOffset:0,columnOffset:0},gap=null,localReferenceSource=false,referenceScope=null}={}){
   if(move)return legacyPasteCellClipboard(blocks,sourceTable,sourceIds,targetTableId,targetIds,{move,allocateId,sameTable,origin});
   if(!Number.isSafeInteger(origin.rowOffset)||origin.rowOffset<0||!Number.isSafeInteger(origin.columnOffset)||origin.columnOffset<0)throw Error('TABLE_CLIPBOARD_ORIGIN_INVALID');
   const next=clone(blocks),target=cellClipboardTable(next,targetTableId),from=selected(sourceTable,sourceIds,{source:true,allowLocalReferences:sameTable&&localReferenceSource&&sourceTable.id===targetTableId});
   const plan=prepareTableCopyPlacement(target,sourceTable,sourceIds,targetIds,allocateId,validateGap(gap));
-  pastePayload(plan.pairs,from.model,grid(target),{allocateId,sameTable,origin,copyGeometry:plan});
+  pastePayload(plan.pairs,from.model,grid(target),{allocateId,sameTable,origin,copyGeometry:plan,referenceScope});
   sortCellRecords(target);
   return {blocks:next,cellIds:plan.pairs.map(p=>p.destination.id)};
 }

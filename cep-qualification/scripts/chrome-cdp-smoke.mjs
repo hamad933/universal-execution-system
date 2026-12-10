@@ -1,6 +1,7 @@
 import {runResidualUI} from './owner-residual-ui-cdp-proof.mjs';
 import {editorNativeInputProof,spatialNativeInputProof,sourceRelationNativeProof} from './owner-native-input-ui-cdp-proof.mjs';
 import {ownerReferenceMoveProof,ownerLargeTransferProof} from './owner-reference-move-cdp-proof.mjs';
+import {ownerQualifiedReferenceProof} from './owner-qualified-reference-cdp-proof.mjs';
 import {noteGutterOpen,noteGutterSetup,noteGutterCheckPreview,noteGutterFinish,noteDeferredPasteSetup,noteDeferredPasteMoveFocus,noteDeferredPasteFinish} from './owner-notes-gutter-cdp-proof.mjs';
 import {actualVisualizeCrossViewMoveProof,coordinateNativeCapture,coordinateNativeDestination,coordinateNativeMoved,coordinateNativeHistory} from './owner-coordinated-view-move-cdp-proof.mjs';
 import {seedOwnerStructuralRemovalUI,ownerStructuralRemovalUI,ownerStructuralRemovalCheck} from './owner-structural-removal-ui-cdp-proof.mjs';
@@ -145,11 +146,24 @@ async function verify(){
         await runResidualUI({run,call,target,caseName:process.env.CEP_OWNER_RESIDUAL_CASE||'transfer'});return;
       }
       if(ownerReferenceMoveOnly){
-        const large=process.env.CEP_OWNER_RESIDUAL_CASE==='large-transfer',proof=large?ownerLargeTransferProof:ownerReferenceMoveProof;
+        const large=process.env.CEP_OWNER_RESIDUAL_CASE==='large-transfer',qualified=process.env.CEP_OWNER_RESIDUAL_CASE==='qualified-reference',proof=large?ownerLargeTransferProof:qualified?ownerQualifiedReferenceProof:ownerReferenceMoveProof;
         const result=await call('Runtime.evaluate',{expression:'('+proof.toString()+')()',returnByValue:true,awaitPromise:true,userGesture:true},large?240000:65000);
         if(result.exceptionDetails)throw Error('OWNER_REFERENCE_MOVE_FAILURE:'+JSON.stringify(result.exceptionDetails));
         if(!result.result?.value?.checks?.length)throw Error('OWNER_REFERENCE_MOVE_PROOF_MISSING');
-        console.log(large?'PASS_OWNER_LARGE_TRANSFER':'PASS_OWNER_REFERENCE_MOVE',JSON.stringify(result.result.value));return;
+        console.log(large?'PASS_OWNER_LARGE_TRANSFER':qualified?'PASS_OWNER_QUALIFIED_REFERENCE':'PASS_OWNER_REFERENCE_MOVE',JSON.stringify(result.result.value));
+        if(qualified){
+          const witness=result.result.value.route;
+          const url=new URL(target);url.searchParams.set('surface','library');url.searchParams.set('sourceDocumentId',witness.documentId);url.hash='block-'+encodeURIComponent(witness.blockId);
+          await call('Runtime.evaluate',{expression:'setTimeout(()=>location.assign('+JSON.stringify(url.href)+'),50);true',returnByValue:true,userGesture:true},10000);
+          const deadline=Date.now()+35000;let actual=null;
+          while(Date.now()<deadline){
+            try{actual=(await call('Runtime.evaluate',{expression:'(()=>({url:location.href,ready:document.body?.dataset.cepHydrated,documentId:window.CEPFoundation?.structured?.identity?.().id,selected:window.CEPFoundation?.structured?.selectedFragmentIdentity?.()?.focusBlockId}))()',returnByValue:true},5000)).result?.value;if(actual?.ready==='true'&&actual.documentId===witness.holder&&actual.selected===witness.blockId)break;}catch{}
+            await sleep(100);
+          }
+          if(actual?.documentId!==witness.holder||actual?.selected!==witness.blockId)throw Error('QUALIFIED_HISTORICAL_ROUTE_UNRESOLVED:'+JSON.stringify({witness,actual}));
+          console.log('PASS_OWNER_QUALIFIED_HISTORICAL_ROUTE',JSON.stringify({witness,actual}));
+        }
+        return;
       }
       if(ownerNotesGutterOnly){
         const run=async(fn,...args)=>{const result=await call('Runtime.evaluate',{expression:'('+fn.toString()+')('+args.map(x=>JSON.stringify(x)).join(',')+')',returnByValue:true,awaitPromise:true,userGesture:true},30000);if(result.exceptionDetails)throw Error('OWNER_NOTES_GUTTER_FAILURE:'+JSON.stringify(result.exceptionDetails));return result.result?.value;};

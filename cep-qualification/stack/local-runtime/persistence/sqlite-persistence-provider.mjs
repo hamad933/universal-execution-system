@@ -3,7 +3,7 @@ import {validateStructuredBlocks} from '../../../dist/foundation/structured/sche
 import {applyBlockContentPatch,applyStructuredTreeEdit,blockContentPatchTargets} from '../../../dist/foundation/structured/block-content-patch.js';
 import {losslessJson} from '../../../dist/foundation/structured/json-text.js';
 import {readCellCutIdentity,clearCellClipboard,moveCellClipboard,rebaseCellCutBefore} from '../../../dist/foundation/structured/cell-clipboard.js';
-import {CROSS_MOVE_PREFIX,lockedTransferIdentities,transferCustodyIssue,transferCommittedCut,readCrossMoveHistory,travelCrossMoveHistory,verifyCommittedCutSource} from './structured-cross-document-transfer.mjs';
+import {CROSS_MOVE_PREFIX,lockedTransferIdentities,transferCustodyIssue,transferCommittedCut,readCrossMoveHistory,travelCrossMoveHistory,verifyCommittedCutSource,resolveStructuredReferenceTarget} from './structured-cross-document-transfer.mjs';
 import {StructuredWritePreparationWorker,canonicalJson,prepareStructuredWrite,sha256,verifyStructuredPayload,verifiedStructuredMetadata} from './structured-write-provider-preparation.mjs';
 export {canonicalJson,sha256,verifyStructuredPayload,verifiedStructuredMetadata} from './structured-write-provider-preparation.mjs';
 import {StructuredRevisionStorage,chunkedRevisionFormat,inlineRevisionFormat,encodeIndependentPayload,expandIndependentPayload,canCompareCapturedSaveWitness,sameCapturedSaveWitness} from './structured-revision-storage.mjs';
@@ -515,6 +515,7 @@ export class CepSqlitePersistenceProvider{
   }
   lockedTransferIdentities(documentId){return lockedTransferIdentities(this.connection,documentId);}
   transferCommittedCut(input){return transferCommittedCut(this,input);}
+  resolveStructuredReferenceTarget(input){return resolveStructuredReferenceTarget(this,input);}
   readCrossMoveHistory(documentId){return readCrossMoveHistory(this,documentId);}
   travelCrossMoveHistory(input){return travelCrossMoveHistory(this,input);}
   saveStructuredDocument(document,context={}){return this.#saveStructuredDocument(document,context,null);}
