@@ -1,0 +1,120 @@
+import {EventEmitter} from 'node:events';
+import {randomUUID,createHash} from 'node:crypto';
+import {createRequire} from 'node:module';
+import {closeSync,fsyncSync,mkdirSync,openSync,readSync,writeSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {POWERSHELL_READLINE_INTEGRATION,powerShellReadLineScript,installedPowerShellReadLine} from './powershell-readline-profile.mjs';
+const require=createRequire(import.meta.url),copy=value=>structuredClone(value);
+export const DEFAULT_WINDOWS_SIDECAR=resolve(fileURLToPath(new URL('.',import.meta.url)),'../../windows-platform/bin/cep-win-sidecar.exe');
+let native=null,nativeError=null;
+if(process.platform==='win32')try{native=require('node-pty');}catch(error){nativeError=String(error.message);}
+
+/** Official Windows runtime boundary. node-pty owns the native ConPTY byte
+ * transport; CEP retains session identity, lifecycle and readback. */
+export class ConptyTerminalManager extends EventEmitter {
+ constructor({maxOutputBytes=1024*1024,maxReadBytes=128*1024,maxInputReceipts=4096,archiveRoot=null}={}){super();this.maxOutputBytes=Math.max(4096,maxOutputBytes);this.maxReadBytes=Math.max(4096,Math.min(maxReadBytes,this.maxOutputBytes));this.maxInputReceipts=Math.max(1,Math.floor(maxInputReceipts)||4096);this.archiveRoot=archiveRoot;this.sessions=new Map();this.restarting=new Set();this.providerId='cep-win32-conpty';this.providerVersion='2.2.0';}
+ available(){return process.platform==='win32'&&typeof native?.spawn==='function';}
+ descriptor(){return {id:'WindowsConptyRuntimeAdapter',providerId:this.providerId,providerVersion:this.providerVersion,transport:'node-pty',transportVersion:'1.1.0',platform:process.platform,availability:this.available()?'AVAILABLE':'UNAVAILABLE',reason:nativeError,outputRetentionBytes:this.maxOutputBytes,archiveEnabled:!!this.archiveRoot,maxReadBytes:this.maxReadBytes,absoluteOutputCursors:true,rawTerminal:true,pty:this.available(),conpty:this.available(),commandAllowlist:false,executableAllowlist:false,semanticCommandOwnership:false,sessionOwner:'TerminalRuntimeCapability'};}
+ _session(id){const session=this.sessions.get(id);if(!session)throw Error('UNKNOWN_TERMINAL_SESSION:'+id);return session;}
+ open(profile={}){
+  if(!this.available())throw Error('WINDOWS_CONPTY_UNAVAILABLE');const requestedExecutable=String(profile.executable||'').trim();if(!requestedExecutable)throw Error('TERMINAL_EXECUTABLE_REQUIRED');
+  const id=String(profile.sessionId||`conpty-${randomUUID()}`);if(this.sessions.has(id))throw Error('TERMINAL_SESSION_ALREADY_OPEN:'+id);
+  const integrated=profile.shellIntegration===POWERSHELL_READLINE_INTEGRATION&&/(?:^|[\\/])(?:powershell|pwsh)(?:\.exe)?$/i.test(requestedExecutable);
+  const readLineModule=integrated?installedPowerShellReadLine():null;
+  // The generic integrated PowerShell profile uses the installed modern host
+  // for supplementary Unicode input. Explicit executable paths retain their
+  // requested engine. The returned profile always discloses the actual host.
+  const executable=integrated&&/^powershell(?:\.exe)?$/i.test(requestedExecutable)&&readLineModule?.shellExecutable?readLineModule.shellExecutable:requestedExecutable;
+  const args=integrated?['-NoLogo','-NoProfile','-NoExit','-Command',powerShellReadLineScript(readLineModule)]:Array.isArray(profile.args)?profile.args.map(String):[],env={...process.env,...(profile.env||{})},cols=Math.max(1,Number(profile.cols)||120),rows=Math.max(1,Number(profile.rows)||30);
+  const pty=native.spawn(executable,args,{name:'xterm-256color',cols,rows,cwd:profile.cwd||process.cwd(),env,useConpty:true,encoding:'utf8'});
+  const session={id,deviceId:String(profile.label||executable),toolId:String(profile.label||executable),runId:'windows-conpty',epoch:randomUUID(),profile:{executable,args,cwd:profile.cwd||null,env:profile.env||{},readLineModule,shellIntegration:integrated?POWERSHELL_READLINE_INTEGRATION:null},state:'idle',detail:'Windows ConPTY ready.',lines:[],history:[],output:Buffer.alloc(0),outputSequence:0,outputBase:0,archiveEnd:0,archiveFailure:null,exitCode:null,error:null,createdAt:new Date().toISOString(),restartCount:Number(profile.restartCount)||0,pty,exited:false};this.sessions.set(id,session);
+  if(this.archiveRoot)try{
+    mkdirSync(this.archiveRoot,{recursive:true,mode:0o700});
+    session.archivePath=join(this.archiveRoot,session.epoch+'.vt');
+    session.archiveFile=openSync(session.archivePath,'ax',0o600);
+  }catch(error){session.archiveFailure=error.code||'ARCHIVE_OPEN_FAILED';}
+  pty.onData(data=>{
+    const bytes=Buffer.from(data,'utf8');
+    this._archiveOutput(session,bytes);
+    session.output=Buffer.concat([session.output,bytes]);
+    session.outputSequence+=bytes.length;
+    if(session.output.length>this.maxOutputBytes)session.output=Buffer.from(session.output.subarray(session.output.length-this.maxOutputBytes));
+    session.outputBase=session.outputSequence-session.output.length;
+    if(!session.exited)session.state='running';
+    session.detail='Terminal output received.';
+    this.emit('output',{sessionId:id,data:bytes,sequence:session.outputSequence});
+  });
+  pty.onExit(event=>{session.exited=true;this._closeArchive(session);session.exitCode=event.exitCode;session.state='completed';session.detail=`Process exited with code ${event.exitCode}.`;this.emit('exit',{sessionId:id,code:event.exitCode,signal:event.signal});});
+  return this.session(id);
+ }
+ _closeArchive(session){
+  if(session.archiveFile===undefined)return;
+  const file=session.archiveFile;delete session.archiveFile;
+  try{fsyncSync(file);}catch(error){session.archiveFailure??=error.code||'ARCHIVE_SYNC_FAILED';}
+  try{closeSync(file);}catch(error){session.archiveFailure??=error.code||'ARCHIVE_CLOSE_FAILED';}
+ }
+ _archiveOutput(session,bytes){
+  if(session.archiveFile===undefined)return;
+  try{
+    let offset=0;
+    while(offset<bytes.length){
+      const written=writeSync(session.archiveFile,bytes,offset,bytes.length-offset);
+      if(!written)throw Error('ARCHIVE_WRITE_STALLED');
+      offset+=written;session.archiveEnd+=written;
+    }
+  }catch(error){session.archiveFailure=error.code||'ARCHIVE_WRITE_FAILED';this._closeArchive(session);}
+ }
+ _readArchive(session,start,end){
+  const file=openSync(session.archivePath,'r');
+  try{
+    const bytes=Buffer.alloc(end-start);
+    let offset=0;
+    while(offset<bytes.length){
+      const count=readSync(file,bytes,offset,bytes.length-offset,start+offset);
+      if(!count)throw Error('ARCHIVE_READ_STALLED');
+      offset+=count;
+    }
+    return bytes;
+  }finally{closeSync(file);}
+ }
+ session(id){const s=this.sessions.get(id);return s?copy({id:s.id,deviceId:s.deviceId,toolId:s.toolId,runId:s.runId,epoch:s.epoch,processId:s.pty.pid,inputSequenceHighWatermark:s.inputSequenceHighWatermark||0,inputRetiredThrough:s.inputRetiredThrough||0,profile:s.profile,state:s.state,detail:s.detail,presentation:{state:s.state,detail:s.detail,sequence:s.outputSequence,transitions:[]},lines:s.lines,history:s.history,outputSequence:s.outputSequence,exitCode:s.exitCode,error:s.error,restartCount:s.restartCount,createdAt:s.createdAt}):null;}
+ output(id,cursor=0){
+  const s=this._session(id),requested=Number.isSafeInteger(cursor)&&cursor>=0?cursor:0;
+  let start=Math.min(s.outputSequence,Math.max(s.outputBase,requested));
+  let end=Math.min(s.outputSequence,start+this.maxReadBytes),data;
+  if(requested<s.outputBase&&requested<s.archiveEnd){
+    const archiveEnd=Math.min(s.archiveEnd,requested+this.maxReadBytes);
+    try{data=this._readArchive(s,requested,archiveEnd);start=requested;end=archiveEnd;}
+    catch(error){s.archiveFailure??=error.code||'ARCHIVE_READ_FAILED';}
+  }
+  data??=s.output.subarray(start-s.outputBase,end-s.outputBase);
+  return {sessionId:id,epoch:s.epoch,cursor:start,requestedCursor:requested,baseCursor:0===s.archiveEnd?s.outputBase:0,liveBaseCursor:s.outputBase,archiveEndCursor:s.archiveEnd,archiveFailure:s.archiveFailure,nextCursor:end,totalCursor:s.outputSequence,truncated:requested<start,hasMore:end<s.outputSequence,dataBase64:data.toString('base64'),state:s.state,exitCode:s.exitCode};
+ }
+
+ async write(id,data,{operationId=null}={}){const s=this._session(id);if(s.exited)throw Error('TERMINAL_SESSION_COMPLETED');const bytes=Buffer.isBuffer(data)?data:Buffer.from(data);
+  if(operationId!==null&&(typeof operationId!=='string'||!operationId||operationId.length>200))throw Error('TERMINAL_INPUT_OPERATION_ID_INVALID');
+  const digest=createHash('sha256').update(bytes).digest('hex');s.inputReceipts??=new Map();
+  if(operationId&&s.inputReceipts.has(operationId)){const prior=s.inputReceipts.get(operationId);if(prior.digest!==digest)throw Error('TERMINAL_INPUT_OPERATION_COLLISION');return {...prior.receipt,idempotentReplay:true};}
+  // A bounded receipt cache must never turn an expired retry into fresh input.
+  // The current single session owner numbers inputs within the native epoch;
+  // reconnect seeds its counter from session readback. Legacy IDs remain usable
+  // until eviction, after which an unknown legacy ID cannot be classified safely.
+  let sequence=null;
+  if(operationId?.startsWith('cep-native-v2:')){const parts=operationId.split(':');sequence=Number(parts[2]);if(parts.length!==3||parts[1]!==s.epoch||!Number.isSafeInteger(sequence)||sequence<1)throw Error('TERMINAL_INPUT_OPERATION_EPOCH_OR_SEQUENCE_INVALID');if(sequence<=(s.inputRetiredThrough||0))throw Error('TERMINAL_INPUT_RETRY_WINDOW_EXPIRED');}
+  else if(operationId&&s.inputReceiptEvicted)throw Error('TERMINAL_INPUT_LEGACY_RETRY_WINDOW_EXPIRED');
+  s.pty.write(bytes);const receipt={ok:true,sessionId:id,bytes:bytes.length,...(operationId?{operationId}:{})};
+  if(sequence!==null)s.inputSequenceHighWatermark=Math.max(s.inputSequenceHighWatermark||0,sequence);
+  if(operationId){s.inputReceipts.set(operationId,{digest,receipt,sequence});if(s.inputReceipts.size>this.maxInputReceipts){const oldest=s.inputReceipts.keys().next().value,retired=s.inputReceipts.get(oldest);s.inputReceipts.delete(oldest);s.inputReceiptEvicted=true;if(retired.sequence!==null)s.inputRetiredThrough=Math.max(s.inputRetiredThrough||0,retired.sequence);}}return receipt;}
+ async resize(id,cols,rows){const s=this._session(id);if(s.exited)throw Error('TERMINAL_SESSION_COMPLETED');cols=Math.max(1,Math.floor(Number(cols)||1));rows=Math.max(1,Math.floor(Number(rows)||1));s.pty.resize(cols,rows);s.lastResize={cols,rows};return {ok:true,sessionId:id,cols,rows};}
+ async close(id){const s=this._session(id);if(s.exited)return {ok:true,sessionId:id,closeRequested:true,cleanup:{exited:true,exitCode:s.exitCode}};
+  const cleanup=await new Promise(resolve=>{let timer;const done=event=>{if(event.sessionId!==id)return;clearTimeout(timer);this.off('exit',done);resolve({exited:true,exitCode:event.code});};this.on('exit',done);timer=setTimeout(()=>{this.off('exit',done);resolve({exited:s.exited,exitCode:s.exitCode});},5000);try{s.pty.kill();}catch(error){clearTimeout(timer);this.off('exit',done);resolve({exited:s.exited,error:String(error.message)});}});
+  return {ok:cleanup.exited===true,sessionId:id,closeRequested:true,cleanup};
+ }
+ async shutdown(){
+  const results=await Promise.allSettled([...this.sessions].filter(([,session])=>!session.exited).map(([id])=>this.close(id)));
+  for(const session of this.sessions.values())this._closeArchive(session);
+  if(results.some(result=>result.status==='rejected'||!result.value.ok))throw Error('TERMINAL_SHUTDOWN_INCOMPLETE');
+ }
+ async restart(id){if(this.restarting.has(id))throw Error('TERMINAL_SESSION_RESTART_IN_PROGRESS:'+id);const prior=this._session(id),profile={...prior.profile,sessionId:id,restartCount:prior.restartCount+1};this.restarting.add(id);try{const closed=await this.close(id);if(!closed.cleanup.exited)throw Error('TERMINAL_RESTART_OLD_SESSION_CLEANUP_FAILED');if(this.sessions.get(id)!==prior)throw Error('TERMINAL_RESTART_SESSION_OWNERSHIP_CHANGED');this.sessions.delete(id);return {...this.open(profile),restartedFrom:id,priorEpoch:prior.epoch,outputCursorReset:0,restartCount:profile.restartCount};}finally{this.restarting.delete(id);}}
+}
