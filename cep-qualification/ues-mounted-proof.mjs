@@ -10,7 +10,7 @@ import {CepSqlitePersistenceProvider} from './stack/local-runtime/persistence/sq
 const cwd=fileURLToPath(new URL('./',import.meta.url));
 const manifest=JSON.parse(readFileSync(new URL('./source-manifest.json',import.meta.url),'utf8'));
 for(const f of manifest.files){const b=readFileSync(new URL('./'+f.path,import.meta.url));assert.equal(b.length,f.size,f.path);assert.equal(createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex'),f.blob,f.path);}
-const caseName=process.argv[2];assert.ok(['spatial-ack-recovery','spatial-history-durability','writer-b-context','reference-move','large-transfer'].includes(caseName));
+const caseName=process.argv[2];assert.ok(['spatial-ack-recovery','spatial-history-durability','writer-b-context','reference-move','large-transfer','qualified-reference'].includes(caseName));
 const root=join(realpathSync(tmpdir()),'CEP_RELEASE_CI_'+randomBytes(12).toString('hex'));mkdirSync(root);
 const databasePath=join(root,'cep.sqlite'),fixture=new DatabaseSync(databasePath);fixture.close();
 const port=4174,uiPort=4173;process.env.CEP_SQLITE_PATH=databasePath;process.env.CEP_LOCAL_RUNTIME_ROOT=root;process.env.CEP_STAGING_ROOT=join(root,'staging');process.env.CEP_LOCAL_RUNTIME_HOST='127.0.0.1';process.env.CEP_LOCAL_RUNTIME_PORT=String(port);process.env.CEP_OWNER_NATIVE_INPUT_PROOF='1';process.env.CEP_OWNER_RESIDUAL_CASE=caseName;
@@ -26,7 +26,7 @@ try{
  assert.ok(ready,'ACTUAL_API_UI_NOT_READY');
  const url='http://127.0.0.1:'+uiPort+'/?surface=library&persistencePort='+port+'&sourceDocumentId='+id;
  console.log('UES_MOUNTED_PROOF_SOURCE',JSON.stringify({source:manifest.commit,sourceFiles:manifest.files.length,caseName,fixture:'ACTUAL_PROVIDER_CREATED_ISOLATED_SQLITE',headed:true}));
- const mode=['reference-move','large-transfer'].includes(caseName)?'owner-reference-move-ui':'owner-residual-ui';
+ const mode=['reference-move','large-transfer','qualified-reference'].includes(caseName)?'owner-reference-move-ui':'owner-residual-ui';
  const test=spawn(process.execPath,['scripts/chrome-cdp-smoke.mjs',url,mode],{cwd,env:process.env,stdio:'inherit',windowsHide:true});
  const code=await waitExit(test);assert.equal(code,0,'Actual mounted residual proof '+caseName);
  console.log('PASS_UES_MOUNTED_RESIDUAL',JSON.stringify({source:manifest.commit,caseName,fixture:'ACTUAL_PROVIDER_CREATED_ISOLATED_SQLITE',mode:'ACTUAL_WINDOWS_HEADED_CHROME_CDP'}));

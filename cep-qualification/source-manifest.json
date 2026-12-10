@@ -1,7 +1,27 @@
 {
-  "commit": "d9c5fcee8ed4e660fd9485d1c22a5e30738c30e3",
-  "tree": "5f2d5de38efc89937ae69dc0003c281900cbad66",
+  "commit": "5d30140f551b1973403059b619113dfc1aa2b779",
+  "tree": "df72334bbe4535534f3564cc90a222258f9af349",
   "files": [
+    {
+      "path": ".env.example",
+      "blob": "88006e29d0f64634fba38e5f3531153408c269ef",
+      "size": 268
+    },
+    {
+      "path": ".gitattributes",
+      "blob": "0f6d5da2d114be68b5e12a524565dd393320303b",
+      "size": 610
+    },
+    {
+      "path": ".gitignore",
+      "blob": "bb46dc49e1db68c53f2aa7c83fdb1e49054e166f",
+      "size": 343
+    },
+    {
+      "path": "README.md",
+      "blob": "1c0b279daa14520c902ed10c5e9f4a855ef81ff8",
+      "size": 3850
+    },
     {
       "path": "dist/adapters/analytical/results-compare-provider.js",
       "blob": "161d0a4201f2e0ad4e1ebcdf98b23ce3a3c93ec5",
@@ -1019,8 +1039,8 @@
     },
     {
       "path": "dist/foundation/structured/cell-clipboard.js",
-      "blob": "4fdc78e30f90adc2febdb171116eb9d4d227a610",
-      "size": 19784
+      "blob": "8eec29dfd472ade3f6beb9920e95c7f343c26814",
+      "size": 19854
     },
     {
       "path": "dist/foundation/structured/clipboard-contract.js",
@@ -1034,8 +1054,8 @@
     },
     {
       "path": "dist/foundation/structured/clipboard-owner.js",
-      "blob": "4e4beb61deb26c7467f030fe93932a1a25de0b29",
-      "size": 65296
+      "blob": "258785454f09622885db5a9bec81400c2eef0048",
+      "size": 65493
     },
     {
       "path": "dist/foundation/structured/clipboard-placement.js",
@@ -1149,18 +1169,18 @@
     },
     {
       "path": "dist/foundation/structured/reference-route.js",
-      "blob": "ad65aa6cec42094a6df9aa917306ce615e60996f",
-      "size": 17196
+      "blob": "9f09a319c09708924403606cc9a8fbc74c9cc604",
+      "size": 18289
     },
     {
       "path": "dist/foundation/structured/rich-content.js",
-      "blob": "c7f712bdd98a4452f203edec4aa70d8484e802f6",
-      "size": 27770
+      "blob": "4d8e5cebd33bcff2eab6e081b3c9731d3cbb1870",
+      "size": 27961
     },
     {
       "path": "dist/foundation/structured/sanitization-policy.js",
-      "blob": "9b36ca1d6295e8c26a867dbf68f70a106a13e2c1",
-      "size": 10142
+      "blob": "208d24de44dca398c98bdfde74111c8a3aee5a9d",
+      "size": 12001
     },
     {
       "path": "dist/foundation/structured/schema-validation.js",
@@ -1234,8 +1254,8 @@
     },
     {
       "path": "dist/foundation/structured/table.js",
-      "blob": "9aa8b9b89ba722f4242358a7dc1651376ea97b6e",
-      "size": 48775
+      "blob": "d916205fe154bca6a17b45f52bd6a67936539791",
+      "size": 49181
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
@@ -1779,8 +1799,8 @@
     },
     {
       "path": "scripts/chrome-cdp-smoke.mjs",
-      "blob": "d9b66077419d3d77d11eaa19e8821c72b42fe8dc",
-      "size": 106745
+      "blob": "5a7e73e2e270b66c30b7af469abf68df4146c812",
+      "size": 108288
     },
     {
       "path": "scripts/doctor.ps1",
@@ -1826,6 +1846,11 @@
       "path": "scripts/owner-placement-cdp-proof.mjs",
       "blob": "4f57c13e19c785f2221ddcc0b41c9ca5938c536f",
       "size": 10773
+    },
+    {
+      "path": "scripts/owner-qualified-reference-cdp-proof.mjs",
+      "blob": "d1cc9fc8ee6ca83f339a44a418b8c778d28932b0",
+      "size": 9744
     },
     {
       "path": "scripts/owner-reference-move-cdp-proof.mjs",
@@ -2269,8 +2294,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/sqlite-persistence-provider.mjs",
-      "blob": "ce32e748c0a9e9c1cddf2b88246c900cccbb706c",
-      "size": 96996
+      "blob": "1e97f6d663b757cb4807951a8be56f042dfecdf3",
+      "size": 97125
     },
     {
       "path": "stack/local-runtime/persistence/structure-provider.mjs",
@@ -2284,8 +2309,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/structured-cross-document-transfer.mjs",
-      "blob": "1b4e1580bf9ca857d5b94e7987425288d84783a0",
-      "size": 46732
+      "blob": "e567b6a18e59c1bdaf4fbf6138fe9792b8ac3af3",
+      "size": 50231
     },
     {
       "path": "stack/local-runtime/persistence/structured-png-validation.mjs",
@@ -2349,8 +2374,8 @@
     },
     {
       "path": "stack/local-runtime/server.mjs",
-      "blob": "21e68553acb4704f8b553607bb935e80a49b2259",
-      "size": 45264
+      "blob": "999faa5e381e511b3532a46e91aadf07cd44d615",
+      "size": 45558
     },
     {
       "path": "stack/local-runtime/terminal/conpty-terminal-manager.mjs",
@@ -2366,6 +2391,606 @@
       "path": "stack/local-runtime/today-local-read-service.mjs",
       "blob": "09edb46d6cdb6607b6c9ae4bae2afcafeeae4bb1",
       "size": 5664
+    },
+    {
+      "path": "stack/native-typescript/adapters/analytical/results-compare-provider.ts",
+      "blob": "e6d3f15b0828ca09e0a8a5e7b17409dca8da91fc",
+      "size": 5539
+    },
+    {
+      "path": "stack/native-typescript/adapters/analytical/rq-compare-provider.ts",
+      "blob": "ebff5b1e9ffe561ce22a9896aed71e90185618f1",
+      "size": 4096
+    },
+    {
+      "path": "stack/native-typescript/adapters/audit.ts",
+      "blob": "82fe2c604a6266a9996916a7c38018b172e3f11d",
+      "size": 35904
+    },
+    {
+      "path": "stack/native-typescript/adapters/backup-runtime.ts",
+      "blob": "fd11cc654ae152992f7a717940b3b3fa22c87387",
+      "size": 33330
+    },
+    {
+      "path": "stack/native-typescript/adapters/configuration/domain-adapter.ts",
+      "blob": "f44d0eb50b8f801ee510e38f2017d74920ba4846",
+      "size": 20802
+    },
+    {
+      "path": "stack/native-typescript/adapters/context-learn-structured.ts",
+      "blob": "e07830bc529f299e4bf6b9fa8c018f5643e7bc56",
+      "size": 13314
+    },
+    {
+      "path": "stack/native-typescript/adapters/context-library-structured.ts",
+      "blob": "9e3b2ea2148b897ceabdff55abdc9e9d9fab6f7f",
+      "size": 8460
+    },
+    {
+      "path": "stack/native-typescript/adapters/context-spatial.ts",
+      "blob": "b591f57a16f9c610e15855b975e98e3a54b2b6e6",
+      "size": 9001
+    },
+    {
+      "path": "stack/native-typescript/adapters/enterprise/domain.ts",
+      "blob": "e9e8a97b64b299f4c8c03af5937e4bb832bed946",
+      "size": 60638
+    },
+    {
+      "path": "stack/native-typescript/adapters/enterprise/publication.ts",
+      "blob": "69c826439aa72240ee023da8d4f3ada830c50e22",
+      "size": 7169
+    },
+    {
+      "path": "stack/native-typescript/adapters/evidence/domain.ts",
+      "blob": "a1f5d2278b17c6e4b4fc56b88ed76f5a87269ee4",
+      "size": 54013
+    },
+    {
+      "path": "stack/native-typescript/adapters/health-runtime.ts",
+      "blob": "506cb7fadc4a739e89ee3babe704610dbd7d9c2a",
+      "size": 47001
+    },
+    {
+      "path": "stack/native-typescript/adapters/labs/domain.ts",
+      "blob": "b8efb5f0b86af039badec3fbdab6db6a38016a24",
+      "size": 53988
+    },
+    {
+      "path": "stack/native-typescript/adapters/learn-working-source.ts",
+      "blob": "536fc0a7a5c2495a9e29cf9bb607b375645a83d5",
+      "size": 10291
+    },
+    {
+      "path": "stack/native-typescript/adapters/learn.ts",
+      "blob": "941389610be170cb5fcb9695be9d523adad000ac",
+      "size": 43862
+    },
+    {
+      "path": "stack/native-typescript/adapters/library-chrome.ts",
+      "blob": "ea1db6775f71cc1220b0b0ee11f1df0c7ce0b7e6",
+      "size": 5073
+    },
+    {
+      "path": "stack/native-typescript/adapters/library-note-runtime-composition.ts",
+      "blob": "43f3b7200c3ef46a752c575ea7198df8e5953e56",
+      "size": 14372
+    },
+    {
+      "path": "stack/native-typescript/adapters/library-outline-descriptor.ts",
+      "blob": "c7ddc8be4023510d0f20fba3a5f1bfea152c59bb",
+      "size": 4553
+    },
+    {
+      "path": "stack/native-typescript/adapters/library-working-source.ts",
+      "blob": "007f3a4a10e53db397fc46018807393e25417f5f",
+      "size": 18947
+    },
+    {
+      "path": "stack/native-typescript/adapters/manual_ai/domain-adapter.ts",
+      "blob": "569abd6407c2c96aa658207eee848da330c40eee",
+      "size": 43792
+    },
+    {
+      "path": "stack/native-typescript/adapters/manual_ai/internal-source-binding.ts",
+      "blob": "1ced1b7b4152801081808cea398ad4b52c73aca0",
+      "size": 2886
+    },
+    {
+      "path": "stack/native-typescript/adapters/manual_ai/local-io.ts",
+      "blob": "8b11db0e86649930793aa0381dff955afd34b8fc",
+      "size": 1051
+    },
+    {
+      "path": "stack/native-typescript/adapters/mastery/domain.ts",
+      "blob": "1785c3231de25a607a272fadf86ea39698cddd06",
+      "size": 25086
+    },
+    {
+      "path": "stack/native-typescript/adapters/mastery/internal-client.ts",
+      "blob": "8672b77ce86e2ca20e448be712833e848b465ba0",
+      "size": 3655
+    },
+    {
+      "path": "stack/native-typescript/adapters/note-binding-domains.ts",
+      "blob": "2237f419f521394af72f918b8396ccf88db34d30",
+      "size": 4794
+    },
+    {
+      "path": "stack/native-typescript/adapters/operational-bottom-provider.ts",
+      "blob": "5ac1dac9668d6fe9d824adef4d802c46c1edcf68",
+      "size": 2616
+    },
+    {
+      "path": "stack/native-typescript/adapters/organization-structure.ts",
+      "blob": "e7f3f31a450fb1b45cb2a0f2ea2a5a63c2d36205",
+      "size": 52980
+    },
+    {
+      "path": "stack/native-typescript/adapters/persistence/content-transport-worker.ts",
+      "blob": "0fcb976aa461b28a6da0e2b43b15b269abf85703",
+      "size": 2893
+    },
+    {
+      "path": "stack/native-typescript/adapters/persistence/content-transport.ts",
+      "blob": "0bb192d1923b2f3d9d05a1bdc4eb1da1d529fdea",
+      "size": 3245
+    },
+    {
+      "path": "stack/native-typescript/adapters/persistence/domain-context-targets.ts",
+      "blob": "f143b50d6a86f9cb1ced793b36b23ba16757667c",
+      "size": 833
+    },
+    {
+      "path": "stack/native-typescript/adapters/persistence/domain-state-client.ts",
+      "blob": "b9ae09ba8694c826ac879e72b3186c3328dbb718",
+      "size": 78037
+    },
+    {
+      "path": "stack/native-typescript/adapters/persistence/form-working-input.ts",
+      "blob": "ea14669d97bad3b069731365c0ff16cb93189590",
+      "size": 9288
+    },
+    {
+      "path": "stack/native-typescript/adapters/persistence/local-persistence-client.ts",
+      "blob": "21c3d3199972b8fb66761985677924b2768a18eb",
+      "size": 16263
+    },
+    {
+      "path": "stack/native-typescript/adapters/persistence/visual-working-codec.ts",
+      "blob": "2c3b7bb6deb60369671352ad10223cf58188c6d2",
+      "size": 12763
+    },
+    {
+      "path": "stack/native-typescript/adapters/persistence/visual-working-worker.ts",
+      "blob": "afafe6302b855b56c94322cb6b92f712765290ac",
+      "size": 542
+    },
+    {
+      "path": "stack/native-typescript/adapters/persistence/w03-publication.ts",
+      "blob": "6643ab9563e1722ba2d483c5caf1152aeeaf1458",
+      "size": 7060
+    },
+    {
+      "path": "stack/native-typescript/adapters/persistence/working-snapshot-digest-worker.ts",
+      "blob": "fe8317c3d1a67acc2dd8c7f0f49ba489d4609624",
+      "size": 773
+    },
+    {
+      "path": "stack/native-typescript/adapters/persistence/working-snapshot-worker.ts",
+      "blob": "d2eac40786a2c61b346fced94b76184916bdbf4a",
+      "size": 912
+    },
+    {
+      "path": "stack/native-typescript/adapters/persistence/working-snapshot.ts",
+      "blob": "1f9a94543ed98d2a1e9a970708179bf146ec6d72",
+      "size": 16765
+    },
+    {
+      "path": "stack/native-typescript/adapters/persistence/working-state-merge.ts",
+      "blob": "bc1d2c0a1ab275d57850096f0f788ac2dd85fe4c",
+      "size": 4333
+    },
+    {
+      "path": "stack/native-typescript/adapters/portfolio/domain.ts",
+      "blob": "56ea7695ab77c1c012743988f8ea0a114f897afb",
+      "size": 30967
+    },
+    {
+      "path": "stack/native-typescript/adapters/processing-runtime.ts",
+      "blob": "eb318a15a10c554fac52efacd7badcfdd457c864",
+      "size": 53936
+    },
+    {
+      "path": "stack/native-typescript/adapters/related-context-navigation.ts",
+      "blob": "87c11546b8e45865caf279b054384411db92479c",
+      "size": 3239
+    },
+    {
+      "path": "stack/native-typescript/adapters/releases/domain-adapter.ts",
+      "blob": "dac2d4f54b3f56a604db630f3bfce96eca1a00e5",
+      "size": 16231
+    },
+    {
+      "path": "stack/native-typescript/adapters/releases/local-authorization-requester.ts",
+      "blob": "2fd3168b7dca281c02731fba04b179af0b57cd2c",
+      "size": 6522
+    },
+    {
+      "path": "stack/native-typescript/adapters/releases/release-compare-provider.ts",
+      "blob": "569776a08131f8a7ae099765ede795be6f11236a",
+      "size": 3503
+    },
+    {
+      "path": "stack/native-typescript/adapters/releases/release-lifecycle.ts",
+      "blob": "c2c0f34ebc3fe3e1cd7c4abb3be715ae819ee9a8",
+      "size": 15205
+    },
+    {
+      "path": "stack/native-typescript/adapters/results/bottom-provider.ts",
+      "blob": "9bb4cb1a80e58bb3f94f9bd1990d546abb3dbe8d",
+      "size": 2155
+    },
+    {
+      "path": "stack/native-typescript/adapters/results/domain.ts",
+      "blob": "dd73d7a2e12efc6ca8330728827b0805fb3700a8",
+      "size": 27304
+    },
+    {
+      "path": "stack/native-typescript/adapters/results/timeline-replay-provider.ts",
+      "blob": "78080d0d63e7ec6b0878ef2f4ef6634d316fcf77",
+      "size": 3621
+    },
+    {
+      "path": "stack/native-typescript/adapters/reviews/domain.ts",
+      "blob": "9552143ab3aa29bca70142304b76d855adf78e80",
+      "size": 41595
+    },
+    {
+      "path": "stack/native-typescript/adapters/reviews/formal-client.ts",
+      "blob": "50d60d8957695102e8a36c5fd5438b09fd071e1e",
+      "size": 10682
+    },
+    {
+      "path": "stack/native-typescript/adapters/rq/domain.ts",
+      "blob": "362ab62ce0c5947f8f05ef87fa942715fb9f557b",
+      "size": 22293
+    },
+    {
+      "path": "stack/native-typescript/adapters/rq/fixtures.ts",
+      "blob": "da1a7241a373c7d00ce8a5124a9ce2f5b574d416",
+      "size": 27915
+    },
+    {
+      "path": "stack/native-typescript/adapters/rq/read-client.ts",
+      "blob": "3b2f6362d3e9398db9513750bd506eeeded85d03",
+      "size": 672
+    },
+    {
+      "path": "stack/native-typescript/adapters/runs/authored-input.ts",
+      "blob": "9e1e0f4f18552de073bc2dd167ce41e70f6a17e1",
+      "size": 3142
+    },
+    {
+      "path": "stack/native-typescript/adapters/runs/authored-node-runs.ts",
+      "blob": "d10531c69f0493607e05008cd7ffa08bb38d6c23",
+      "size": 2348
+    },
+    {
+      "path": "stack/native-typescript/adapters/runs/device-capabilities.ts",
+      "blob": "49dc1f0952bc6a378f60d197a57eca7032579046",
+      "size": 3689
+    },
+    {
+      "path": "stack/native-typescript/adapters/runs/domain.ts",
+      "blob": "f7b75c985bb3669baef9007fa26e8cd21a687619",
+      "size": 10519
+    },
+    {
+      "path": "stack/native-typescript/adapters/runtime/local-runtime-transport.ts",
+      "blob": "c74c34a1856fc031530ba136c5c3f682af4d0f00",
+      "size": 2224
+    },
+    {
+      "path": "stack/native-typescript/adapters/scenarios/conditional.ts",
+      "blob": "e6d287af9ef8bbd645ef2fb7b9e1d3751d2afb84",
+      "size": 4563
+    },
+    {
+      "path": "stack/native-typescript/adapters/scenarios/domain.ts",
+      "blob": "4008f1ae5f005d41d6f81f65e0347f8b3c9769d1",
+      "size": 45679
+    },
+    {
+      "path": "stack/native-typescript/adapters/simulation.ts",
+      "blob": "bea3a813334e9e4de662fbc6269f6cdd43eb5a01",
+      "size": 8065
+    },
+    {
+      "path": "stack/native-typescript/adapters/structured-bottom-provider.ts",
+      "blob": "8822e4ca48d573f19f36d39866cd8f6ce59cd751",
+      "size": 2403
+    },
+    {
+      "path": "stack/native-typescript/adapters/structured-cross-history.ts",
+      "blob": "2529f033bc04707219c675160bbac6d756c7d148",
+      "size": 10141
+    },
+    {
+      "path": "stack/native-typescript/adapters/structured-documents.ts",
+      "blob": "b109fef95f8c3f1acc23474f5bbeff11696f6dc3",
+      "size": 67049
+    },
+    {
+      "path": "stack/native-typescript/adapters/structured-note-content.ts",
+      "blob": "e6aeee443312aac03d090cdd8ed771cb680046d3",
+      "size": 17980
+    },
+    {
+      "path": "stack/native-typescript/adapters/today/domain.ts",
+      "blob": "f930ddeff7506d77c4bfc8da7d4837f5a9851aaf",
+      "size": 25491
+    },
+    {
+      "path": "stack/native-typescript/adapters/today/local-read-provider.ts",
+      "blob": "2dd8c15b9cb486772a3500f98fb0ac36899b2a77",
+      "size": 3762
+    },
+    {
+      "path": "stack/native-typescript/adapters/validation-ledger.ts",
+      "blob": "fea01162d1ce1d0fc6302805e68654d61509dbfd",
+      "size": 3650
+    },
+    {
+      "path": "stack/native-typescript/adapters/validation.ts",
+      "blob": "7c18b45a5573ad1947572b31a5166ff93376c71a",
+      "size": 15819
+    },
+    {
+      "path": "stack/native-typescript/adapters/visualize/coordinated-transfer.ts",
+      "blob": "1f1dc6a5aba56a699c63cf85589d69726706fe87",
+      "size": 18404
+    },
+    {
+      "path": "stack/native-typescript/adapters/visualize/domain.ts",
+      "blob": "1dfca81ae960b19fb6ff211391526dc06e958323",
+      "size": 157828
+    },
+    {
+      "path": "stack/native-typescript/adapters/visualize/internal-provider.ts",
+      "blob": "d1bc967713dc7be0a96294882e1404fc9e0d3808",
+      "size": 26481
+    },
+    {
+      "path": "stack/native-typescript/adapters/visualize/working-merge.ts",
+      "blob": "198941c57533262a5c18b744e54be2db96fdb799",
+      "size": 3930
+    },
+    {
+      "path": "stack/native-typescript/adapters/w03-enterprise.ts",
+      "blob": "df586d29f098c1ac9f36638da09bd7e10731b3c8",
+      "size": 4104
+    },
+    {
+      "path": "stack/native-typescript/adapters/w03-runs.ts",
+      "blob": "a398a6370988442bbca4260824ce704ff6d02012",
+      "size": 37365
+    },
+    {
+      "path": "stack/native-typescript/adapters/w03-v34/domain-kernel.ts",
+      "blob": "d461a0d64b9580b43864e4159e8932652abae842",
+      "size": 9566
+    },
+    {
+      "path": "stack/native-typescript/adapters/w03-v34/enterprise-fixture.ts",
+      "blob": "014ef80bc2d427eb40fb996b3c90683e9ee4dbec",
+      "size": 2301
+    },
+    {
+      "path": "stack/native-typescript/adapters/w03-v34/runs-fixture.ts",
+      "blob": "4c18d6faa2712bc09abaa69b6756336b41713171",
+      "size": 5289
+    },
+    {
+      "path": "stack/native-typescript/adapters/windows-terminal-runtime.ts",
+      "blob": "b88a71753326d15fd5beba9493544e6fb3f39910",
+      "size": 11387
+    },
+    {
+      "path": "stack/native-typescript/foundation/accepted-runtime.ts",
+      "blob": "db318de28bb60fb55032e34081ea1f53598c0820",
+      "size": 371424
+    },
+    {
+      "path": "stack/native-typescript/foundation/analytical/compare-host.ts",
+      "blob": "fdcbc2bd7fd3c38a2c13b5d488e35a31fc51e7fd",
+      "size": 22280
+    },
+    {
+      "path": "stack/native-typescript/foundation/analytical/compare.ts",
+      "blob": "8fb6d533fc0df9e8ea4f1def377b776e10ce135f",
+      "size": 18653
+    },
+    {
+      "path": "stack/native-typescript/foundation/analytical/text-diff.ts",
+      "blob": "805bc02ed9da1bcce2f13a0a7e633057b566e424",
+      "size": 5798
+    },
+    {
+      "path": "stack/native-typescript/foundation/audit/provenance-host.ts",
+      "blob": "621d4188bd39de9f1b01c6298b923e0663f56c2a",
+      "size": 15343
+    },
+    {
+      "path": "stack/native-typescript/foundation/audit/provenance.ts",
+      "blob": "1cc5088fd68fd084a6bbb4f16f506a10b3afb9a0",
+      "size": 11344
+    },
+    {
+      "path": "stack/native-typescript/foundation/collection/collection-marquee-bridge.ts",
+      "blob": "0bf9042564ddc4af7997578b8fe8cfa9bda594ad",
+      "size": 9192
+    },
+    {
+      "path": "stack/native-typescript/foundation/contracts/analysis-provider.ts",
+      "blob": "3efeb13c343dfbb348d283b666205dc4d7967e21",
+      "size": 10624
+    },
+    {
+      "path": "stack/native-typescript/foundation/extensions.css",
+      "blob": "c5e40b84e8840da39e9116a31cf7019e909c0068",
+      "size": 117520
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/bottom-provider-contract.ts",
+      "blob": "147bc8e0478ce2816f9856234fd25d0e4ad5ff84",
+      "size": 2244
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/context-descriptor-contract.ts",
+      "blob": "ab76d6846ae0dc88be0881991a9979d66e448088",
+      "size": 6280
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/guidance.ts",
+      "blob": "34b35ada6554cf8ba3973bb33b13f152c0005e9e",
+      "size": 2467
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/preferences/schema.ts",
+      "blob": "7455beb5231731835c1e1752e9ff370ea531f5d8",
+      "size": 4552
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/settings/search.ts",
+      "blob": "06b35f7633926c38df34eae6c6c15cce14adc463",
+      "size": 2675
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/tokens/scale.css",
+      "blob": "a9e356b1f849d27c8f9365505bdadfb828dece46",
+      "size": 1370
+    },
+    {
+      "path": "stack/native-typescript/foundation/operational/presentation.ts",
+      "blob": "7e446abb569552f6ce5e9b1fef11b8b8ac609f50",
+      "size": 2657
+    },
+    {
+      "path": "stack/native-typescript/foundation/operational/terminal-renderer-port.ts",
+      "blob": "7affc65cd0535dad25c53ee5063a7801f8ee0faf",
+      "size": 246
+    },
+    {
+      "path": "stack/native-typescript/foundation/review/decision.ts",
+      "blob": "658545efeb0b9048bdb7d67483968efcc80156e5",
+      "size": 9284
+    },
+    {
+      "path": "stack/native-typescript/foundation/review/family-admission.ts",
+      "blob": "b24ef42258430d44ae91dc0b5a4a0d09b482d917",
+      "size": 3215
+    },
+    {
+      "path": "stack/native-typescript/foundation/spatial/clipboard-session.ts",
+      "blob": "adac40238fceafb4f53f712ec639c2d31e931adb",
+      "size": 7325
+    },
+    {
+      "path": "stack/native-typescript/foundation/spatial/icon-picker.ts",
+      "blob": "bab8d44b0938c9adaf43a324b4f50ad5394cc3ce",
+      "size": 3332
+    },
+    {
+      "path": "stack/native-typescript/foundation/spatial/structural-removal-history.ts",
+      "blob": "0b018e4e08b52860bfdbac7080cbd1920a8bd332",
+      "size": 2845
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/clipboard-contract.ts",
+      "blob": "6325ba1144d6022da6fe697a0e31ac69e3233946",
+      "size": 1042
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/clipboard-placement.ts",
+      "blob": "954e6afea3c7e9a56a3bb1be0bad8ee4b210131a",
+      "size": 2062
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/selection-contract.ts",
+      "blob": "6d3d6e2bc9e4ec136966c565c2cb72e16a967ac1",
+      "size": 609
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/vendor/prism-grammar.ts",
+      "blob": "239dbe925ecb9a8b8896eac05cb9888e9c4d6062",
+      "size": 89529
+    },
+    {
+      "path": "stack/native-typescript/surfaces/backup/style.ts",
+      "blob": "85e77c93a78c8063bc0da652724c599490c09776",
+      "size": 20188
+    },
+    {
+      "path": "stack/native-typescript/surfaces/composition/w05-rescue.ts",
+      "blob": "b6c3b003cb894682f029627de55400eba73ee7fe",
+      "size": 3568
+    },
+    {
+      "path": "stack/native-typescript/surfaces/evidence/presentation.ts",
+      "blob": "8540b6f35b1205ddbd7c35d27cc71cf13a6f5284",
+      "size": 10108
+    },
+    {
+      "path": "stack/native-typescript/surfaces/labs/presentation.ts",
+      "blob": "4158d82593ed0f4273a24bcb0af35ea318051e4a",
+      "size": 719
+    },
+    {
+      "path": "stack/native-typescript/surfaces/mastery/presentation.ts",
+      "blob": "b05c10d6726334b0b1bc7437fc88df69bd256a83",
+      "size": 9419
+    },
+    {
+      "path": "stack/native-typescript/surfaces/portfolio/presentation-style.ts",
+      "blob": "ddb22fdb7cc01754b1c0b007a0ffa41311a9d29a",
+      "size": 13780
+    },
+    {
+      "path": "stack/native-typescript/surfaces/results/i18n.ts",
+      "blob": "9f05f4116c9e6e2c025ccbc6e801bf0aaa28bf3c",
+      "size": 11485
+    },
+    {
+      "path": "stack/native-typescript/surfaces/reviews/presentation.ts",
+      "blob": "af92335802827ff0bd328277debec1d708478051",
+      "size": 13008
+    },
+    {
+      "path": "stack/native-typescript/surfaces/runs/i18n.ts",
+      "blob": "a9dd5444163d93759ee944db1b236c3fbb605c58",
+      "size": 12132
+    },
+    {
+      "path": "stack/native-typescript/surfaces/runs/regions.ts",
+      "blob": "2e19a5cd1caf7f7e84c6133045a09d48fceab557",
+      "size": 5374
+    },
+    {
+      "path": "stack/native-typescript/surfaces/runs/styles.ts",
+      "blob": "5a9802c98dc2b7445233c7cb3d76c544a7bd5400",
+      "size": 26540
+    },
+    {
+      "path": "stack/native-typescript/surfaces/runs/util.ts",
+      "blob": "b7c3b14b6288bb77df7e23457c8b4d2986bc4ac0",
+      "size": 3883
+    },
+    {
+      "path": "stack/native-typescript/surfaces/runs/views.ts",
+      "blob": "c72fffbec894648821c5a111d085cba5757ad822",
+      "size": 24512
     },
     {
       "path": "stack/windows-platform/bin/cep-win-sidecar.exe",
@@ -2393,6 +3018,26 @@
       "size": 19725
     },
     {
+      "path": "stack/windows-platform/vendor/xterm/LICENSE",
+      "blob": "7a38eb8ab6b894f8dc3d77a6313f3c959c96590f",
+      "size": 1282
+    },
+    {
+      "path": "stack/windows-platform/vendor/xterm/package.json",
+      "blob": "1ed5f08aca8249e376b30181854c5fc607292948",
+      "size": 4458
+    },
+    {
+      "path": "stack/windows-platform/vendor/xterm/xterm.css",
+      "blob": "5995b00fbd9769c2a343e428142579b710b7c48b",
+      "size": 7397
+    },
+    {
+      "path": "stack/windows-platform/vendor/xterm/xterm.mjs",
+      "blob": "6c7de8bc500e99bcc337cb229f9cc4d25fd71bd3",
+      "size": 345023
+    },
+    {
       "path": "tools/build-runtime.mjs",
       "blob": "71759822d42cf97e95cdb64a3a37b63562b7e59a",
       "size": 4523
@@ -2406,6 +3051,11 @@
       "path": "tools/serve.mjs",
       "blob": "63d61687749b7685e88887371af3053f83093e8f",
       "size": 1550
+    },
+    {
+      "path": "tsconfig.typecheck.json",
+      "blob": "c6e4ac65889df9a7ad60a11145808dac765ac747",
+      "size": 522
     }
   ]
 }
