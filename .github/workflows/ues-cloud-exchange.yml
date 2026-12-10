@@ -1,0 +1,66 @@
+name: UES Cloud Exchange Validation
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/ues-cloud-exchange.yml'
+      - 'ues/artifact_exchange.py'
+      - 'ues/scientific_api.py'
+      - 'tests/test_artifact_exchange.py'
+      - 'tests/test_scientific_api.py'
+
+permissions:
+  contents: read
+
+jobs:
+  exchange:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact source and reachable history
+        id: checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run exchange and scientific client tests
+        run: |
+          python -m unittest discover -s tests -p 'test_artifact_exchange.py' -v
+          python -m unittest discover -s tests -p 'test_scientific_api.py' -v
+      - name: Validate live scholarly metadata access
+        run: |
+          mkdir -p "$RUNNER_TEMP/ues-exchange"
+          python -m ues.scientific_api --provider crossref --doi 10.1371/journal.pcbi.1003285 --output "$RUNNER_TEMP/ues-exchange/crossref.json"
+          python -m ues.scientific_api --provider openalex --doi 10.1371/journal.pcbi.1003285 --output "$RUNNER_TEMP/ues-exchange/openalex.json" || echo 'OpenAlex unavailable; see structured result'
+          python -m ues.scientific_api --provider semantic-scholar --doi 10.1371/journal.pcbi.1003285 --output "$RUNNER_TEMP/ues-exchange/semantic-scholar.json" || echo 'Semantic Scholar unavailable; see structured result'
+      - name: Test dependency installation and deterministic computation
+        run: |
+          python -m venv "$RUNNER_TEMP/ues-dependency-test"
+          "$RUNNER_TEMP/ues-dependency-test/bin/python" -m pip install --disable-pip-version-check 'packaging==24.2'
+          "$RUNNER_TEMP/ues-dependency-test/bin/python" - <<'PY'
+          import json, os
+          from pathlib import Path
+          from importlib.metadata import version
+          from packaging.version import Version
+          assert Version('1.10') > Version('1.2')
+          root = Path(os.environ['RUNNER_TEMP']) / 'ues-exchange'
+          root.mkdir(exist_ok=True)
+          (root / 'fixture.bin').write_bytes(bytes(range(256)) * 16)
+          (root / 'computation.json').write_text(json.dumps({'dependency': 'packaging', 'version': version('packaging'), 'sum_squares_1_to_100': sum(i*i for i in range(1,101))}, indent=2) + '\n', encoding='utf-8')
+          PY
+      - name: Pack repository and actual result files
+        id: pack
+        if: always() && steps.checkout.outcome == 'success'
+        run: |
+          python -m ues.artifact_exchange pack --repo . --output "$RUNNER_TEMP/ues-exchange" --repository "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
+      - name: Publish verified exchange payload
+        if: always() && steps.pack.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ues-exchange-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ues-exchange/
+          if-no-files-found: error

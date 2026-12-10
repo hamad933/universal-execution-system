@@ -43,6 +43,10 @@ The primary operator rule is simple: live GitHub state is authoritative, and an 
 
 The isolated CEP_RELEASE route uses authenticated GitHub Actions MCP and the target repository's own Windows runner. It does not replace the existing CEP/Jules adapter. See [`docs/REPOSITORY_NATIVE_CLOUD_EXECUTION.md`](docs/REPOSITORY_NATIVE_CLOUD_EXECUTION.md) for the bounded plan/receipt protocol.
 
+## Repository-native cloud exchange
+
+See [Cloud Exchange](docs/CLOUD_EXCHANGE.md) for optional verified artifact transfer, offline Git bundle restoration, and scholarly metadata client validation. Existing execution and authority routes remain unchanged.
+
 ## Start here
 
 Choose the manual that matches the job:
