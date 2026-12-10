@@ -14,6 +14,7 @@ import {runResidualCamera} from './owner-residual-camera-cdp-proof.mjs';
 import {runResidualRelations,runResidualConnections} from './owner-residual-relation-cdp-proof.mjs';
 import {runRelationshipParity} from './owner-relationship-parity-cdp-proof.mjs';
 
+import {runR03DirtyNotes} from './ues-r03-dirty-notes.mjs';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const assert=(name,ok,detail)=>{if(!ok)throw Error(name+':'+JSON.stringify(detail));};
 const log=(name,value)=>console.log(name,JSON.stringify(value));
@@ -133,6 +134,7 @@ export async function runResidualUI({run,call,target,caseName}){
  const escape=async()=>{await call('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});};
  const drag=async(g,cancel=false)=>{await call('Input.dispatchMouseEvent',{type:'mouseMoved',...g.from});await call('Input.dispatchMouseEvent',{type:'mousePressed',...g.from,button:'left',buttons:1,clickCount:1});for(let i=1;i<=6;i++)await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:g.from.x+(g.to.x-g.from.x)*i/6,y:g.from.y+(g.to.y-g.from.y)*i/6,button:'left',buttons:1});if(cancel)await escape();await call('Input.dispatchMouseEvent',{type:'mouseReleased',...g.to,button:'left',buttons:0,clickCount:1});await sleep(150);};
  await call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+ if(caseName==='dirty-notes-ui')return runR03DirtyNotes({run,navigate});
  if(caseName==='preferences-ui')return runR03Preferences({run,call,navigate,seedStructuredPair});
  if(caseName==='inert-hosts'){
  const seed=await run(seedStructuredPair);await navigate('library',seed.library);await run(transferSource,seed);await chord('x');log('PASS_INERT_LIBRARY_CUT',await run(transferCutFinished));await navigate('learn',seed.learn);await run(transferTarget,seed);await chord('v');log('PASS_INERT_LEARN_MOVE',await run(transferFinish,true));await run(transferTarget,seed);await chord('v');log('PASS_INERT_LEARN_REPEAT',await run(transferFinish,false));await navigate('library',seed.library);await run(transferTarget,seed);await chord('v');log('PASS_INERT_LIBRARY_REPEAT',await run(transferFinish,false));const sticky=await run(noteGutterOpen,'sticky');await run(transferTarget,seed,sticky.id);await chord('v');log('PASS_INERT_STICKY',await run(transferFinish,false));await navigate('shell','notes');for(const kind of ['manager','quick']){const note=await run(noteGutterOpen,kind);await run(transferTarget,seed,note.id);await chord('v');log('PASS_INERT_NOTE_HOST',await run(transferFinish,false));}return;}
