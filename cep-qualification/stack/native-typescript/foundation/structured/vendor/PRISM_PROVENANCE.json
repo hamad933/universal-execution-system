@@ -1,0 +1,60 @@
+{
+  "package": "prismjs",
+  "version": "1.30.0",
+  "license": "MIT",
+  "source": "https://registry.npmjs.org/prismjs/-/prismjs-1.30.0.tgz",
+  "components": [
+    {
+      "component": "prism-core.js",
+      "sha256": "6fe39cc3a95b3da596218fbca3acf03f1208bc936f9fb84d08a2b4a61e2b9af7"
+    },
+    {
+      "component": "prism-markup.js",
+      "sha256": "981ea1865e1dbe304b661196fac6a6103b4ab19080c58c5b5d8ef2767e905df4"
+    },
+    {
+      "component": "prism-clike.js",
+      "sha256": "6a7e077bbcb4a2259bc3152e55681f804ec8a3c2b969f234bb220df0f2d79654"
+    },
+    {
+      "component": "prism-javascript.js",
+      "sha256": "7be3e7caf699bfddcd6d94d01e9df233257477f7f521e6c6765f03bd936a2d3e"
+    },
+    {
+      "component": "prism-python.js",
+      "sha256": "fd84d8bedf516b82f1b212fc059d280f8f2ca7230bef6408bea6b5ce4e8e68f4"
+    },
+    {
+      "component": "prism-powershell.js",
+      "sha256": "dd20d617bd4a01c5a51f0956714f8e5311920dcfcff05e4205c991374316fc30"
+    },
+    {
+      "component": "prism-sql.js",
+      "sha256": "c208fdd212ff69c123c252290d5c325375bfefb0f6c26523b463909606cf3567"
+    },
+    {
+      "component": "prism-markup-templating.js",
+      "sha256": "b3bf3a8498fb379fcc3128195e10c85e7ddc382ce2e420239fa5012f05260235"
+    },
+    {
+      "component": "prism-php.js",
+      "sha256": "7d5de689b6c8978dc97f44606fdd92ebdf52ac054e0a88ee078781e545ecaf2b"
+    },
+    {
+      "component": "prism-json.js",
+      "sha256": "835c44857c3f295f2c5bd70316006e455779da76287b0e14d93bbc995f658e4b"
+    },
+    {
+      "component": "prism-css.js",
+      "sha256": "f802a0b3827470dadbbf2841cabd6832fc2d28124ded564d9a590285c627d65d"
+    },
+    {
+      "component": "prism-typescript.js",
+      "sha256": "9a5181760da3863cb8d414bc756f48853320df224c16bf9f5af2541131bc9412"
+    },
+    {
+      "component": "prism-bash.js",
+      "sha256": "6c67db1a4c86269dc754b588d0ad3a0cdb295044fd466ea6f66bbf01dec306bd"
+    }
+  ]
+}
