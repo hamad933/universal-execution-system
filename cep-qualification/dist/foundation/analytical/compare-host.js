@@ -1,0 +1,107 @@
+import {renderTextDiffInline,renderTextDiffSide} from './text-diff.js';
+import {AnalyticalCompareOwner} from './compare.js';
+import {activePresentationLocale} from '../global/preferences/language-policy.js';
+/* closure R-04/SH-R2: locale/direction follow the document preference (G-20/AD-02 law); render-time re-read, no observers. */
+const HOST_LOCALE=()=>activePresentationLocale();
+const STATE_LABELS=Object.freeze({EXACT:{ar:'متطابق',en:'Identical'},DIFFERENT:{ar:'مختلف',en:'Different'},INCOMPATIBLE:{ar:'غير متوافق',en:'Incompatible'},MISSING_LEFT:{ar:'الطرف الأول مفقود',en:'First source missing'},MISSING_RIGHT:{ar:'الطرف الثاني مفقود',en:'Second source missing'},MISSING_BOTH:{ar:'الطرفان غير متاحين',en:'Both sources unavailable'},ERROR:{ar:'خطأ',en:'Error'}});
+const stateLabel=(state,locale)=>{const entry=STATE_LABELS[state];return (entry?entry[locale]:null)||state};
+const KIND_LABELS=Object.freeze({ALL:{ar:'الكل',en:'All'},ADDED:{ar:'مضاف',en:'Added'},REMOVED:{ar:'محذوف',en:'Removed'},CHANGED:{ar:'متغيّر',en:'Changed'}});
+const el=                                       (tag  ,attrs                       ={},text        ='')                         =>{
+  const node=document.createElement(tag);
+  for(const [key,value] of Object.entries(attrs)){
+    if(key==='class')node.className=String(value);
+    else if(key==='dataset'&&value&&typeof value==='object')for(const [dataKey,dataValue] of Object.entries(value))node.dataset[dataKey]=String(dataValue);
+    else node.setAttribute(key,String(value));
+  }
+  if(text!==undefined&&text!==null)node.textContent=String(text);
+  return node;
+};
+const technical=value=>el('bdi',{dir:'ltr',class:'ac-tech'},value??'—');
+const appendLabeled=(parent,label,value)=>{const row=el('div',{class:'ac-id-row'});row.append(el('strong',{},label),technical(value));parent.append(row);};
+const valueText=(present,value)=>present?typeof value==='string'?value:JSON.stringify(value):'∅';
+const provenanceText=refs=>(refs&&refs.length)?refs.join(' · '):'—';
+const referenceLabel=ref=>{
+  if(!ref||typeof ref!=='object')return String(ref??'—');
+  const identity=ref.sourceId||ref.documentId||ref.resultId||ref.candidateId||ref.id;
+  const revision=ref.revisionId||ref.revision||ref.version;
+  const digest=ref.digest||ref.contentDigest;
+  return [identity,revision,digest?String(digest).slice(0,12):null].filter(value=>value!=null).join(' · ')||JSON.stringify(ref);
+};
+
+export const ANALYTICAL_COMPARE_HOST=Object.freeze({id:'AnalyticalCompareHost',semanticOwner:'AnalyticalCompareOwner',scope:'PRESENTATION_ONLY',canonicalIdentitySource:'PROVIDER_EXACT_REF_NEVER_DOM'});
+
+export class AnalyticalCompareHost{
+
+
+
+
+          page=0;
+          split=false;
+  constructor(owner                       ,{locale=null}                      ={}){if(!owner||owner.ownerToken!=='AnalyticalCompare')throw Error('ANALYTICAL_COMPARE_OWNER_REQUIRED');this.owner=owner;this.locale=locale;this.root=null;this.sessionId=null;}
+  mount(root            ,sessionId       ){if(!(root instanceof HTMLElement))throw Error('ANALYTICAL_COMPARE_HOST_ELEMENT_REQUIRED');if(this.sessionId!==sessionId)this.page=0;this.root=root;this.sessionId=sessionId;this.render();return this;}
+  render(){
+    if(!this.root||!this.sessionId)throw Error('ANALYTICAL_COMPARE_HOST_NOT_MOUNTED');
+    const projection=this.owner.projectSession(this.sessionId),result=projection.baseResult,root=this.root,locale=this.locale||HOST_LOCALE(),L=(ar,en)=>locale==='en'?en:ar;
+    const pageSize=60,lastPage=Math.max(0,Math.ceil(projection.differences.length/pageSize)-1);
+    const focusedIndex=projection.differences.findIndex(diff=>diff.path===projection.focusedPath);
+    this.page=focusedIndex<0?Math.min(this.page,lastPage):Math.floor(focusedIndex/pageSize);
+    const offset=this.page*pageSize,visible=projection.differences.slice(offset,offset+pageSize);
+    root.replaceChildren();root.setAttribute('dir',locale==='en'?'ltr':'rtl');root.setAttribute('lang',locale);root.setAttribute('tabindex','-1');root.className='analytical-compare-host';root.dataset.hostOwner=ANALYTICAL_COMPARE_HOST.id;root.dataset.semanticOwner='AnalyticalCompareOwner';root.dataset.compareState=result.state;
+    const style=el('style',{},`.analytical-compare-host{font-family:system-ui,sans-serif;display:grid;gap:12px;padding:16px;max-width:1180px;margin:auto;background:var(--bg1,#fff);color:var(--text,#111)}.ac-head,.ac-pins,.ac-state,.ac-controls,.ac-hints,.ac-detail,.ac-provenance{border:1px solid var(--line,#cbd5e1);border-radius:12px;padding:12px}.ac-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.ac-head h2{margin:0 0 4px}.ac-subtle{color:var(--text2,#475569);font-size:.9rem}.ac-pins{display:grid;grid-template-columns:1fr 1fr;gap:12px}.ac-side{min-width:0;border-inline-start:4px solid #94a3b8;padding-inline-start:10px}.ac-tech{direction:ltr;unicode-bidi:isolate;display:inline-block;overflow-wrap:anywhere}.ac-id-row{display:grid;grid-template-columns:minmax(90px,auto) minmax(0,1fr);gap:8px;margin:5px 0}.ac-state{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ac-state strong{direction:ltr;unicode-bidi:isolate}.ac-badge{border:1px solid #94a3b8;border-radius:999px;padding:3px 8px;font-size:.8rem}.ac-controls{display:grid;grid-template-columns:minmax(180px,1fr) auto;gap:10px;align-items:end}.ac-filter{display:grid;gap:6px}.ac-filter input{width:100%;box-sizing:border-box;padding:9px;border:1px solid #64748b;border-radius:7px}.ac-kind-filter{display:flex;gap:6px;flex-wrap:wrap}.ac-kind-filter button{border:1px solid #94a3b8;border-radius:999px;background:#fff;padding:7px 10px;cursor:pointer}.ac-kind-filter button[aria-pressed=true]{background:#e2e8f0;font-weight:700}.ac-diffs-wrap{overflow:auto;border:1px solid var(--line,#cbd5e1);border-radius:12px}.ac-diffs{width:100%;min-width:760px;border-collapse:collapse}.ac-diffs th,.ac-diffs td{border-bottom:1px solid #cbd5e1;padding:8px;vertical-align:top}.ac-diffs th{position:sticky;top:0;background:var(--bg2,#f8fafc);z-index:1}.ac-diff-btn{width:100%;text-align:start;background:transparent;border:0;padding:4px;cursor:pointer}.ac-diff-btn:focus-visible,.ac-kind-filter button:focus-visible,.ac-filter input:focus-visible{outline:3px solid currentColor;outline-offset:2px}.ac-value{direction:ltr;unicode-bidi:isolate;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}.ac-empty{padding:16px;text-align:center}.ac-hints,.ac-provenance{display:grid;gap:6px}.ac-provenance-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.ac-detail{display:grid;gap:6px}.ac-detail-actions{display:flex;justify-content:flex-end}.ac-detail-actions button{padding:6px 9px}.ac-text-change{color:inherit;white-space:pre-wrap;border-radius:2px}.ac-text-left{background:color-mix(in srgb,#dc6868 24%,transparent);text-decoration:line-through}.ac-text-right{background:color-mix(in srgb,#45c89d 24%,transparent)}.ac-live{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}@media(max-width:900px){.analytical-compare-host{padding:10px}.ac-pins,.ac-provenance-grid{grid-template-columns:1fr}.ac-controls{grid-template-columns:1fr}.ac-head{display:grid}.ac-id-row{grid-template-columns:1fr}}.analytical-compare-host{container-type:inline-size;min-inline-size:0;box-sizing:border-box;width:100%}.ac-kind-filter button{background:var(--bg2,#f8fafc);color:inherit}.ac-kind-filter button[aria-pressed=true]{background:var(--as,#dceaf2)}.ac-filter input{background:var(--bg2,#f8fafc);color:inherit}
+@container(max-width:760px){.ac-diffs{display:block;min-width:0}.ac-diffs-wrap{overflow:visible}.ac-diffs thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.ac-diffs tbody{display:grid;gap:10px}.ac-diffs tr{display:grid;grid-template-columns:minmax(0,1fr);padding:10px;border-block-end:1px solid var(--line)}.ac-diffs td{display:block;min-width:0;overflow-wrap:anywhere;border:0}.ac-diffs td::before{content:attr(data-label);display:block;font-weight:650;color:var(--text2);font-size:.85em}.ac-pins,.ac-provenance-grid,.ac-controls{grid-template-columns:minmax(0,1fr)}.ac-id-row{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.analytical-compare-host *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}`);style.textContent+=`
+ .analytical-compare-host{max-width:none;margin:0;padding:12px;gap:10px;background:transparent}
+ .ac-head,.ac-state,.ac-controls{border:0;border-radius:0;padding:0}
+ .ac-head{align-items:center}.ac-head h2{font-size:1rem}.ac-head .ac-subtle{display:none}
+ .ac-state{font-size:.9rem}.ac-head .ac-state{margin-inline-start:auto;justify-content:flex-end}
+ .ac-pair-line{display:flex;flex-wrap:wrap;gap:4px 12px;min-inline-size:0;font-size:.85rem}
+ .ac-pair-line bdi{max-inline-size:100%;overflow-wrap:anywhere}
+ .ac-pins,.ac-provenance,.ac-hints{border-radius:6px;padding:8px;font-size:.85rem}
+ .ac-pins:not([open])>.ac-side{display:none}.ac-pins summary{grid-column:1/-1;cursor:pointer}
+ .ac-hints{display:block}.ac-hints:not([open])>*:not(summary){display:none}
+ .ac-diffs-wrap{border-radius:6px}.ac-diffs{min-width:0;table-layout:fixed}
+ .ac-diffs th,.ac-diffs td{border-color:var(--line);overflow-wrap:anywhere}
+ .ac-diffs th:nth-child(1){width:10%}.ac-diffs th:nth-child(2){width:15%}.ac-diffs th:nth-child(3){width:13%}.ac-diffs th:last-child{width:12%}
+ .ac-value{direction:inherit;text-align:start;line-height:1.7;font-size:.95rem}
+ .ac-value del+ins{margin-inline-start:.25em}.ac-value ins{text-decoration:underline;text-decoration-thickness:2px}.ac-value del{text-decoration:line-through}
+ .ac-diff-btn{color:inherit;min-block-size:32px}.ac-controls{align-items:center}
+ .ac-diffs tr:has([aria-current=true]){background:var(--as)}
+ .ac-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;direction:inherit}
+ .ac-split>section{min-inline-size:0;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:isolate}
+ .ac-split b{display:block;margin-block-end:5px;font-size:.82em}
+ .ac-pages{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ @container(max-width:560px){.ac-split{grid-template-columns:minmax(0,1fr)}}
+ @container(max-width:760px){.ac-diffs tr{gap:6px}.ac-diffs td.ac-value{padding-block:12px}.ac-head{display:flex;flex-wrap:wrap}}
+ `;root.append(style);
+    const head=el('section',{class:'ac-head'}),headText=el('div');headText.append(el('h2',{},L('المقارنة التحليلية','Analytical comparison')),el('div',{class:'ac-subtle'},L('مقارنة مراجعتين مثبتتين للمصادر.','Compare two pinned source revisions.')));head.append(headText);root.append(head);
+    const pins=el('details',{class:'ac-pins','aria-label':L('هوية المقارنة المثبتة','Pinned comparison identity')}),left=el('div',{class:'ac-side'}),right=el('div',{class:'ac-side'});left.append(el('h3',{},L('المرجع الأول','First reference')));right.append(el('h3',{},L('المرجع الثاني','Second reference')));appendLabeled(left,L('المزوّد','Provider'),projection.identity.providerId);appendLabeled(left,L('المراجعة المثبتة','Pinned revision'),projection.identity.leftKey);appendLabeled(right,L('المزوّد','Provider'),projection.identity.providerId);appendLabeled(right,L('المراجعة المثبتة','Pinned revision'),projection.identity.rightKey);pins.append(el('summary',{},L('تفاصيل مراجعات المصادر','Source revision details')),left,right);root.append(pins);
+    const state=el('section',{class:'ac-state',dataset:{state:result.state},'aria-live':'polite'});state.append(el('strong',{},stateLabel(result.state,locale)),el('span',{class:'ac-badge'},`${projection.visibleDifferences}/${projection.totalDifferences} ${L('اختلاف ظاهر','visible differences')}`));if(result.state==='INCOMPATIBLE')state.append(el('p',{},result.compatibility?.reason||L('سبب عدم التوافق غير متاح.','Incompatibility reason unavailable.')));if(result.state.startsWith('MISSING')){const reason=[result.leftResolution,result.rightResolution].filter(x=>x?.state!=='RESOLVED').map(x=>`${x.reasonCode}: ${x.reason}`).join(' | ');state.append(el('p',{},reason));}head.append(state);const pairLine=el('div',{class:'ac-pair-line','aria-label':L('مراجعات المصادر المثبتة','Pinned source revisions')});pairLine.append(technical(referenceLabel(projection.pair.left.ref)),document.createTextNode(' → '),technical(referenceLabel(projection.pair.right.ref)));root.append(pairLine);
+    const provenance=el('details',{class:'ac-provenance'});provenance.append(el('summary',{},L('التفاصيل والمصدر','Details / Provenance')));const pg=el('div',{class:'ac-provenance-grid'}),pl=el('div'),pr=el('div');appendLabeled(pl,'Pair',projection.identity.pairId);appendLabeled(pl,'Comparator',projection.identity.comparatorVersion);appendLabeled(pr,'LEFT Provenance',provenanceText(projection.provenance.left));appendLabeled(pr,'RIGHT Provenance',provenanceText(projection.provenance.right));pg.append(pl,pr);provenance.append(pg);root.append(provenance);
+    const hints=el('details',{class:'ac-hints'});hints.append(el('summary',{},L('مراجعات أحدث متاحة','Newer revisions available')));const hintRows=[['LEFT',result.successorHints?.left],['RIGHT',result.successorHints?.right]].filter(([,hint])=>hint);if(hintRows.length){hints.append(el('strong',{},L('تنبيه supersession — لا يغيّر المرجع المثبّت','Supersession hint — does not change the pinned reference')));for(const [side,hint] of hintRows){const row=el('div');row.append(technical(side),document.createTextNode(' → '),technical(JSON.stringify(hint)));hints.append(row);}root.append(hints);}
+    const controls=el('section',{class:'ac-controls'}),filter=el('label',{class:'ac-filter'});filter.append(document.createTextNode(L('تصفية نصية داخل الاختلافات المشتقة فقط: ','Text filter inside derived differences only: ')));const input=el('input',{type:'search',value:projection.filter,'aria-label':L('تصفية الاختلافات','Filter differences'),'data-analytical-filter':'true'});input.value=projection.filter;input.addEventListener('input',()=>{const pos=input.selectionStart;this.owner.setFilter(this.sessionId,input.value);this.page=0;this.render();const next=this.root.querySelector                  ('[data-analytical-filter]');if(next){next.focus();try{next.setSelectionRange(pos,pos);}catch{}}});filter.append(input);controls.append(filter);const kinds=el('div',{class:'ac-kind-filter','aria-label':L('تصفية حسب نوع الاختلاف','Filter by difference kind')});for(const kind of ['ALL','ADDED','REMOVED','CHANGED']){const count=kind==='ALL'?projection.totalDifferences:projection.counts[kind];const btn=el('button',{type:'button','aria-pressed':String(projection.kindFilter===kind),'data-kind-filter':kind},`${KIND_LABELS[kind][locale]||KIND_LABELS[kind].ar} (${count})`);btn.addEventListener('click',()=>{this.owner.setDifferenceKindFilter(this.sessionId,kind);this.page=0;this.render();this.root.querySelector                   (`[data-kind-filter="${kind}"]`)?.focus();});kinds.append(btn);}controls.append(kinds);root.append(controls);
+    const display=el('button',{type:'button','data-compare-layout':'true','aria-pressed':String(this.split)},L('قبل وبعد','Before and after'));
+    display.onclick=()=>{this.split=!this.split;this.render();root.querySelector                   ('[data-compare-layout]')?.focus();};
+    controls.append(display);
+    if(lastPage){
+      const navigation=el('nav',{class:'ac-pages','aria-label':L('صفحات الاختلافات','Difference pages')});
+      const previous=el('button',{type:'button','data-compare-page':'previous'},L('السابق','Previous'));
+      const next=el('button',{type:'button','data-compare-page':'next'},L('التالي','Next'));
+      previous.disabled=this.page===0;next.disabled=this.page===lastPage;
+      const go=(delta       )=>{this.owner.clearFocus(this.sessionId);this.page+=delta;this.render();(root.querySelector                   (`[data-compare-page="${delta>0?'next':'previous'}"]:not(:disabled)`)||root.querySelector                   ('[data-diff-focus]'))?.focus();};
+      previous.onclick=()=>go(-1);next.onclick=()=>go(1);
+      navigation.append(previous,el('output',{'aria-live':'polite'},`${offset+1}–${offset+visible.length} / ${projection.differences.length}`),next);root.append(navigation);
+    }
+    const wrap=el('div',{class:'ac-diffs-wrap'}),table=el('table',{class:'ac-diffs','aria-label':L('قائمة الاختلافات التحليلية','Analytical differences list')}),thead=el('thead'),trh=el('tr');for(const label of [L('النوع','Type'),L('المسار','Path'),L('الحقل','Field'),L('التغيير المضمّن','Inline change'),L('المصدر','Provenance')])trh.append(el('th',{scope:'col'},label));thead.append(trh);table.append(thead);const tbody=el('tbody');
+    for(const diff of visible){const tr=el('tr',{dataset:{diffPath:diff.path}}),kind=el('td'),path=el('td'),label=el('td'),lv=el('td',{class:'ac-value'}),prov=el('td');const button=el('button',{class:'ac-diff-btn',type:'button',tabindex:diff.path===(projection.focusedPath||visible[0]?.path)?'0':'-1','data-diff-focus':diff.path,'aria-label':`${L('فحص','Inspect')} ${diff.label}`},KIND_LABELS[diff.kind]?.[locale]||diff.kind);button.addEventListener('click',()=>{this.owner.focusDifference(this.sessionId,diff.path);this.render();this.root.querySelector                   (`[data-diff-focus="${CSS.escape(diff.path)}"]`)?.focus();});button.addEventListener('focus',()=>{try{this.owner.focusDifference(this.sessionId,diff.path);}catch{}});button.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();this.owner.clearFocus(this.sessionId);this.render();this.root.querySelector                  ('[data-analytical-filter]')?.focus();return;}if(event.key!=='ArrowDown'&&event.key!=='ArrowUp'&&event.key!=='Home'&&event.key!=='End')return;event.preventDefault();const rows=this.owner.projectSession(this.sessionId).differences;if(!rows.length)return;let moved;if(event.key==='Home')moved=this.owner.focusDifference(this.sessionId,rows[0].path);else if(event.key==='End')moved=this.owner.focusDifference(this.sessionId,rows.at(-1).path);else moved=this.owner.moveFocus(this.sessionId,event.key==='ArrowDown'?1:-1);this.render();this.root.querySelector                   (`[data-diff-focus="${CSS.escape(moved.focusedPath||'')}"]`)?.focus();});button.setAttribute('aria-current',String(diff.path===projection.focusedPath));kind.append(button);path.append(technical(diff.path));label.textContent=diff.label;if(this.split){
+      const sides=el('div',{class:'ac-split'});
+      for(const [side,label,present,value] of [['left',L('قبل','Before'),diff.leftPresent,diff.leftValue],['right',L('بعد','After'),diff.rightPresent,diff.rightValue]]         ){
+        const section=el('section',{dir:'auto','data-compare-side':side});section.append(el('b',{},label));
+        section.append(diff.textDiff?renderTextDiffSide(document,diff.textDiff,side):document.createTextNode(valueText(present,value)));sides.append(section);
+      }
+      lv.append(sides);
+    }else if(diff.textDiff){lv.append(renderTextDiffInline(document,diff.textDiff));}else{if(diff.leftPresent){const removed=el('del',{class:'ac-text-change ac-text-left','aria-label':L('محذوف','Removed')},valueText(true,diff.leftValue));lv.append(removed);}if(diff.rightPresent){const added=el('ins',{class:'ac-text-change ac-text-right','aria-label':L('مضاف','Added')},valueText(true,diff.rightValue));lv.append(added);}}const p=el('details');p.append(el('summary',{},L('المصدر','Provenance')),technical(JSON.stringify({left:diff.leftProvenanceRefs,right:diff.rightProvenanceRefs})));prov.append(p);const cells=[kind,path,label,lv,prov],cellLabels=[L('النوع','Type'),L('المسار','Path'),L('الحقل','Field'),L('التغيير المضمّن','Inline change'),L('المصدر','Provenance')];cells.forEach((cell,index)=>cell.dataset.label=cellLabels[index]);tr.append(...cells);tbody.append(tr);}table.append(tbody);if(!projection.differences.length){const tr=el('tr'),td=el('td',{colspan:'5',class:'ac-empty'},result.state==='EXACT'?L('لا توجد اختلافات مادية.','No material differences.'):L('لا توجد اختلافات ضمن التصفية الحالية.','No differences within the current filter.'));tr.append(td);tbody.append(tr);}wrap.append(table);root.append(wrap);root.append(pins,provenance);if(hintRows.length)root.append(hints);
+    if(projection.focusedPath){const inspected=this.owner.inspectDifference(this.sessionId,projection.focusedPath),detail=el('section',{class:'ac-detail',dataset:{detailPath:projection.focusedPath},'aria-label':L('تفاصيل الاختلاف المحدد','Focused difference details')});detail.append(el('strong',{},L('تفاصيل الاختلاف المحدد','Focused difference details')));const pins=el('details');pins.append(el('summary',{},L('تفاصيل المصدر','Source details')));appendLabeled(pins,L('المسار','Path'),inspected.path);appendLabeled(pins,L('الزوج','Pair'),inspected.pairId);detail.append(pins);const actions=el('div',{class:'ac-detail-actions'}),clear=el('button',{type:'button'},L('إغلاق التفاصيل','Close details'));clear.addEventListener('click',()=>{this.owner.clearFocus(this.sessionId);this.render();this.root.querySelector                  ('[data-analytical-filter]')?.focus();});actions.append(clear);detail.append(actions);root.append(detail);}
+    root.append(el('div',{class:'ac-live','aria-live':'polite'},`${stateLabel(result.state,locale)}; ${projection.visibleDifferences} ${L('اختلاف ظاهر','visible differences')}`));
+    return projection;
+  }
+}
