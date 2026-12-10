@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import {readFileSync,mkdirSync,realpathSync,rmSync,readdirSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {randomBytes,createHash} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
+import {CepSqlitePersistenceProvider} from './stack/local-runtime/persistence/sqlite-persistence-provider.mjs';
+import {ReleaseCandidateProvider} from './stack/local-runtime/persistence/release-candidate-provider.mjs';
+import {DomainWorkingStateProvider} from './stack/local-runtime/persistence/domain-state-provider.mjs';
+const manifest=JSON.parse(readFileSync(new URL('./source-manifest.json',import.meta.url),'utf8'));
+for(const f of manifest.files){const b=readFileSync(new URL('./'+f.path,import.meta.url));assert.equal(b.length,f.size,f.path);assert.equal(createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex'),f.blob,f.path);}
+console.log('UES_SOURCE_EXACT',JSON.stringify({source:manifest.commit,files:manifest.files.length}));
+const root=join(realpathSync(tmpdir()),'CEP_RELEASE_CI_'+randomBytes(12).toString('hex'));mkdirSync(root);
+const databasePath=join(root,'cep.sqlite'),fixture=new DatabaseSync(databasePath);fixture.close();
+process.env.CEP_SQLITE_PATH=databasePath;process.env.CEP_LOCAL_RUNTIME_ROOT=root;
+const open=()=>new CepSqlitePersistenceProvider({databasePath});
+let db;
+try{
+ db=open();const migrations=db.migrationHistory();console.log('UES_ACTUAL_PROVIDER_MIGRATIONS',JSON.stringify({versions:migrations.map(x=>x.version),fixture:'NEW_ISOLATED_TEST_DB'}));
+ assert.ok(migrations.some(x=>x.version===35));
+ const bytes=randomBytes(52*1024*1024),digest=createHash('sha256').update(bytes).digest('hex'),candidateId='ues-large-artifact',input={candidateId,commitSHA:manifest.commit,treeSHA:manifest.tree,artifactDigest:digest,artifactBase64:bytes.toString('base64')};
+ let release=new ReleaseCandidateProvider(db,{stagingRoot:root}),start=performance.now(),receipt=release.create(input),createMs=performance.now()-start;
+ assert.equal(receipt.persisted,true);assert.equal(receipt.revision,1);assert.equal(receipt.candidate.artifactSize,bytes.length);assert.equal(receipt.candidate.artifactIntegrity,'VERIFIED_BYTES');assert.equal(receipt.candidate.authorization,'NONE');assert.equal(receipt.candidate.deployment,'NOT_DEPLOYED');
+ const slot=release.identity(candidateId),working=new DomainWorkingStateProvider(db),history=working.history(slot);
+ assert.equal(history.rows.length,1);
+ assert.equal(db.connection.prepare('SELECT count(*) AS n FROM domain_working_slot_operations WHERE domain=? AND state_id=? AND slot_kind=?').get(slot.domain,slot.stateId,slot.slotKind).n,1);
+ const status=db.connection.prepare('SELECT status FROM domain_working_pending_intents WHERE domain=? AND state_id=? AND slot_kind=?').get(slot.domain,slot.stateId,slot.slotKind);assert.equal(status.status,'COMMITTED_CURRENT');
+ assert.equal(release.create(input).reused,true);
+ assert.throws(()=>release.create({...input,artifactDigest:'0'.repeat(64)}),/RELEASE_ARTIFACT_BYTES_DIGEST_MISMATCH/);
+ assert.throws(()=>release.create({...input,authorization:'APPROVED'}),/RELEASE_UNAUTHORIZED_STATE_INJECTION/);
+ assert.throws(()=>release.create({...input,commitSHA:'0'.repeat(40)}),/RELEASE_CANDIDATE_IMMUTABLE_CONFLICT/);
+ db.close();db=null;db=open();release=new ReleaseCandidateProvider(db,{stagingRoot:root});
+ start=performance.now();const reopened=release.read(candidateId),readMs=performance.now()-start;
+ assert.equal(reopened.revision,1);assert.equal(reopened.digest,receipt.digest);assert.equal(reopened.candidate.artifactDigest,digest);assert.deepEqual(release.readBytes(digest).bytes,bytes);
+ assert.equal(release.list().candidates.filter(x=>x.candidateId===candidateId).length,1);
+ const file=release.bytesPath(digest);writeFileSync(file,Buffer.from('corrupted fixture'));assert.equal(release.readBytes(digest,{materialize:false}).code,'RELEASE_ARTIFACT_BYTES_DIGEST_MISMATCH');assert.equal(release.read(candidateId).candidate.state,'NOT_READY');
+ assert.throws(()=>release.create(input),/RELEASE_ARTIFACT_BYTES_DIGEST_MISMATCH/);writeFileSync(file,bytes);
+ assert.equal(release.read(candidateId).candidate.artifactIntegrity,'VERIFIED_BYTES');assert.equal(readdirSync(release.root).filter(n=>n.endsWith('.tmp')).length,0);
+ const end=new DomainWorkingStateProvider(db);assert.equal(end.history(slot).rows.length,1);
+ console.log('PASS_UES_ACTUAL_RELEASE_PROVIDER_52MIB',JSON.stringify({source:manifest.commit,size:bytes.length,digest,createMs:Math.round(createMs),reopenReadMs:Math.round(readMs),peakRssKiB:process.resourceUsage().maxRSS,revision:1,operations:1,negatives:4,provider:'FULL_CepSqlitePersistenceProvider',fixture:'ISOLATED_WINDOWS_SQLITE'}));
+}finally{db?.close();rmSync(root,{recursive:true,force:true});}

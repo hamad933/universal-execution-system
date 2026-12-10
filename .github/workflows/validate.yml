@@ -4,15 +4,15 @@ on:
     inputs:
       stage:
         type: choice
-        options: [dependencies, provider]
-        default: dependencies
+        options: [dependencies, provider, http]
+        default: provider
 permissions:
   contents: read
 jobs:
   cep:
     if: github.actor == github.repository_owner
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,7 +24,20 @@ jobs:
       - name: Resolve exact module dependencies
         shell: pwsh
         run: node cep-dependency-scan.mjs
+      - name: Install exact runtime packages
+        if: inputs.stage != 'dependencies'
+        working-directory: cep-qualification
+        shell: pwsh
+        run: npm ci --prefer-offline --no-audit --no-fund
       - name: Run isolated CEP provider qualification
         if: inputs.stage == 'provider'
         shell: pwsh
-        run: node cep-qualification/ues-provider-proof.mjs
+        run: |
+          node cep-qualification/ues-provider-proof.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run actual shared save and history HTTP qualification
+        if: inputs.stage == 'http'
+        shell: pwsh
+        run: |
+          node --expose-gc cep-qualification/ues-http-proof.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
