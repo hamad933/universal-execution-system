@@ -15,7 +15,7 @@ const sourceMap=new Map(src.files.map(f=>[f.path,f]));assert.equal(sourceMap.siz
 for(const f of src.files){const b=fs.readFileSync(path.join(source,f.path));assert.equal(b.length,f.size,f.path);assert.equal(blob(b),f.blob,f.path);}
 const read=(rev,p)=>fs.readFileSync(path.join(rev===base&&delta.files.some(f=>f.path===p)?baseline:source,p));
 const changed=new Set(delta.files.map(x=>x.path));assert.equal(changed.size,118);
-for(const p of changed)if(p.startsWith('stack/native-typescript/'))assert(changed.has(p.replace('stack/native-typescript/','dist/').replace(/\.ts$/,'.js')),'Missing generated pair '+p);
+for(const p of changed)if(p.startsWith('stack/native-typescript/')){const q=p.replace('stack/native-typescript/','dist/').replace(/\.ts$/,'.js');if(!changed.has(q)){assert.equal(p,'stack/native-typescript/foundation/structured/content-pane.ts');assert.equal(sourceMap.get(q).blob,'df3f92491ea01bb2ad332180c36d2f86ab79f2d6');console.log('PASS_TYPE_ONLY_SOURCE_CHANGE_UNCHANGED_EMISSION '+q);}}
 const variants=b=>{const s=b.toString('utf8');assert(Buffer.from(s).equals(b),'Non-UTF8 text');const lf=s.replace(/\r\n/g,'\n');return [...new Set([sha(b),sha(Buffer.from(lf)),sha(Buffer.from(lf.replace(/\n/g,'\r\n')))])];};
 const beforeData=new Map(),afterData=new Map(),files=[],deps=new Set(),records=new Map();
 const exact=p=>p.endsWith('.sql'),omitted=p=>p==='stack/local-runtime/backup/backup-restore-capability.mjs';
@@ -38,6 +38,7 @@ for(const f of delta.files){
 }
 for(const p of changed)deps.delete(p);
 const depPaths=[...deps].sort();assert.equal(depPaths.length,312);assert.equal(sha(depPaths.join('\n')),'c4931f98543d43b737f277c973d8b7e5fbda7bdcfca7021ca11b854378e5a9eb');
+assert(deps.has('dist/foundation/structured/content-pane.js'),'Unchanged generated companion must remain guarded');
 const guards=depPaths.map(p=>{const b=read(main,p),id=blob(b);assert.equal(id,sourceMap.get(p).blob,p);records.set(p,id);beforeData.set(p,b);return {path:p,blob:id,allowed:exact(p)?[sha(b)]:variants(b)};});
 // Exact digest was independently reconstructed from the Owner-consumed 784-path guard manifest, including capture omission and exact SQL semantics.
 const fingerprint=[...records.keys()].sort().map(p=>[p,records.get(p),String(exact(p)),String(omitted(p))].join('\t')).join('\n');
