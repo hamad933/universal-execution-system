@@ -1,0 +1,5 @@
+import {createLocalPersistenceClient} from '../persistence/local-persistence-client.js';
+/** Thin manual IO binding to the local staging capability; no external provider call. */
+export function createLocalManualIo(client=createLocalPersistenceClient()){
+ return {exportPackage:async(packet    )=>{const receipt=await client.request('POST','/v1/export/stage',{label:'Manual-AI-request',provenance:{sourceId:packet.sourceId,sourceRevisionId:packet.sourceRevisionId,sourceDigest:packet.sourceDigest},payload:packet});if(!receipt.ok||!receipt.sha256||!receipt.fileName||typeof receipt.artifactText!=='string')throw Error(receipt.code||'MANUAL_EXPORT_STAGE_FAILED');if(typeof document!=='undefined'){const url=URL.createObjectURL(new Blob([receipt.artifactText],{type:'application/json'})),anchor=document.createElement('a');anchor.href=url;anchor.download=receipt.fileName;anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}return {artifactId:receipt.fileName,digest:receipt.sha256};},importResult:(input    )=>structuredClone(input)};
+}
