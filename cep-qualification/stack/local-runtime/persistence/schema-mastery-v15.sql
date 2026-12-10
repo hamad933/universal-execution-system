@@ -1,0 +1,15 @@
+CREATE TABLE IF NOT EXISTS mastery_policies (
+ ref TEXT PRIMARY KEY, payload_json TEXT NOT NULL, payload_digest TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mastery_catalog_epoch (
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1), generation INTEGER NOT NULL, digest TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mastery_assessments (
+ id TEXT NOT NULL, revision INTEGER NOT NULL, operation_id TEXT NOT NULL UNIQUE,
+ intent_digest TEXT NOT NULL, payload_json TEXT NOT NULL, payload_digest TEXT NOT NULL,
+ PRIMARY KEY(id,revision)
+);
+CREATE TRIGGER IF NOT EXISTS mastery_policies_no_update BEFORE UPDATE ON mastery_policies BEGIN SELECT RAISE(ABORT,'MASTERY_POLICY_IMMUTABLE'); END;
+CREATE TRIGGER IF NOT EXISTS mastery_policies_no_delete BEFORE DELETE ON mastery_policies BEGIN SELECT RAISE(ABORT,'MASTERY_POLICY_IMMUTABLE'); END;
+CREATE TRIGGER IF NOT EXISTS mastery_assessments_no_update BEFORE UPDATE ON mastery_assessments BEGIN SELECT RAISE(ABORT,'MASTERY_ASSESSMENT_IMMUTABLE'); END;
+CREATE TRIGGER IF NOT EXISTS mastery_assessments_no_delete BEFORE DELETE ON mastery_assessments BEGIN SELECT RAISE(ABORT,'MASTERY_ASSESSMENT_IMMUTABLE'); END;

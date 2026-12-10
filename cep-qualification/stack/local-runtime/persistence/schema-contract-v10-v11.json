@@ -1,0 +1,286 @@
+{
+  "note_operation_journal": {
+    "sql": {
+      "type": "table",
+      "normalized": "createtablenote_operation_journal(operation_idtextprimarykey,actiontextnotnullcheck(actionin('create','duplicate','merge')),intent_digesttextnotnull,receipt_jsontextnotnull,committed_attextnotnull)"
+    },
+    "columns": [
+      {
+        "cid": 0,
+        "name": "operation_id",
+        "type": "TEXT",
+        "notnull": 0,
+        "dflt_value": null,
+        "pk": 1,
+        "hidden": 0
+      },
+      {
+        "cid": 1,
+        "name": "action",
+        "type": "TEXT",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0,
+        "hidden": 0
+      },
+      {
+        "cid": 2,
+        "name": "intent_digest",
+        "type": "TEXT",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0,
+        "hidden": 0
+      },
+      {
+        "cid": 3,
+        "name": "receipt_json",
+        "type": "TEXT",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0,
+        "hidden": 0
+      },
+      {
+        "cid": 4,
+        "name": "committed_at",
+        "type": "TEXT",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0,
+        "hidden": 0
+      }
+    ],
+    "foreignKeys": [],
+    "indexes": [
+      {
+        "name": "sqlite_autoindex_note_operation_journal_1",
+        "unique": 1,
+        "origin": "pk",
+        "partial": 0,
+        "columns": [
+          {
+            "seqno": 0,
+            "cid": 0,
+            "name": "operation_id",
+            "desc": 0,
+            "coll": "BINARY",
+            "key": 1
+          },
+          {
+            "seqno": 1,
+            "cid": -1,
+            "name": null,
+            "desc": 0,
+            "coll": "BINARY",
+            "key": 0
+          }
+        ]
+      }
+    ],
+    "triggers": []
+  },
+  "cep_formal_review_events": {
+    "sql": {
+      "type": "table",
+      "normalized": "createtablecep_formal_review_events(review_idtextnotnull,revisionintegernotnullcheck(revision>0),operation_idtextnotnullunique,intent_digesttextnotnull,payload_jsontextnotnull,payload_digesttextnotnull,committed_attextnotnull,primarykey(review_id,revision))"
+    },
+    "columns": [
+      {
+        "cid": 0,
+        "name": "review_id",
+        "type": "TEXT",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 1,
+        "hidden": 0
+      },
+      {
+        "cid": 1,
+        "name": "revision",
+        "type": "INTEGER",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 2,
+        "hidden": 0
+      },
+      {
+        "cid": 2,
+        "name": "operation_id",
+        "type": "TEXT",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0,
+        "hidden": 0
+      },
+      {
+        "cid": 3,
+        "name": "intent_digest",
+        "type": "TEXT",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0,
+        "hidden": 0
+      },
+      {
+        "cid": 4,
+        "name": "payload_json",
+        "type": "TEXT",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0,
+        "hidden": 0
+      },
+      {
+        "cid": 5,
+        "name": "payload_digest",
+        "type": "TEXT",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0,
+        "hidden": 0
+      },
+      {
+        "cid": 6,
+        "name": "committed_at",
+        "type": "TEXT",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0,
+        "hidden": 0
+      }
+    ],
+    "foreignKeys": [],
+    "indexes": [
+      {
+        "name": "sqlite_autoindex_cep_formal_review_events_1",
+        "unique": 1,
+        "origin": "u",
+        "partial": 0,
+        "columns": [
+          {
+            "seqno": 0,
+            "cid": 2,
+            "name": "operation_id",
+            "desc": 0,
+            "coll": "BINARY",
+            "key": 1
+          },
+          {
+            "seqno": 1,
+            "cid": -1,
+            "name": null,
+            "desc": 0,
+            "coll": "BINARY",
+            "key": 0
+          }
+        ]
+      },
+      {
+        "name": "sqlite_autoindex_cep_formal_review_events_2",
+        "unique": 1,
+        "origin": "pk",
+        "partial": 0,
+        "columns": [
+          {
+            "seqno": 0,
+            "cid": 0,
+            "name": "review_id",
+            "desc": 0,
+            "coll": "BINARY",
+            "key": 1
+          },
+          {
+            "seqno": 1,
+            "cid": 1,
+            "name": "revision",
+            "desc": 0,
+            "coll": "BINARY",
+            "key": 1
+          },
+          {
+            "seqno": 2,
+            "cid": -1,
+            "name": null,
+            "desc": 0,
+            "coll": "BINARY",
+            "key": 0
+          }
+        ]
+      }
+    ],
+    "triggers": []
+  },
+  "cep_formal_review_authorities": {
+    "sql": {
+      "type": "table",
+      "normalized": "createtablecep_formal_review_authorities(identitytextprimarykey,permission_proof_reftextnotnull,can_assignintegernotnullcheck(can_assignin(0,1)),activeintegernotnullcheck(activein(0,1)))"
+    },
+    "columns": [
+      {
+        "cid": 0,
+        "name": "identity",
+        "type": "TEXT",
+        "notnull": 0,
+        "dflt_value": null,
+        "pk": 1,
+        "hidden": 0
+      },
+      {
+        "cid": 1,
+        "name": "permission_proof_ref",
+        "type": "TEXT",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0,
+        "hidden": 0
+      },
+      {
+        "cid": 2,
+        "name": "can_assign",
+        "type": "INTEGER",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0,
+        "hidden": 0
+      },
+      {
+        "cid": 3,
+        "name": "active",
+        "type": "INTEGER",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0,
+        "hidden": 0
+      }
+    ],
+    "foreignKeys": [],
+    "indexes": [
+      {
+        "name": "sqlite_autoindex_cep_formal_review_authorities_1",
+        "unique": 1,
+        "origin": "pk",
+        "partial": 0,
+        "columns": [
+          {
+            "seqno": 0,
+            "cid": 0,
+            "name": "identity",
+            "desc": 0,
+            "coll": "BINARY",
+            "key": 1
+          },
+          {
+            "seqno": 1,
+            "cid": -1,
+            "name": null,
+            "desc": 0,
+            "coll": "BINARY",
+            "key": 0
+          }
+        ]
+      }
+    ],
+    "triggers": []
+  }
+}
