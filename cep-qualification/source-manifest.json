@@ -1,6 +1,6 @@
 {
-  "commit": "5d30140f551b1973403059b619113dfc1aa2b779",
-  "tree": "df72334bbe4535534f3564cc90a222258f9af349",
+  "commit": "924bab6a395a5b5082a0941df8bb2087681806ee",
+  "tree": "8d3eba77c37fc408b3517584a5b81fa33d18c651",
   "files": [
     {
       "path": ".env.example",
@@ -1849,8 +1849,8 @@
     },
     {
       "path": "scripts/owner-qualified-reference-cdp-proof.mjs",
-      "blob": "d1cc9fc8ee6ca83f339a44a418b8c778d28932b0",
-      "size": 9744
+      "blob": "3dda205e366cd82c44f89de6cb298c1f66421b86",
+      "size": 10053
     },
     {
       "path": "scripts/owner-reference-move-cdp-proof.mjs",
@@ -2833,9 +2833,44 @@
       "size": 9192
     },
     {
+      "path": "stack/native-typescript/foundation/collection/table-matrix-host.ts",
+      "blob": "842ccb4ecf5cf1783a2535269cf40270fd461093",
+      "size": 19976
+    },
+    {
+      "path": "stack/native-typescript/foundation/collection/table-matrix.ts",
+      "blob": "274b9c69d51828958512c3d2949f0f80e7bf0721",
+      "size": 9425
+    },
+    {
+      "path": "stack/native-typescript/foundation/collection/viewport-window.ts",
+      "blob": "bf5f870ce3cfad0e72c68602260423694c65ba80",
+      "size": 12192
+    },
+    {
       "path": "stack/native-typescript/foundation/contracts/analysis-provider.ts",
       "blob": "3efeb13c343dfbb348d283b666205dc4d7967e21",
       "size": 10624
+    },
+    {
+      "path": "stack/native-typescript/foundation/contracts/epistemic-state.ts",
+      "blob": "5f94b5f9db76a5d8e4554d523bb88f519d568100",
+      "size": 14079
+    },
+    {
+      "path": "stack/native-typescript/foundation/contracts/platform-input-direction-bridge.ts",
+      "blob": "79698833d78e3fbf006299f5500f6a9ae1e0ef71",
+      "size": 4911
+    },
+    {
+      "path": "stack/native-typescript/foundation/contracts/platform-window-capability.ts",
+      "blob": "420fb63c6caad2de1ad83cc533824f5aa948e4df",
+      "size": 22012
+    },
+    {
+      "path": "stack/native-typescript/foundation/contracts/runtime-adapter.ts",
+      "blob": "b6e4489ab4fe1b592c211fc4fa5056096a2c85d1",
+      "size": 3981
     },
     {
       "path": "stack/native-typescript/foundation/extensions.css",
@@ -2843,9 +2878,34 @@
       "size": 117520
     },
     {
+      "path": "stack/native-typescript/foundation/global/anchored-overlay.ts",
+      "blob": "b753eac94c3dc907f1018596f335bbf293f790bb",
+      "size": 1733
+    },
+    {
       "path": "stack/native-typescript/foundation/global/bottom-provider-contract.ts",
       "blob": "147bc8e0478ce2816f9856234fd25d0e4ad5ff84",
       "size": 2244
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/bottom-shelf.ts",
+      "blob": "a674ce6e4fc17886a3c887942a8fd16e3ce16488",
+      "size": 27588
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/clipboard-custody.ts",
+      "blob": "e657c0aa0f5d3019e19ec94439686501aaf956e0",
+      "size": 4953
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/commands.ts",
+      "blob": "b56a79da7a989000393e64c0036c0c9102072f22",
+      "size": 5920
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/confirmation-host.ts",
+      "blob": "7a14743c5ec43363f711548cc051a19a54c21e1e",
+      "size": 9974
     },
     {
       "path": "stack/native-typescript/foundation/global/context-descriptor-contract.ts",
@@ -2853,9 +2913,69 @@
       "size": 6280
     },
     {
+      "path": "stack/native-typescript/foundation/global/context-inspector.ts",
+      "blob": "8bce06d752fea4edb25da94e8283bec59e614174",
+      "size": 27381
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/drop-indicator.ts",
+      "blob": "a625e232a61cdeeaf0e276ab93c751d1ac0636c8",
+      "size": 3735
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/feedback-contract.ts",
+      "blob": "4848077f27473d699a63e0dfad210c550f1c5609",
+      "size": 5617
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/feedback.ts",
+      "blob": "cafd5a1feefa08e6d742bcdb1f8023635cc6756b",
+      "size": 23883
+    },
+    {
       "path": "stack/native-typescript/foundation/global/guidance.ts",
       "blob": "34b35ada6554cf8ba3973bb33b13f152c0005e9e",
       "size": 2467
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/input-direction.ts",
+      "blob": "a751254a988ad7395b5b26f534fa8b9ef2ab9cf5",
+      "size": 6569
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/input-keymap.ts",
+      "blob": "4a36b096be297db4e2871c60ed34eae1dd74ed5b",
+      "size": 14068
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/input-ownership-contract.ts",
+      "blob": "465504d0392ed1c8bb1fd58be1cbbaf936038f4e",
+      "size": 5812
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/local-file-download.ts",
+      "blob": "b761313ba6671c71f21f002634bca8a02e6a8791",
+      "size": 254
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/menu-lifecycle.ts",
+      "blob": "ce6e57126b3022fd1aec80266cc9bf86b978f75d",
+      "size": 2885
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/pane-layout.ts",
+      "blob": "7c1d2add0c8d6ab3fbbe9f594dfb25247a1b357b",
+      "size": 16048
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/preferences/editor-palette.ts",
+      "blob": "da8fcbb4180a7fc3465d652aed2418f934f7886b",
+      "size": 2365
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/preferences/language-policy.ts",
+      "blob": "18b1acd9f5779d06c82eedb2cd97bb0db451ea15",
+      "size": 9316
     },
     {
       "path": "stack/native-typescript/foundation/global/preferences/schema.ts",
@@ -2863,14 +2983,164 @@
       "size": 4552
     },
     {
+      "path": "stack/native-typescript/foundation/global/preferences/store.ts",
+      "blob": "db2169e82ad7b08e82713c88f493265a5752590c",
+      "size": 34211
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/preferences/ui-scale.ts",
+      "blob": "e49da6b5e3c6152a50bbd4e3dc895079daa13002",
+      "size": 7965
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/preferences/workspace-view.ts",
+      "blob": "304d55cd132549093649b66daf7ef3c8e62ce321",
+      "size": 2588
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/region-contract.ts",
+      "blob": "6c7393f229e169747f38645034cb9ec8d5e7d335",
+      "size": 3393
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/region-cycle.ts",
+      "blob": "29c24c732edda624e725c4efb7f470e83cbcc262",
+      "size": 6312
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/rendered-text.ts",
+      "blob": "3f0adc0f3d81b5419ae3f959ecacba224987a7c3",
+      "size": 1594
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/responsive-layout.ts",
+      "blob": "06d018933d569a0124135d11d7c96068ca56dbb3",
+      "size": 1734
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/settings/center.ts",
+      "blob": "47cc6d8b5d4e7c802b5b6391eef7a3ac1620f1ac",
+      "size": 32242
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/settings/labels.ts",
+      "blob": "8947e39470448e100f6cd55dcd390cf8b600aabe",
+      "size": 13613
+    },
+    {
       "path": "stack/native-typescript/foundation/global/settings/search.ts",
       "blob": "06b35f7633926c38df34eae6c6c15cce14adc463",
       "size": 2675
     },
     {
+      "path": "stack/native-typescript/foundation/global/settings/sections.ts",
+      "blob": "ef24cd4ef21f0456223468e05f510f638e573638",
+      "size": 13233
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/shell/cep-destinations.ts",
+      "blob": "911326fd2135029e443f5b48a0f697e423983ec4",
+      "size": 3747
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/shell/destination-registry.ts",
+      "blob": "f13ee347f3924c50a524fa55507e1b60e4149b65",
+      "size": 7145
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/shell/navigation.ts",
+      "blob": "806da5080e04e5a5b11b73f40dff102c7dadb33c",
+      "size": 49166
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/system-clipboard.ts",
+      "blob": "f594115ddfdb0c6dc0cca3cf251e40d5146c2840",
+      "size": 15882
+    },
+    {
       "path": "stack/native-typescript/foundation/global/tokens/scale.css",
       "blob": "a9e356b1f849d27c8f9365505bdadfb828dece46",
       "size": 1370
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/toolbar-template.ts",
+      "blob": "3811d63143950c6dcbe069efc9b6888e1a1de3ef",
+      "size": 14677
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/top-region.ts",
+      "blob": "69adc62fbb077957e6c42d8c72a89adaa9a177ef",
+      "size": 5690
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/transient-focus.ts",
+      "blob": "922a357548a48a8b8cef1f7f3447fc9c994b4f3c",
+      "size": 15632
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/transient-host.ts",
+      "blob": "8773915d31131c4fc8f4b461c48779f27383031f",
+      "size": 7362
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
+      "blob": "402b8c7fcd31c41c432c5b7b16fff251981d6d85",
+      "size": 13010
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/workspace-host-kernel.ts",
+      "blob": "7146bfe0079979b4db6c77f80dd24549f72c6531",
+      "size": 3507
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/workspace-view.ts",
+      "blob": "9d4bcec279aa7a0075d8f08ebae3c3001bde638b",
+      "size": 24826
+    },
+    {
+      "path": "stack/native-typescript/foundation/local-navigation.ts",
+      "blob": "8fdde37e1e46618aa3f2aa705967b76f503bcd29",
+      "size": 5913
+    },
+    {
+      "path": "stack/native-typescript/foundation/models.ts",
+      "blob": "62a94bdafc0c563ec17523d8096a59201eb8ce65",
+      "size": 17071
+    },
+    {
+      "path": "stack/native-typescript/foundation/movable-picker.ts",
+      "blob": "1cfc78bddac7d7a19a7f02ef217e0d7fe69b2e76",
+      "size": 4088
+    },
+    {
+      "path": "stack/native-typescript/foundation/notes/catalog.ts",
+      "blob": "9723bb36630fc680ad94e0c8ccd576ba96a33a94",
+      "size": 111044
+    },
+    {
+      "path": "stack/native-typescript/foundation/notes/note-binding.ts",
+      "blob": "35ba116510b7ac00c132ee53b89cb969613cb7b2",
+      "size": 13490
+    },
+    {
+      "path": "stack/native-typescript/foundation/notes/presentation.ts",
+      "blob": "4f0c77265d7d3588394cc6b919874ac4eb44b09d",
+      "size": 25627
+    },
+    {
+      "path": "stack/native-typescript/foundation/notes/relationship-presentation.ts",
+      "blob": "1518a4ddc9f4eba3eb5f7ddef9b2fb7b421f4df9",
+      "size": 5180
+    },
+    {
+      "path": "stack/native-typescript/foundation/notes/sticky-note-window.ts",
+      "blob": "49a4b3fbe2f77a17f76b7c7403bc58b989c220d3",
+      "size": 36049
+    },
+    {
+      "path": "stack/native-typescript/foundation/notes/transfer-picker.ts",
+      "blob": "712105c0acaa00b02d0c65df730e827cf718a36f",
+      "size": 13977
     },
     {
       "path": "stack/native-typescript/foundation/operational/presentation.ts",

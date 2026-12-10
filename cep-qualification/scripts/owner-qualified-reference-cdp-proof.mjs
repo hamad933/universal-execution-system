@@ -7,6 +7,7 @@ export async function ownerQualifiedReferenceProof(){
  const refs=block=>structuredAnchorHrefs(block.html).map(structuredQualifiedReference);
  const make=(domainKind,document)=>{const a=new StructuredDocumentDomainAdapter({owner:'QualifiedReferenceProof',domainKind,document});bindStructuredPersistence(a,client,{autosavePreference:()=>false,recoveryPreference:()=>false});return a;};
  const seed=async(documentId,blocks)=>{const boot=await client.bootstrap({id:documentId,revision:'r1',title:'Qualified reference proof',blocks},{domainKind:'library',surface:'library',sourceKind:'library',provenance:{kind:'ISOLATED_QUALIFIED_REFERENCE_PROOF'}});check('bootstrap-'+documentId,boot.ok&&boot.created,boot.code);return make('library',boot.document);};
+ const waitRedo=async adapter=>{for(let attempt=0;attempt<100;attempt++){if(adapter.transactionOwner.descriptor().canRedo)return;await new Promise(r=>setTimeout(r,40));}throw Error('REOPENED_HISTORY_NOT_HYDRATED');};
  const current=async documentId=>(await client.readDocument(documentId)).document;
  const resolve=async(documentId,blockId,surface='library')=>client.request('GET','/v1/persistence/reference-target?'+new URLSearchParams({documentId,blockId,surface}));
  const sourceId='cep-qualified-source-'+id(),target=para('Qualified stable target'),stationary=para('Unchanged target'),external=para('<a href="https://example.org/?a=1&amp;b=2">External</a>');
@@ -32,7 +33,7 @@ export async function ownerQualifiedReferenceProof(){
  };
  await verifyMove('move-exact-content-and-reference-custody',true);
  const undo=await b.executeSharedCommand('history.undo',{mode:'edit'});check('paired-undo',undo.ok,undo);await verifyMove('undo-exact-content-and-reference-custody',false);
- const reopened=make('library',await current(sourceId)),redo=await reopened.executeSharedCommand('history.redo',{mode:'edit'});check('reopened-paired-redo',redo.ok,redo);await verifyMove('redo-exact-content-and-reference-custody',true);
+ const reopened=make('library',await current(sourceId));await waitRedo(reopened);const redo=await reopened.executeSharedCommand('history.redo',{mode:'edit'});check('reopened-paired-redo',redo.ok,redo);await verifyMove('redo-exact-content-and-reference-custody',true);
  const c=make('learn',await current(targetId)),copyPayload=await copy(c,fragment.id),copyId='cep-qualified-copy-'+id(),d=await seed(copyId,[para('Copy destination')]),copied=await d.pastePortableRich(copyPayload,1,{mode:'edit'});
  const copiedBlock=d.findBlockRef(copied.inserted[0]).block,newTarget=copiedBlock.children[0],newLink=copiedBlock.children[1],newRef=refs(newLink)[0];
  check('copied-qualified-target-remapped',copiedBlock.id!==fragment.id&&newTarget.id!==target.id&&newRef?.documentId===copyId&&newRef.surface==='library'&&newRef.blockId===newTarget.id&&equal(refs(copiedBlock.children[2]),refs(unchanged))&&equal(copiedBlock.children[4].html,external.html),{newRef,copiedBlock});
@@ -56,6 +57,6 @@ export async function ownerQualifiedReferenceProof(){
  };
  await verifySwap('cell-swap-bidirectional-reference-readback',true);
  const cu=await ra.executeSharedCommand('history.undo',{mode:'edit'});check('cell-paired-undo',cu.ok,cu);await verifySwap('cell-undo-exact',false);
- const cr=await make('library',await current(leftId)).executeSharedCommand('history.redo',{mode:'edit'});check('cell-reopened-redo',cr.ok,cr);await verifySwap('cell-redo-exact',true);
+ const cellReopened=make('library',await current(leftId));await waitRedo(cellReopened);const cr=await cellReopened.executeSharedCommand('history.redo',{mode:'edit'});check('cell-reopened-redo',cr.ok,cr);await verifySwap('cell-redo-exact',true);
  return {checks,route:{documentId:sourceId,blockId:target.id,holder:targetId},readerReferenceDisposition:'LEGACY_POSITIONAL_DONOR_SOURCE_INDEX_NOT_CANONICAL_DOCUMENT_ID; EXISTING_CROSS_DOCUMENT_FENCE_PRESERVED'};
 }
