@@ -68,7 +68,7 @@ async function transferFinish(move){
  let added;
  for(let i=0;i<200;i++){added=a.snapshot().blocks.filter(b=>!before.includes(b.id)&&b.type==='toggle');if(added.length)break;if(root.dataset.clipboardReceipt==='SYSTEM_CLIPBOARD_FAILED')break;await new Promise(r=>setTimeout(r,30));}
  if(added?.length!==1)throw Error('RESIDUAL_CROSS_REALM_PASTE:'+JSON.stringify({move,receipt:root.dataset.clipboardReceipt,error:root.dataset.clipboardError,added,body:document.body.innerText.slice(-300)}));
- const b=added[0],exact=b.titleHtml===seed.fragment.titleHtml&&b.children[0].html===seed.fragment.children[0].html;
+ const b=added[0],{hasActiveStructuredHTML}=await import('/foundation/structured/sanitization-policy.js');const semantic=html=>{const el=document.createElement('template');el.innerHTML=html;return {html:el.innerHTML,text:el.content.textContent};};const exact=equal(semantic(b.titleHtml),semantic(seed.fragment.titleHtml))&&equal(semantic(b.children[0].html),semantic(seed.fragment.children[0].html))&&!hasActiveStructuredHTML(b.titleHtml)&&!hasActiveStructuredHTML(b.children[0].html);
  if(!exact||(b.id===seed.fragment.id)!==move||(b.children[0].id===seed.fragment.children[0].id)!==move)throw Error('RESIDUAL_CROSS_REALM_IDENTITY:'+JSON.stringify(b));
  const saved=noteId?await f.notesCatalog.save(noteId):await a.commit(),read=await client.readDocument(a.identity().id),source=await client.readDocument(seed.library);
  if(!saved.persisted||!read.ok||!equal(read.document.blocks,a.snapshot().blocks)||source.document.blocks.some(b=>b.id===seed.fragment.id))throw Error('RESIDUAL_CROSS_REALM_PROVIDER');
