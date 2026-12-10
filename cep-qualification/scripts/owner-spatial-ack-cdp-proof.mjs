@@ -1,8 +1,10 @@
 // Actual mounted domain consumers, native Clipboard commands, and isolated
 // SQLite receipts. A's real commit is made before its transport reply is lost.
-export async function runSpatialAckRecovery({run,navigate,seedOwnerSpatialUI,seedOwnerScenarioUI,seedOwnerStructuralRemovalUI}){
+export async function runSpatialAckRecovery({run,navigate,seedOwnerSpatialUI,seedOwnerScenarioUI,seedOwnerStructuralRemovalUI,surfaceFilter='all'}){
  const seed=surface=>surface==='visualize'?run(seedOwnerSpatialUI):surface==='scenarios'?run(seedOwnerScenarioUI,true):run(seedOwnerStructuralRemovalUI,surface);
- for(const surface of ['visualize','scenarios','labs','enterprise']){
+ const surfaces=['visualize','scenarios','labs','enterprise'];
+ if(surfaceFilter!=='all'&&!surfaces.includes(surfaceFilter))throw Error('INVALID_ACK_SURFACE_FILTER');
+ for(const surface of surfaces.filter(s=>surfaceFilter==='all'||s===surfaceFilter)){
   const a=await seed(surface),b=await seed(surface);
   await navigate(surface,a.stateId);
   const first=await run(async(surface,stateId)=>{

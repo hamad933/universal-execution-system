@@ -101,6 +101,14 @@ async function verify(){
       const receiver=requests.get(message.id);requests.delete(message.id);
       if(message.error)receiver.reject(Error(message.error.message||'CDP_ERROR'));
       else receiver.resolve(message.result||{});
+    }else if(message.method==='Page.javascriptDialogOpening'){
+      const dialog=message.params||{};
+      console.error('CDP_NAVIGATION_DIALOG',JSON.stringify({type:dialog.type,url:dialog.url}));
+      if(ownerResidualOnly&&process.env.CEP_OWNER_RESIDUAL_CASE==='spatial-ack-recovery'&&dialog.type==='beforeunload'){
+        // A test-owned committed fixture is deliberately leaving the realm.
+        // Record the real browser confirmation rather than silently blocking CDP.
+        call('Page.handleJavaScriptDialog',{accept:true},10000).then(()=>console.log('PASS_ACK_TEST_BROWSER_NAVIGATION_CONFIRMATION')).catch(error=>events.push('ACK_NAVIGATION_DIALOG:'+String(error.message||error)));
+      }
     }else if(message.method==='Runtime.exceptionThrown'){
       events.push('JS_EXCEPTION:'+String(message.params?.exceptionDetails?.text||''));
     }else if(message.method==='Network.requestWillBeSent'){

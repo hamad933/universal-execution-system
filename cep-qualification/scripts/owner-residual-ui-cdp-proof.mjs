@@ -106,12 +106,25 @@ export async function runResidualUI({run,call,target,caseName}){
  const navigate=async(surface,id)=>{
   const url=new URL(target);url.searchParams.set('surface',surface);url.searchParams.delete('sourceDocumentId');
   const key={library:'sourceDocumentId',learn:'sourceDocumentId',visualize:'visualizeStateId',labs:'labStateId',enterprise:'enterpriseStateId',scenarios:'scenarioStateId',shell:'utility'}[surface];if(id)url.searchParams.set(key,id);
-  await call('Page.navigate',{url:url.href},20000);let last=null;
+  const ackNavigation=caseName==='spatial-ack-recovery';
+  let priorOrigin=null;
+  if(ackNavigation){
+   priorOrigin=await run(()=>performance.timeOrigin);
+   console.log('ACK_REALM_NAVIGATION_BEGIN',JSON.stringify({surface,id,priorOrigin}));
+   // Return the CDP evaluation reply before the old realm is torn down.
+   await call('Runtime.evaluate',{expression:'setTimeout(()=>location.assign('+JSON.stringify(url.href)+'),50);true',returnByValue:true,userGesture:true},10000);
+  }else await call('Page.navigate',{url:url.href},20000);
+  let last=null;
   for(let i=0;i<180;i++){
    try{last=await run(surface=>{const f=window.CEPFoundation;if(!f)return null;return {consumer:f.consumer,identity:['library','learn'].includes(surface)?f.structured?.identity()?.id:surface==='shell'?document.body.dataset.utility:(f.m0Composition?.adapter||f.m0Composition?.domain)?.workingStateId,ready:['library','learn'].includes(surface)?!!document.querySelector('#blockList[data-unified-editor]')&&document.body.dataset.cepSourceState==='ready':surface==='shell'?!!document.querySelector('#notesManager [data-notes-action=new]'):!!f.spatialTools?.view()?.host?.isConnected};},surface);if(last?.consumer===surface&&last.identity===id&&last.ready)break;}catch(e){if(!String(e.message).includes('context'))throw e;}
    await sleep(200);
   }
   assert('RESIDUAL_MOUNT',last?.consumer===surface&&last.identity===id&&last.ready,{surface,id,last});
+  if(ackNavigation){
+   const actual=await run(()=>({href:location.href,timeOrigin:performance.timeOrigin}));
+   assert('ACK_REAL_BROWSER_REALM_CHANGE',actual.href===url.href&&actual.timeOrigin!==priorOrigin,{surface,id,actual,priorOrigin});
+   console.log('PASS_ACK_REAL_BROWSER_REALM_CHANGE',JSON.stringify({surface,id,actual}));
+  }
   await call('Page.bringToFront');await call('Emulation.setFocusEmulationEnabled',{enabled:true});
  };
  const chord=async key=>{const vk=key.toUpperCase().charCodeAt(0),code='Key'+key.toUpperCase();await call('Input.dispatchKeyEvent',{type:'rawKeyDown',modifiers:2,key,code,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk});await call('Input.dispatchKeyEvent',{type:'keyUp',modifiers:2,key,code,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk});};
@@ -120,7 +133,7 @@ export async function runResidualUI({run,call,target,caseName}){
  const drag=async(g,cancel=false)=>{await call('Input.dispatchMouseEvent',{type:'mouseMoved',...g.from});await call('Input.dispatchMouseEvent',{type:'mousePressed',...g.from,button:'left',buttons:1,clickCount:1});for(let i=1;i<=6;i++)await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:g.from.x+(g.to.x-g.from.x)*i/6,y:g.from.y+(g.to.y-g.from.y)*i/6,button:'left',buttons:1});if(cancel)await escape();await call('Input.dispatchMouseEvent',{type:'mouseReleased',...g.to,button:'left',buttons:0,clickCount:1});await sleep(150);};
  await call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
  if(caseName==='spatial-history-durability')return runSpatialHistoryDurability({run,navigate});
- if(caseName==='spatial-ack-recovery')return runSpatialAckRecovery({run,navigate,seedOwnerSpatialUI,seedOwnerScenarioUI,seedOwnerStructuralRemovalUI});
+ if(caseName==='spatial-ack-recovery')return runSpatialAckRecovery({run,navigate,seedOwnerSpatialUI,seedOwnerScenarioUI,seedOwnerStructuralRemovalUI,surfaceFilter:process.env.CEP_OWNER_ACK_SURFACE||'all'});
  if(caseName==='writer-b-context')return runWriterBContextUI({run,call,navigate,click,seedStructuredPair,seedOwnerScenarioUI,seedOwnerStructuralRemovalUI});
  if(['cell-placement','cell-placement-remaining','cell-placement-quick'].includes(caseName))return runPlacement({run,call,navigate,chord,escape,seedStructuredPair,noteGutterOpen,remainingOnly:caseName==='cell-placement-remaining',quickOnly:caseName==='cell-placement-quick'});
  if(caseName==='scenario-slots')return runScenarioSlots({run,navigate,click,call,escape});

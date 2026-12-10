@@ -4,7 +4,7 @@ on:
     inputs:
       stage:
         type: choice
-        options: [dependencies, provider, http, mounted]
+        options: [dependencies, provider, http, mounted, ack-matrix]
         default: mounted
       residual_case:
         type: choice
@@ -17,6 +17,10 @@ jobs:
     if: github.actor == github.repository_owner
     runs-on: windows-2025
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        surface: ${{ fromJSON(inputs.stage == 'ack-matrix' && '["visualize","scenarios","labs","enterprise"]' || '["all"]') }}
     steps:
       - name: Preserve exact source bytes on isolated checkout
         shell: pwsh
@@ -49,10 +53,11 @@ jobs:
           node --expose-gc cep-qualification/ues-http-proof.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run exact mounted CEP residual proof
-        if: inputs.stage == 'mounted'
+        if: inputs.stage == 'mounted' || inputs.stage == 'ack-matrix'
         shell: pwsh
         env:
-          CEP_CASE: ${{ inputs.residual_case }}
+          CEP_CASE: ${{ inputs.stage == 'ack-matrix' && 'spatial-ack-recovery' || inputs.residual_case }}
+          CEP_OWNER_ACK_SURFACE: ${{ matrix.surface }}
         run: |
           node cep-qualification/ues-mounted-proof.mjs $env:CEP_CASE
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

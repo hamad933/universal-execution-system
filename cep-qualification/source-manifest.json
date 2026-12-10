@@ -1,1 +1,2411 @@
-{"commit":"5543aeb44ace39213401a744705721b450e9ed04","tree":"95c124c14e8ed8288c86a54b2b6e07d9060fa741","files":[{"path":"dist/adapters/analytical/results-compare-provider.js","blob":"161d0a4201f2e0ad4e1ebcdf98b23ce3a3c93ec5","size":5385},{"path":"dist/adapters/analytical/rq-compare-provider.js","blob":"ebff5b1e9ffe561ce22a9896aed71e90185618f1","size":4096},{"path":"dist/adapters/audit.js","blob":"029941c18143683ca1aa339d6c95e0113113dd5f","size":35188},{"path":"dist/adapters/backup-runtime.js","blob":"eb5b7ae99c19f017df0f05959778a5a3c89906d8","size":32000},{"path":"dist/adapters/configuration/domain-adapter.js","blob":"ce327dab562d1f4780568dc17289632e84d451cf","size":19790},{"path":"dist/adapters/context-learn-structured.js","blob":"f3709f0b269924a2805c53196885c9b92dfba438","size":13269},{"path":"dist/adapters/context-library-structured.js","blob":"9e3b2ea2148b897ceabdff55abdc9e9d9fab6f7f","size":8460},{"path":"dist/adapters/context-spatial.js","blob":"4f0e03643f575b23d9c09b14b376860f2a5aca02","size":9001},{"path":"dist/adapters/enterprise/domain.js","blob":"b1fd89c275f0d7c910304f4ec35059a81225a419","size":58267},{"path":"dist/adapters/enterprise/publication.js","blob":"254cd80ee340c8326430636c648f522df9860925","size":7169},{"path":"dist/adapters/evidence/domain.js","blob":"f5bd53ca753331332dc601f113406fe9e84b55d3","size":50424},{"path":"dist/adapters/health-runtime.js","blob":"655c6e112ade317e91052d162ded365d090df256","size":45193},{"path":"dist/adapters/labs/domain.js","blob":"5001fbfea6d2c53d735b8420b1a0e2dbc03afdf6","size":51781},{"path":"dist/adapters/learn-working-source.js","blob":"5d50f4931a045f5a151f67e88560dd6212a05855","size":10225},{"path":"dist/adapters/learn.js","blob":"73325bcf55874e58cdccc17ba8b4d08fb2e2170b","size":42877},{"path":"dist/adapters/library-chrome.js","blob":"9cffe9bd283bb5eab60af8ca8f2574abf7a4d113","size":4916},{"path":"dist/adapters/library-note-runtime-composition.js","blob":"b790821fc08ad5f5277794bf578f25ed408ab0f6","size":14263},{"path":"dist/adapters/library-outline-descriptor.js","blob":"a1acbc5a4dbc638436664a125901796d6518bb95","size":4553},{"path":"dist/adapters/library-working-source.js","blob":"7b6347243d460513f9e4381381fbb87af240a3ee","size":18947},{"path":"dist/adapters/manual_ai/domain-adapter.js","blob":"6def63abce0e7b31111aae0172f0876ab18028cc","size":42105},{"path":"dist/adapters/manual_ai/internal-source-binding.js","blob":"ef554ca085e5c2905ee9509b153d77269d67b444","size":2886},{"path":"dist/adapters/manual_ai/local-io.js","blob":"1155d9b9201eadb14b87f9c995c794304947e0e2","size":1051},{"path":"dist/adapters/mastery/domain.js","blob":"aec9df05155d0529e8b08ae72c9ad75ead76bf84","size":24095},{"path":"dist/adapters/mastery/internal-client.js","blob":"1f91dc1567ffc262b6611a924c1b217094be5386","size":3425},{"path":"dist/adapters/note-binding-domains.js","blob":"7db6028370a120b049e9294805fd23a367cf4816","size":4195},{"path":"dist/adapters/operational-bottom-provider.js","blob":"946b796abd26aff9ba073800dacea1c9f7ef3207","size":2455},{"path":"dist/adapters/organization-structure.js","blob":"0b054d0a1394290eca111f78f4375d8f40c8001f","size":52980},{"path":"dist/adapters/persistence/content-transport-worker.js","blob":"3736ea5d43565177ce8a7d5121e82906cdb796b6","size":2893},{"path":"dist/adapters/persistence/content-transport.js","blob":"063ccf6b29e7b1035cdd64ecb93a3df04f3192ca","size":3245},{"path":"dist/adapters/persistence/domain-context-targets.js","blob":"9612cb0897124a32a21e5695b19b94b3afb5d5a7","size":833},{"path":"dist/adapters/persistence/domain-state-client.js","blob":"0d74307d195709308ad2bd408d62f7c34330e27e","size":78037},{"path":"dist/adapters/persistence/form-working-input.js","blob":"36f7e2c5fb4c113ca7b7992b9988fcf26a803e47","size":9288},{"path":"dist/adapters/persistence/local-persistence-client.js","blob":"da5ba0516f095b74854dbddb144822fffcccf1be","size":15340},{"path":"dist/adapters/persistence/visual-working-codec.js","blob":"b8f0cdefd5f8e74eefff81456c9e1297614d7e97","size":12763},{"path":"dist/adapters/persistence/visual-working-worker.js","blob":"218101eb53630c30145cf962a6047f5b43d28145","size":542},{"path":"dist/adapters/persistence/w03-publication.js","blob":"c7a09a5f1cbc642bec1c366d3472ed8b3cf72544","size":7060},{"path":"dist/adapters/persistence/working-snapshot-digest-worker.js","blob":"5192bf287f1972a2703afe3b9e146f1b96a0c512","size":773},{"path":"dist/adapters/persistence/working-snapshot-worker.js","blob":"758ab2762041b6435ee0d82576dfd47ef744d187","size":912},{"path":"dist/adapters/persistence/working-snapshot.js","blob":"9a559fcbfc7a74fb2249c44ad37e1a9d2c3caf6c","size":16692},{"path":"dist/adapters/persistence/working-state-merge.js","blob":"89fbf3632ec6045faed898263b41ee1289518047","size":4333},{"path":"dist/adapters/portfolio/domain.js","blob":"f2fe4ee7e19da1c7e4e374b5da7bd7c1edadfbfe","size":29451},{"path":"dist/adapters/processing-runtime.js","blob":"f1e24b96481b163f0d57b6671281be77d997e936","size":51846},{"path":"dist/adapters/related-context-navigation.js","blob":"87c11546b8e45865caf279b054384411db92479c","size":3239},{"path":"dist/adapters/releases/domain-adapter.js","blob":"65e848cb2ef7a96165b6e9d32c2fb3657ffd03d3","size":15162},{"path":"dist/adapters/releases/local-authorization-requester.js","blob":"3f8b8878b4a67f5143e4411cf2f607538bda5bb0","size":6398},{"path":"dist/adapters/releases/release-compare-provider.js","blob":"2824458f5d86a248a9ba61d971828600f98af512","size":3425},{"path":"dist/adapters/releases/release-lifecycle.js","blob":"0a5158b3037eb1cd85cdb29fa41ed6a1c652e1fc","size":13641},{"path":"dist/adapters/results/bottom-provider.js","blob":"9bb4cb1a80e58bb3f94f9bd1990d546abb3dbe8d","size":2155},{"path":"dist/adapters/results/domain.js","blob":"f3f24483769d076660617521f59313f0ba94116d","size":24477},{"path":"dist/adapters/results/timeline-replay-provider.js","blob":"78080d0d63e7ec6b0878ef2f4ef6634d316fcf77","size":3621},{"path":"dist/adapters/reviews/domain.js","blob":"7a2e13d78e9c2b415f0a69137755d8ceb26c66c2","size":41368},{"path":"dist/adapters/reviews/formal-client.js","blob":"6f26287ea41b86c6fc66bfd77f8cc8a0fae3cd20","size":10682},{"path":"dist/adapters/rq/domain.js","blob":"5e5404838387720cfd2e3d2db8870cdc542c27c5","size":20616},{"path":"dist/adapters/rq/fixtures.js","blob":"09cf0c0a89c2487901335b7dc05dad0c6e1f571d","size":26105},{"path":"dist/adapters/rq/read-client.js","blob":"2432af346c6a815bc1e655d1f35194857b722edd","size":672},{"path":"dist/adapters/runs/authored-input.js","blob":"4327c493960676ce7fcb37c27f1abe980b1c42fb","size":3142},{"path":"dist/adapters/runs/authored-node-runs.js","blob":"f934bb4c20e99a34056a87474e9f3d97082e9c9c","size":2348},{"path":"dist/adapters/runs/device-capabilities.js","blob":"6ee531d4b7b51d6fa3a17712e0835c89a503accd","size":3689},{"path":"dist/adapters/runs/domain.js","blob":"5b81ce85bc24fd9100d087cf5be9a142f814eb47","size":10428},{"path":"dist/adapters/runtime/local-runtime-transport.js","blob":"ee903e3058db6896192fadbbd7b91150d4ec5f11","size":2224},{"path":"dist/adapters/scenarios/conditional.js","blob":"dcb2d16910ec0055834a00da24486541345f0508","size":4014},{"path":"dist/adapters/scenarios/domain.js","blob":"3c228c67fa5c0a590642ef2d8db0f14839f0876f","size":44154},{"path":"dist/adapters/simulation.js","blob":"50add27b43c6fe2a43e6af5a2f6d93564b1c84e4","size":6669},{"path":"dist/adapters/structured-bottom-provider.js","blob":"58a6577777886938da6de0cd3c92eb9a7ce782c9","size":2322},{"path":"dist/adapters/structured-cross-history.js","blob":"2529f033bc04707219c675160bbac6d756c7d148","size":10141},{"path":"dist/adapters/structured-documents.js","blob":"56c529288a86fd295daa7da892db66e8f9d58dba","size":67049},{"path":"dist/adapters/structured-note-content.js","blob":"9ab0f71e34d2f29e881aec2c868364f1876cff34","size":16652},{"path":"dist/adapters/today/domain.js","blob":"e257460295a315997787c1634bbdaa0a8646343e","size":23755},{"path":"dist/adapters/today/local-read-provider.js","blob":"55b54c987d6af320aac6cea264fb42838c4bf3cd","size":3762},{"path":"dist/adapters/validation-ledger.js","blob":"0c90727d2a7b769b4f870c11e396181ea98eb385","size":3650},{"path":"dist/adapters/validation.js","blob":"fd23d5cbd32dff02cfd7043ca56c3eb6d26f9310","size":15819},{"path":"dist/adapters/visualize/coordinated-transfer.js","blob":"024325de6e390601cde6589a943744b40f78a183","size":16743},{"path":"dist/adapters/visualize/domain.js","blob":"6a98cd9e6b6d3672b2e0591384d78f837b6555e7","size":155744},{"path":"dist/adapters/visualize/internal-provider.js","blob":"13283acac3418bc292db06b8d6dbd4c6aa97067a","size":26481},{"path":"dist/adapters/visualize/working-merge.js","blob":"9972473e040a8b6cff2e8755cae59f2a4547547b","size":3930},{"path":"dist/adapters/w03-enterprise.js","blob":"8ab1e6ba99cd2d1b23f88561b9c3baee574bfbcc","size":4104},{"path":"dist/adapters/w03-runs.js","blob":"6a0025843999c48f6d287b04166e8b44a319d219","size":35137},{"path":"dist/adapters/w03-v34/domain-kernel.js","blob":"d461a0d64b9580b43864e4159e8932652abae842","size":9566},{"path":"dist/adapters/w03-v34/enterprise-fixture.js","blob":"014ef80bc2d427eb40fb996b3c90683e9ee4dbec","size":2301},{"path":"dist/adapters/w03-v34/runs-fixture.js","blob":"4c18d6faa2712bc09abaa69b6756336b41713171","size":5289},{"path":"dist/adapters/windows-terminal-runtime.js","blob":"ef2b3290828f7a64e84926e571a8f21d6fb07baf","size":10701},{"path":"dist/foundation/accepted-runtime.js","blob":"232d926d6805763be5ebf6458f69603a1df8c089","size":368727},{"path":"dist/foundation/analytical/compare-host.js","blob":"ac7a5234c632d6bbc0d7fd1308b34cc98ff09270","size":22148},{"path":"dist/foundation/analytical/compare.js","blob":"d4dc2e640ef6f1794fd07bb7158674169bdbb46f","size":17359},{"path":"dist/foundation/analytical/text-diff.js","blob":"9937667cf4b82ae077762698d4be41386b3cde99","size":5798},{"path":"dist/foundation/audit/provenance-host.js","blob":"83e9700e55d5ed75d72404672a54b785813deb5e","size":15275},{"path":"dist/foundation/audit/provenance.js","blob":"6ee0b8be53292ebf26102b0a57225ccf784b3a05","size":11344},{"path":"dist/foundation/collection/collection-marquee-bridge.js","blob":"abaa7222defad9baf1f35cf9f6b6868ad4de0bfb","size":8001},{"path":"dist/foundation/collection/table-matrix-host.js","blob":"651aae4fd7f146cebaa5e0c6b9c2c14299770b9c","size":19636},{"path":"dist/foundation/collection/table-matrix.js","blob":"82b91e95266c75174593c814efd84c93185b9d58","size":8058},{"path":"dist/foundation/collection/viewport-window.js","blob":"a16c9b971cdf2d9c3ebb9351b6a244305b6e5d93","size":12192},{"path":"dist/foundation/contracts/analysis-provider.js","blob":"3efeb13c343dfbb348d283b666205dc4d7967e21","size":10624},{"path":"dist/foundation/contracts/epistemic-state.js","blob":"e4ef75de1304f1e57843379d868cea66b93bd227","size":14079},{"path":"dist/foundation/contracts/platform-input-direction-bridge.js","blob":"b45e30fc0d3d2a5d174e9e45936715eae59396cc","size":4911},{"path":"dist/foundation/contracts/platform-window-capability.js","blob":"13aea75b56717d217ee711d1207e884ca3c0fe14","size":20440},{"path":"dist/foundation/contracts/runtime-adapter.js","blob":"8f8e97a57edb6834fd0c324c10bdd1be6fc7546a","size":3404},{"path":"dist/foundation/donor.css","blob":"9e8096d8ae9ee87065f7b267c4b11dba4ede1b35","size":215008},{"path":"dist/foundation/extensions.css","blob":"c5e40b84e8840da39e9116a31cf7019e909c0068","size":117520},{"path":"dist/foundation/global/anchored-overlay.js","blob":"bb10db7a903bb600cdf5ebaa5b986beb9987575b","size":1733},{"path":"dist/foundation/global/bottom-provider-contract.js","blob":"147bc8e0478ce2816f9856234fd25d0e4ad5ff84","size":2244},{"path":"dist/foundation/global/bottom-shelf.js","blob":"c764f8025c5885638d7a56088e7963c401bb80f1","size":26949},{"path":"dist/foundation/global/clipboard-custody.js","blob":"0a26afbd4c0f28bc48110279e95274ad97b4ed00","size":4953},{"path":"dist/foundation/global/commands.js","blob":"f469c91f82eb03a190308c85d11c2e471bb8c8ca","size":5531},{"path":"dist/foundation/global/confirmation-host.js","blob":"00679c148f471df460e31344796ba33ef5988744","size":8838},{"path":"dist/foundation/global/context-descriptor-contract.js","blob":"ab76d6846ae0dc88be0881991a9979d66e448088","size":6280},{"path":"dist/foundation/global/context-inspector.js","blob":"2dde71b24501d0079d94bb60dbc5a927ea54dbf0","size":26594},{"path":"dist/foundation/global/drop-indicator.js","blob":"652b3efcf728f9d2e34e612427f04a6cbda3dfcc","size":3735},{"path":"dist/foundation/global/feedback-contract.js","blob":"b2a1aaabb257e28175768db886fb853a72f10683","size":4786},{"path":"dist/foundation/global/feedback.js","blob":"8306fbbca04db5ea0a36a41b8fca0df7f2ff0b10","size":23183},{"path":"dist/foundation/global/guidance.js","blob":"34b35ada6554cf8ba3973bb33b13f152c0005e9e","size":2467},{"path":"dist/foundation/global/input-direction.js","blob":"7086d9d2d3fd3c8aa0683eb682e8f695901406d8","size":6471},{"path":"dist/foundation/global/input-keymap.js","blob":"48919d58b4190268d771801aa3fcb901c93d0e83","size":13298},{"path":"dist/foundation/global/input-ownership-contract.js","blob":"920abaa158299b101ac0db043ad5c85f8ec6a328","size":5643},{"path":"dist/foundation/global/local-file-download.js","blob":"edc1683ff8476bf3d8f1ce1ed0e5b43b57cf4183","size":254},{"path":"dist/foundation/global/menu-lifecycle.js","blob":"05fdd6b4ca1e5280ceeedae0514e7ec3c14bd70a","size":2885},{"path":"dist/foundation/global/pane-layout.js","blob":"82944b497bb677dc0ca0985461f28f5e6425e090","size":15591},{"path":"dist/foundation/global/preferences/editor-palette.js","blob":"877d07076fdb7deb7b611ad87a19afd66e6e8da4","size":2365},{"path":"dist/foundation/global/preferences/language-policy.js","blob":"9a72587386946a544c6a330dc2a2ee8f59e61cd7","size":9316},{"path":"dist/foundation/global/preferences/schema.js","blob":"7455beb5231731835c1e1752e9ff370ea531f5d8","size":4552},{"path":"dist/foundation/global/preferences/store.js","blob":"455c96750b427988dcd90b6077c458434c360ea3","size":33654},{"path":"dist/foundation/global/preferences/ui-scale.js","blob":"2fafeefdb92715e01d29df2de7f3a6d0829d274b","size":7965},{"path":"dist/foundation/global/preferences/workspace-view.js","blob":"884a270b3810211baa39fc4de5a5cfefa6777fb3","size":2410},{"path":"dist/foundation/global/region-contract.js","blob":"e13c0acf9bdb7a3abf8fece449b575b2dee60a48","size":2365},{"path":"dist/foundation/global/region-cycle.js","blob":"09a2d143f675cef5e8b23f9808a725075078d14a","size":6312},{"path":"dist/foundation/global/rendered-text.js","blob":"6a20eaad0c12a7c88a3763a8f4955837351bc40a","size":1594},{"path":"dist/foundation/global/responsive-layout.js","blob":"8cb468665310e7f9de0bd2070ff3e4a02e3b2d2b","size":1734},{"path":"dist/foundation/global/settings/center.js","blob":"09851240a3198089ddf122f821ea89839a65f6e0","size":31513},{"path":"dist/foundation/global/settings/labels.js","blob":"793daff7fb19ce67ac4375de2b44f5f15fc76ec1","size":13569},{"path":"dist/foundation/global/settings/search.js","blob":"06b35f7633926c38df34eae6c6c15cce14adc463","size":2675},{"path":"dist/foundation/global/settings/sections.js","blob":"81c4c3adc7295b7003e13dc0346d460a3789b5a4","size":12301},{"path":"dist/foundation/global/shell/cep-destinations.js","blob":"b2406bbb0b12ade3dc8a4104952c9d1a4d138ce4","size":3747},{"path":"dist/foundation/global/shell/destination-registry.js","blob":"cfce8dc8516df2dcf68b59268687eb07e8e83bdf","size":6597},{"path":"dist/foundation/global/shell/navigation.js","blob":"92f2e8c2b2bcd27baeb333b83133732a49764e4d","size":47906},{"path":"dist/foundation/global/system-clipboard.js","blob":"1aa35b3300ca5bdca6dd518e2c83edfd014778e9","size":15698},{"path":"dist/foundation/global/tokens/scale.css","blob":"a9e356b1f849d27c8f9365505bdadfb828dece46","size":1370},{"path":"dist/foundation/global/toolbar-template.js","blob":"f02ccecd0dd0a65bafac53d5a12fc35d7fbfe3a2","size":14677},{"path":"dist/foundation/global/top-region.js","blob":"d03b33ffb8d3b47deb0bc9024e98062815d4b6fd","size":5690},{"path":"dist/foundation/global/transient-focus.js","blob":"116b4f72e2c5513c3c666e64f1b64ccf2e7ded07","size":15632},{"path":"dist/foundation/global/transient-host.js","blob":"395534de9be3a2b5a681cd3eb85f5cc2b344853d","size":6747},{"path":"dist/foundation/global/viewport-intent.js","blob":"122b22781ab964f11dbda8bbd48d522e5f64463c","size":13010},{"path":"dist/foundation/global/workspace-host-kernel.js","blob":"c44810ccd4a9c7128345d42f80c03f2fb52b112f","size":2869},{"path":"dist/foundation/global/workspace-view.js","blob":"36a2dfb7c10134965d314971eedee6f997ba6328","size":24826},{"path":"dist/foundation/local-navigation.js","blob":"b272935dfe69499f8832fa1f117f835c6a0b400a","size":5913},{"path":"dist/foundation/models.js","blob":"c7d51ca71c183ca97a61fcc9c8d4f4906676470f","size":16367},{"path":"dist/foundation/movable-picker.js","blob":"8064117b50a8d5d9ab5bd53677e7d2094264eecb","size":4088},{"path":"dist/foundation/notes/catalog.js","blob":"3387ddfa0af4c8bb34fac05a506dc223b7a4754e","size":111044},{"path":"dist/foundation/notes/note-binding.js","blob":"be8457325ec456c1d201339279e530075af9d42a","size":13490},{"path":"dist/foundation/notes/presentation.js","blob":"7253a164e21b90c6ea724811cc9e38412fac41ca","size":25627},{"path":"dist/foundation/notes/relationship-presentation.js","blob":"87228143ec56f68570e6aa3ee5b5c539cef010f7","size":5180},{"path":"dist/foundation/notes/sticky-note-window.js","blob":"44d36726bc5736df393a081208f8fc5a4b26dbd4","size":33426},{"path":"dist/foundation/notes/transfer-picker.js","blob":"6d6061d4be4595ace424268c0b24197ed1c13f7e","size":13977},{"path":"dist/foundation/operational.js","blob":"2172fd3794f0f804ce886f2b8c1fd2b0668bc4b7","size":1872},{"path":"dist/foundation/operational/native-terminal-projection.js","blob":"7090d9ed5887fe210eec24bed1021beb45047e05","size":10481},{"path":"dist/foundation/operational/node-session-route.js","blob":"2d63c55b003a971ec69a073beeeea0ce5a002e08","size":35787},{"path":"dist/foundation/operational/powershell-caret-input.js","blob":"47315d08234887f699ce61713ec397ccd45a3a05","size":1202},{"path":"dist/foundation/operational/presentation.js","blob":"7e446abb569552f6ce5e9b1fef11b8b8ac609f50","size":2657},{"path":"dist/foundation/operational/session-owner.js","blob":"195599bcd960e710ef21a979bc450457aa1dad98","size":20307},{"path":"dist/foundation/operational/session-router.js","blob":"138e1aa3775ce54350131aa759cbd1cc31967b44","size":12675},{"path":"dist/foundation/operational/terminal-clipboard.js","blob":"814b9c2dabd8edb57adeac462b72fe1af0cb5090","size":8000},{"path":"dist/foundation/operational/terminal-host.js","blob":"1d3072186bd7bb7dd80b46d201adaf175ec30033","size":34139},{"path":"dist/foundation/operational/terminal-renderer-port.js","blob":"7affc65cd0535dad25c53ee5063a7801f8ee0faf","size":246},{"path":"dist/foundation/operational/terminal-transcript.js","blob":"703a793b2d3b47578f0b4c9eb04c19a312616e81","size":7063},{"path":"dist/foundation/operational/xterm-renderer.js","blob":"76933b76d94da10ed75726507fb4a42a2f5bf1b9","size":45744},{"path":"dist/foundation/relations.js","blob":"7f67b3ff55f55bd1e04e087b7f0413b9032a896d","size":10487},{"path":"dist/foundation/review/decision-host.js","blob":"672ec3f52fbbe6be1e440a8df0d53fc41cc1fd12","size":14629},{"path":"dist/foundation/review/decision.js","blob":"658545efeb0b9048bdb7d67483968efcc80156e5","size":9284},{"path":"dist/foundation/review/family-admission.js","blob":"b24ef42258430d44ae91dc0b5a4a0d09b482d917","size":3215},{"path":"dist/foundation/review/family-host.js","blob":"3d93fc3996566d06636be238c9fc5115aff7c152","size":7093},{"path":"dist/foundation/spatial.js","blob":"db91b0a58530887b5671c9cb7262667a9dfc5721","size":43165},{"path":"dist/foundation/spatial/accessible-navigator.js","blob":"982ea777ff4ae3c29f67da3c0153433329e2d6ae","size":2519},{"path":"dist/foundation/spatial/authored-actions.js","blob":"e219fb90bdf9c6514e4740019337bf141f41fc22","size":16318},{"path":"dist/foundation/spatial/clipboard-session.js","blob":"adac40238fceafb4f53f712ec639c2d31e931adb","size":7325},{"path":"dist/foundation/spatial/collection-tools.js","blob":"c0fedb98e0acc6ba1fcd8efbc8647f120a1a3260","size":25902},{"path":"dist/foundation/spatial/collections.js","blob":"522449efd7ad6e63cc45a62af86ca8dfc95f6990","size":9187},{"path":"dist/foundation/spatial/connection-gesture.js","blob":"dd82ccbc9f6e322cd7ce705c2d76964755810a1f","size":7931},{"path":"dist/foundation/spatial/contextual-tools.js","blob":"fc95a726b6a6e8829ba115491b62141a0d12409a","size":100161},{"path":"dist/foundation/spatial/duplicate-collection.js","blob":"6b274a7a3071f46c058be18d3c330362a6815907","size":6798},{"path":"dist/foundation/spatial/focus-contract.js","blob":"f175e579073e878c36d85a3cfc7119bf904cfbaa","size":993},{"path":"dist/foundation/spatial/icon-picker.js","blob":"bab8d44b0938c9adaf43a324b4f50ad5394cc3ce","size":3332},{"path":"dist/foundation/spatial/interaction-kernel.js","blob":"5fd3c9e911f121250e5750573c19e8457a083f58","size":27452},{"path":"dist/foundation/spatial/navigator.js","blob":"70bfb69c7578b88fe570a1dece339128aad6fabc","size":29113},{"path":"dist/foundation/spatial/node-icons.js","blob":"d0cfa351846fdc25a195958de05541aee85346f6","size":10440},{"path":"dist/foundation/spatial/ordered-path.js","blob":"d2211d378b65a8271bab363a004c2eec76e953dc","size":3924},{"path":"dist/foundation/spatial/presentation.js","blob":"f907f8c1b4b20a97728d27d0af57c2abd86cb0ae","size":24869},{"path":"dist/foundation/spatial/relation-interaction.js","blob":"0ae3398b9fc658799a2f4de8c94b04938b63e8b7","size":16231},{"path":"dist/foundation/spatial/role-commit.js","blob":"70c49d45904f0b64e4330534d04dc03bb352b36c","size":1994},{"path":"dist/foundation/spatial/role-history.js","blob":"2aa2c37b6a83de6cdfc091dcdfa89ee1b2f65975","size":3248},{"path":"dist/foundation/spatial/selection-kernel.js","blob":"aade97e1f24d3ec2c71d62431ff4a2d4d9cb257d","size":15543},{"path":"dist/foundation/spatial/spawn.js","blob":"bcce7d4304a29d9eaab13b60765db1f77adbd92c","size":1650},{"path":"dist/foundation/spatial/structural-removal-history.js","blob":"0b018e4e08b52860bfdbac7080cbd1920a8bd332","size":2845},{"path":"dist/foundation/spatial/tree-authoring.js","blob":"1cb02693488957edb9908e1201e90449203098df","size":8499},{"path":"dist/foundation/spatial/working-presentation.js","blob":"a364d3ef1e5597d9ff83efee679e5dc4d135cee4","size":9475},{"path":"dist/foundation/structured.js","blob":"5ce5b9ccb957df10210b88c7181171e672e8bde0","size":114402},{"path":"dist/foundation/structured/action-descriptors.js","blob":"30f23a1bef3c2cbfb4e64940c47475300c4270bd","size":10747},{"path":"dist/foundation/structured/action-surfaces/block-command-menu.js","blob":"6b0c9631fb205840adfe9e676c8971aacdadaef2","size":15705},{"path":"dist/foundation/structured/action-surfaces/canonical-block-menu.js","blob":"82a0e1800980c8888e19ae4fa02f725e0b4fc213","size":18101},{"path":"dist/foundation/structured/action-surfaces/presentation-host.js","blob":"7ef1d708a27014b8ce7f3d0bd7bed6901f1d77e9","size":31917},{"path":"dist/foundation/structured/action-surfaces/selection-action.js","blob":"1b6993d68a5aa475c9cfeefa3695d88e3e34a647","size":1739},{"path":"dist/foundation/structured/action-surfaces/selection-palette.js","blob":"daff7e21f3486d4b7d827dcc8b6c6a4569e1bc43","size":16748},{"path":"dist/foundation/structured/block-content-patch.js","blob":"f8bba863836fbb379b5a5b51f2895e1bc724bef7","size":14362},{"path":"dist/foundation/structured/block-identity.js","blob":"e68a2bd85d54e55e10bae3747c15fe455c19aec4","size":441},{"path":"dist/foundation/structured/block-renderer.js","blob":"ff4c5dbc61b40b10e4c4e3a73388b81286390a87","size":7926},{"path":"dist/foundation/structured/caret-bridge.js","blob":"e57b4e0884430c67cfa97fe456a08eb0d1ec4cdd","size":6156},{"path":"dist/foundation/structured/cell-clipboard.js","blob":"4fdc78e30f90adc2febdb171116eb9d4d227a610","size":19784},{"path":"dist/foundation/structured/clipboard-contract.js","blob":"6325ba1144d6022da6fe697a0e31ac69e3233946","size":1042},{"path":"dist/foundation/structured/clipboard-intent.js","blob":"7013228d0c7afa44e3aa8b4fadca3b6a7c7e738e","size":4299},{"path":"dist/foundation/structured/clipboard-owner.js","blob":"4e4beb61deb26c7467f030fe93932a1a25de0b29","size":65296},{"path":"dist/foundation/structured/clipboard-placement.js","blob":"954e6afea3c7e9a56a3bb1be0bad8ee4b210131a","size":2062},{"path":"dist/foundation/structured/clipboard-styles.js","blob":"bceed219dc7798b6877bbb2760e0ef99d60237c5","size":6330},{"path":"dist/foundation/structured/code-block.js","blob":"f77d0ca998308f5f5c52dcb87f94b2d2cb2824e1","size":38947},{"path":"dist/foundation/structured/content-pane.js","blob":"df3f92491ea01bb2ad332180c36d2f86ab79f2d6","size":569},{"path":"dist/foundation/structured/direction-adapter.js","blob":"d5cec1d8677dedcecf6fcc088d0e62959a77b626","size":1345},{"path":"dist/foundation/structured/drag-drop.js","blob":"21953bed4b8015917941eeff84956e9c4489e18f","size":10193},{"path":"dist/foundation/structured/drop-target.js","blob":"2a4feacb8c36830987d32dd26e43c54cb140dd52","size":8890},{"path":"dist/foundation/structured/image-schema.js","blob":"24a3343b14e3011f32a90258c306aa46d80496cf","size":1077},{"path":"dist/foundation/structured/image.js","blob":"c26287f9545b4d40c43b08c61229e2f12c41ebee","size":36210},{"path":"dist/foundation/structured/inline-position.js","blob":"dd3a498745d497e364c9d1fde6eda02ca17a0a8a","size":2888},{"path":"dist/foundation/structured/input-keymap.js","blob":"ba12f7815a31967c3645a4a6bb6a88c123b8e7c2","size":23502},{"path":"dist/foundation/structured/insertion-targets.js","blob":"51f1183b8888e2f93d071bd051b845efdb9a4927","size":5078},{"path":"dist/foundation/structured/json-text.js","blob":"24245934bcbd180e085870ab980b2e34d6d32f28","size":2977},{"path":"dist/foundation/structured/legacy-document-projection.js","blob":"b20f6a514d7e9a4f43feadeb98580a4e67e9e426","size":1767},{"path":"dist/foundation/structured/markdown-clipboard.js","blob":"8e9924ea011db728c3c1a0d5105f55e5ae977133","size":14465},{"path":"dist/foundation/structured/organization-drop.js","blob":"3006b955c46ba3de75f156edfdba26c4b4edc45a","size":3273},{"path":"dist/foundation/structured/organization-host.js","blob":"f2df34c07e6cf2a1fd52d2aa2acb19c9e340a097","size":7863},{"path":"dist/foundation/structured/organization-tree.js","blob":"0613647cf7342a1692397f1b788197f09fe35a69","size":49681},{"path":"dist/foundation/structured/outline-descriptor.js","blob":"4ead39138d9bd6607dff3b793acbc39261de02b8","size":18451},{"path":"dist/foundation/structured/outline-host.js","blob":"0cf8e4d575083012b8b453f62ac5235746ae6b0a","size":15675},{"path":"dist/foundation/structured/presentation-bridge.js","blob":"bf9ebe304df84af0a4ae57b295248cfeaa8c7056","size":55475},{"path":"dist/foundation/structured/read-inspection.js","blob":"4630af6b4a32e5a0c0c8c1d1a11cbe422d2c3560","size":7432},{"path":"dist/foundation/structured/reference-route.js","blob":"ad65aa6cec42094a6df9aa917306ce615e60996f","size":17196},{"path":"dist/foundation/structured/rich-content.js","blob":"c7f712bdd98a4452f203edec4aa70d8484e802f6","size":27770},{"path":"dist/foundation/structured/sanitization-policy.js","blob":"9b36ca1d6295e8c26a867dbf68f70a106a13e2c1","size":10142},{"path":"dist/foundation/structured/schema-validation.js","blob":"ad89b12640bcf5406ddf6cd7b941871bbeb6f482","size":5476},{"path":"dist/foundation/structured/selection-contract.js","blob":"6d3d6e2bc9e4ec136966c565c2cb72e16a967ac1","size":609},{"path":"dist/foundation/structured/selection-dom-bridge.js","blob":"99420edf29b3efbb79b3fb25d2f617da0528eab8","size":4349},{"path":"dist/foundation/structured/selection-kernel.js","blob":"39eae774d5d6f73f43364eed05f350f36f604152","size":16652},{"path":"dist/foundation/structured/shorthand.js","blob":"5815a9fcef849fec2f8c028acbf7bf86126a1eb3","size":1395},{"path":"dist/foundation/structured/surface-host.js","blob":"6aca03a35b830023e2012281d7ba60de850dcc91","size":66617},{"path":"dist/foundation/structured/table-analysis.js","blob":"b898f759d8553ed95a455c089d4da9e24eb4371a","size":28718},{"path":"dist/foundation/structured/table-clipboard.js","blob":"51f88691ddd69315329871ffd0b017b3649fbc18","size":26222},{"path":"dist/foundation/structured/table-column-window.js","blob":"f7ee9c66bc6d9d1b788caa4b3a3477563fa37e39","size":6521},{"path":"dist/foundation/structured/table-presentation.js","blob":"62759b4f4bac3f58ed6c19c629f937160cd64a96","size":118213},{"path":"dist/foundation/structured/table-row-window.js","blob":"936eab532fe758efdda2d9b86d9df2d10ab4502e","size":9083},{"path":"dist/foundation/structured/table-search.js","blob":"21a284353defcd5a78b157ec160a1527840e0591","size":9157},{"path":"dist/foundation/structured/table-values.js","blob":"f7f857222478f062ca7f8899ab6df2c1d5828655","size":7197},{"path":"dist/foundation/structured/table-window-spans.js","blob":"92a12de81c1e6b6c83e4be5e2da362b7b72d479a","size":2878},{"path":"dist/foundation/structured/table.js","blob":"9aa8b9b89ba722f4242358a7dc1651376ea97b6e","size":48775},{"path":"dist/foundation/structured/unified-editor.js","blob":"42b6e894571edb22ddcb5d83136f02cfa5c789fe","size":141799},{"path":"dist/foundation/structured/vendor/prism-grammar.js","blob":"239dbe925ecb9a8b8896eac05cb9888e9c4d6062","size":89529},{"path":"dist/foundation/structured/viewport-anchor.js","blob":"7a2105c088ab07e43f6e2d67cc498721e8b1c54b","size":12576},{"path":"dist/foundation/timeline/replay-host.js","blob":"0931b814ce45f3d9cfbc5764189d00bf577e9655","size":15953},{"path":"dist/foundation/timeline/replay.js","blob":"4e0738c8c35e4d1951bb4ba30e12f60a2f26a951","size":14927},{"path":"dist/foundation/wave3-assembly.js","blob":"1a4619244a96f6273423d025bdc5640f328ba1e0","size":25165},{"path":"dist/foundation/wave4-assembly.js","blob":"950a28e95185c9c8522461ad06ef7772311a38b9","size":23938},{"path":"dist/foundation/window-motion.js","blob":"f7a6415f8d490410e53b3cda3684a59ac4969c67","size":8330},{"path":"dist/foundation/workspace-host.js","blob":"eaae7183d88a8a7215d17e1b67b01c2ec72ae0e5","size":35041},{"path":"dist/foundation/workspace.js","blob":"3e536c10c702ccc06142cd180a75b5c7c9b447b2","size":57490},{"path":"dist/index.html","blob":"b7fc6befabcf1d25d352bff1d86559dce7a9f128","size":135393},{"path":"dist/main.js","blob":"ad4e2684eb4cd7609c53cb7feb2c3aba26fb751a","size":107818},{"path":"dist/model-tests.js","blob":"d1a18b36e0457bb01069a25e7eadfd2c3e3fa6af","size":175495},{"path":"dist/startup.js","blob":"9ba7802cc5894c2fd1c6b2b5f924a61103da844a","size":4569},{"path":"dist/surfaces/audit/index.js","blob":"031d04c06f481d595e71759da920e61cf691acb9","size":96102},{"path":"dist/surfaces/backup/i18n.js","blob":"7c2181b2ff11dd3e9c881f54cf459ac795fcacdc","size":17525},{"path":"dist/surfaces/backup/icons.js","blob":"286614cf55aa2268bc51291b48c7a52242d19c6e","size":3717},{"path":"dist/surfaces/backup/index.js","blob":"8fadf9b6b8797b4e5251fd911d2b6ad6bcb7d2d4","size":32725},{"path":"dist/surfaces/backup/style.js","blob":"85e77c93a78c8063bc0da652724c599490c09776","size":20188},{"path":"dist/surfaces/composition/w04-rescue.js","blob":"adea0b17d138aac741646efb2e81f30e7fe524ed","size":85423},{"path":"dist/surfaces/composition/w05-rescue.js","blob":"b6c3b003cb894682f029627de55400eba73ee7fe","size":3568},{"path":"dist/surfaces/configuration/composition.js","blob":"f9c9d4ddc976281d91e2ab2bd694a798248a896a","size":10946},{"path":"dist/surfaces/configuration/presentation.js","blob":"5bf77530ab7cb45d461905e8b1907f94ea2a0762","size":59309},{"path":"dist/surfaces/configuration/revision-model.js","blob":"689fd6633f44ec5e228dc6722669665ac3a177c9","size":10772},{"path":"dist/surfaces/configuration/runtime.js","blob":"2635fb14c9a390424ae8c91e87f749bb04319d33","size":31108},{"path":"dist/surfaces/enterprise/index.js","blob":"fc0fc8777354cf0a530b0f42b3a2ced49e778429","size":3313},{"path":"dist/surfaces/enterprise/presentation.js","blob":"d518312be45f7540aa900843f9023f969b01f9a6","size":77162},{"path":"dist/surfaces/evidence/index.js","blob":"c915d256d3734e3c7cac8bfbd0efbf804d631135","size":18083},{"path":"dist/surfaces/evidence/presentation.js","blob":"8540b6f35b1205ddbd7c35d27cc71cf13a6f5284","size":10108},{"path":"dist/surfaces/labs/board.js","blob":"073cd7399e27f8ced6da030b69d7eb7d5932ee8a","size":49722},{"path":"dist/surfaces/labs/context.js","blob":"9d9f2a04fd6ad6ff941233704521d8cd6ed66c8d","size":13225},{"path":"dist/surfaces/labs/i18n.js","blob":"5d16ae82d14590d9fb9a890941fde8d055c2f975","size":14149},{"path":"dist/surfaces/labs/icons.js","blob":"d6b76f4e2421debc706934a7ade0104cc4f9471a","size":4091},{"path":"dist/surfaces/labs/index.js","blob":"193fd3a3a84762d1783a4ed85738e29552c4057f","size":4399},{"path":"dist/surfaces/labs/presentation.js","blob":"4158d82593ed0f4273a24bcb0af35ea318051e4a","size":719},{"path":"dist/surfaces/labs/structure.js","blob":"5649e8134e6b3420014a924d3dee35fe0255775c","size":5833},{"path":"dist/surfaces/labs/styles.js","blob":"9f3a3882ae3c67398dfe2e707a523f39224399e9","size":18879},{"path":"dist/surfaces/learn/composition.js","blob":"168703b5437f0f6ddaa68cb28285079499cf3df6","size":43659},{"path":"dist/surfaces/learn/i18n.js","blob":"93e57423962896c73aa244c0dee3203e993a9a53","size":16678},{"path":"dist/surfaces/learn/model.js","blob":"8c57939cb04150937cb27f193b6d1fcd6115ff48","size":8164},{"path":"dist/surfaces/learn/styles.js","blob":"40d4b6374273120c0a431122a32c0b64f5dc194a","size":17347},{"path":"dist/surfaces/learn/surface.js","blob":"7226551843416aee474e16e68459e44ab91834e5","size":7437},{"path":"dist/surfaces/library/presentation.js","blob":"665f2427521be94af9fa197ecaa8d4ab09ed1c75","size":20409},{"path":"dist/surfaces/library/surface.js","blob":"5f46eb9259bef29f72922bfb262f38d162f7450d","size":16927},{"path":"dist/surfaces/m0-controller-composition.js","blob":"d35216db80bd8d112dadc35fde050ce2f0c2ad57","size":152431},{"path":"dist/surfaces/manual_ai/composition.js","blob":"725e344f6a39dedb3927afd5be6100b56adc5c9a","size":12429},{"path":"dist/surfaces/manual_ai/panes.js","blob":"6fd038bc386e11b481bccabe614d698bc6830235","size":11274},{"path":"dist/surfaces/manual_ai/presentation.js","blob":"42b54b2ea726a9cc9b895d730b134cba2dbbe06d","size":14407},{"path":"dist/surfaces/manual_ai/runtime.js","blob":"80f9c653c071bc0ce380699e94a39e17d6bce251","size":19723},{"path":"dist/surfaces/manual_ai/style.js","blob":"77a0be403c7292ef2cb1654e230003d63a55995a","size":20571},{"path":"dist/surfaces/manual_ai/workbench.js","blob":"5f1613fdbf5a5742de1bc6be4d35d8562c1fb2a8","size":18244},{"path":"dist/surfaces/mastery/composition.js","blob":"da9f742239be8f667225e5d69552e56c1d11e9f6","size":8384},{"path":"dist/surfaces/mastery/i18n.js","blob":"5023a4d016c1f41f97f817c0dbbf9c2997cae355","size":15879},{"path":"dist/surfaces/mastery/left-views.js","blob":"0460a2f6b2be035ef2a5ff418b622f68f45d1db9","size":4526},{"path":"dist/surfaces/mastery/presentation.js","blob":"b05c10d6726334b0b1bc7437fc88df69bd256a83","size":9419},{"path":"dist/surfaces/mastery/provider-controls.js","blob":"c60206ded6c9c331d73629ed986cc47dc9b84da9","size":7882},{"path":"dist/surfaces/portfolio/composition.js","blob":"e93e079f72d7057ee0c250a8ecea177d81936b6d","size":7282},{"path":"dist/surfaces/portfolio/i18n.js","blob":"015c8ee7609e7d57c783e0beae3e1084c8711d43","size":1408},{"path":"dist/surfaces/portfolio/left-views.js","blob":"4d85b5f816a79409493433a1a5c7a8c13d924ef5","size":9347},{"path":"dist/surfaces/portfolio/presentation-style.js","blob":"ddb22fdb7cc01754b1c0b007a0ffa41311a9d29a","size":13780},{"path":"dist/surfaces/portfolio/presentation.js","blob":"dd0d3f29863d0353a8ba9e1fe82a133f8b744995","size":10257},{"path":"dist/surfaces/releases/composition.js","blob":"9c01b1d41cfee45f5f47dec2af8e653f3ca4fe17","size":11777},{"path":"dist/surfaces/releases/presentation.js","blob":"dac071b9e177644e89af073df64408248506c8a6","size":67307},{"path":"dist/surfaces/releases/records.js","blob":"4feae9945e50a370e684956913f397d6b1287a79","size":22908},{"path":"dist/surfaces/releases/runtime.js","blob":"524a4d3b13efe4880cd017b03ca03a16fa6acc49","size":18586},{"path":"dist/surfaces/results/i18n.js","blob":"9f05f4116c9e6e2c025ccbc6e801bf0aaa28bf3c","size":11485},{"path":"dist/surfaces/results/index.js","blob":"8db1f709e50ba6dbab527f040ba706ed68c3a949","size":7833},{"path":"dist/surfaces/results/presentation.js","blob":"9fb8b2711ab2af2bf1988fb585d58e202cd52e0e","size":28025},{"path":"dist/surfaces/reviews/i18n.js","blob":"bbe0f23a15d3c237d62b6a287ba858f1a460c2c9","size":25908},{"path":"dist/surfaces/reviews/index.js","blob":"04ac6537531c01ecece04cbd715e911dd229c898","size":27520},{"path":"dist/surfaces/reviews/presentation-surface.js","blob":"7eb5a95c8d40909f347e40ad3e7d1b332a331ba2","size":31910},{"path":"dist/surfaces/reviews/presentation.js","blob":"af92335802827ff0bd328277debec1d708478051","size":13008},{"path":"dist/surfaces/rq/composition.js","blob":"fc999a32e3ea52e57e9406f47841c7cd74d5528a","size":100693},{"path":"dist/surfaces/rq/current-working.js","blob":"1da51ccc6ea963422c0b87859a6458fcf8229a40","size":8017},{"path":"dist/surfaces/rq/surface.js","blob":"e37c5538ba881f8d5e29d55d53c2df519810c030","size":4508},{"path":"dist/surfaces/runs/i18n.js","blob":"a9dd5444163d93759ee944db1b236c3fbb605c58","size":12132},{"path":"dist/surfaces/runs/index.js","blob":"ac1c28396438fced1222a0e6237121e12e39bce1","size":7176},{"path":"dist/surfaces/runs/presentation.js","blob":"4964c61329eb3df1884bc522fcfc7cbe92bac3ab","size":19463},{"path":"dist/surfaces/runs/regions.js","blob":"2e19a5cd1caf7f7e84c6133045a09d48fceab557","size":5374},{"path":"dist/surfaces/runs/styles.js","blob":"5a9802c98dc2b7445233c7cb3d76c544a7bd5400","size":26540},{"path":"dist/surfaces/runs/util.js","blob":"b7c3b14b6288bb77df7e23457c8b4d2986bc4ac0","size":3883},{"path":"dist/surfaces/runs/views.js","blob":"c72fffbec894648821c5a111d085cba5757ad822","size":24512},{"path":"dist/surfaces/scenarios/catalog.js","blob":"2574d5b2223c435946c81c693e8936333e92786b","size":4391},{"path":"dist/surfaces/scenarios/i18n.js","blob":"4d5756609451835be044e010b21e2188c2a16a83","size":10826},{"path":"dist/surfaces/scenarios/index.js","blob":"5705af727a0c0bc19d839b733983cd68662adca2","size":4521},{"path":"dist/surfaces/scenarios/inspector.js","blob":"30eb2603585ab8a08f7eb9ecff012db0c46327b6","size":11642},{"path":"dist/surfaces/scenarios/presentation.js","blob":"c85e7450780f836499c587904c5f882aeee8070a","size":91832},{"path":"dist/surfaces/scenarios/revision-resolver.js","blob":"5ed8278f31dd1c2ee3e14d4339ef8c954e94bd36","size":3355},{"path":"dist/surfaces/scenarios/structure.js","blob":"5c03635d8af46ef1ae8590cb0cef47a3f1049dff","size":6890},{"path":"dist/surfaces/scenarios/styles.js","blob":"eaa976a9b203394d8f4172e66321418c72bbbbed","size":22783},{"path":"dist/surfaces/scenarios/util.js","blob":"36887b0f55e854bda629372671e4509c4d55406c","size":4525},{"path":"dist/surfaces/scenarios/views.js","blob":"cb2bb05d83bd3a03fe150dc737af742350f7fe85","size":10189},{"path":"dist/surfaces/shell/surface.js","blob":"ec3d094b2d0c7293db7687fb190c1695c5be6abb","size":7082},{"path":"dist/surfaces/today/presentation.js","blob":"6ca2dc1c8429bde3cee99c70cb93dbde1b2e87d9","size":66474},{"path":"dist/surfaces/today/surface.js","blob":"44eb8648c886cddb28620145198910e85f543b9b","size":9674},{"path":"dist/surfaces/validation/index.js","blob":"5511c15108fd75dc8b37008aa3f67fbc1b5a6085","size":37424},{"path":"dist/surfaces/visualize/note-presentation.js","blob":"f9556fc0bfab58ce2d7776da637f967c2f7c4c50","size":8918},{"path":"dist/surfaces/visualize/surface.js","blob":"3f274476cab67ca8cde9c57abbd91b6e770ed716","size":174417},{"path":"dist/vendor/marked/LICENSE","blob":"4bd2d4a084987ab634893a29f72ff6d1a67bf658","size":2942},{"path":"dist/vendor/marked/marked.mjs","blob":"29a30e08262514d12f1a876f682cc5092341179e","size":56581},{"path":"dist/vendor/xterm/LICENSE","blob":"7a38eb8ab6b894f8dc3d77a6313f3c959c96590f","size":1282},{"path":"dist/vendor/xterm/package.json","blob":"1ed5f08aca8249e376b30181854c5fc607292948","size":4458},{"path":"dist/vendor/xterm/xterm.css","blob":"5995b00fbd9769c2a343e428142579b710b7c48b","size":7397},{"path":"dist/vendor/xterm/xterm.mjs","blob":"6c7de8bc500e99bcc337cb229f9cc4d25fd71bd3","size":345023},{"path":"package-lock.json","blob":"78f219e8aac0fb40abf4458968bfff7a255bc369","size":2149},{"path":"package.json","blob":"277123f7d622c49dbed7dba5f6024ea7f668f76a","size":705},{"path":"scripts/actual-structured-host-cdp-proof.mjs","blob":"ca85218d6e26d3f9de5df82317770815a5ea5192","size":128306},{"path":"scripts/build.ps1","blob":"00880c1be7529f24bd0d42c8def6bba0175088b0","size":650},{"path":"scripts/chrome-cdp-smoke.mjs","blob":"b0dc773db8fae71fb00ad776e00329883d75181c","size":106041},{"path":"scripts/doctor.ps1","blob":"202401802f60c22c4741ee73263b91a74ec5c191","size":1048},{"path":"scripts/native-clipboard-privacy-proof.py","blob":"1d61206c79819b1975b646c1bec48db2395cbf2e","size":5248},{"path":"scripts/owner-coordinated-view-move-cdp-proof.mjs","blob":"61c2ff8f962f9a2aa6a2dece4952c3917860aff0","size":11458},{"path":"scripts/owner-formula-placement-cdp-proof.mjs","blob":"33e11f287d87f31478e6fc4b831aba3c95519be9","size":19435},{"path":"scripts/owner-lab-validation-cdp-proof.mjs","blob":"90e07afd1de35dce825ce0122f1adc160ca7a3eb","size":9985},{"path":"scripts/owner-marquee-ui-cdp-proof.mjs","blob":"f48de84608a0b4e14d4c3cf511764d31770b1a68","size":9034},{"path":"scripts/owner-native-input-ui-cdp-proof.mjs","blob":"7d330deb82170110ae424579de2a32f25b9779d1","size":36630},{"path":"scripts/owner-notes-gutter-cdp-proof.mjs","blob":"d413e63e3cf83f451b3324a289648fb1097de618","size":11020},{"path":"scripts/owner-placement-cdp-proof.mjs","blob":"4f57c13e19c785f2221ddcc0b41c9ca5938c536f","size":10773},{"path":"scripts/owner-reference-move-cdp-proof.mjs","blob":"5f4044911f388b50fc2fde00ef785061c5ba2073","size":36570},{"path":"scripts/owner-relationship-parity-cdp-proof.mjs","blob":"0950f202000e511c923f2aeb052c13e845965891","size":19529},{"path":"scripts/owner-residual-camera-cdp-proof.mjs","blob":"7990721b37aecee9da7e47a0080043c7b8046c3b","size":8352},{"path":"scripts/owner-residual-relation-cdp-proof.mjs","blob":"7bb7a95259a89a400ed9659f03d6d1857d951377","size":12563},{"path":"scripts/owner-residual-ui-cdp-proof.mjs","blob":"15f2a02947a241b883bc9ddf8465c022480f6027","size":18464},{"path":"scripts/owner-scenario-slots-cdp-proof.mjs","blob":"cb050d2122420ec238d97e93195eb3ab3ab53ea0","size":7019},{"path":"scripts/owner-semantic-camera-cdp-proof.mjs","blob":"6dc13a6b86f94ac9c81ecda4761ecb220a01751d","size":60122},{"path":"scripts/owner-spatial-ack-cdp-proof.mjs","blob":"acb644285f4c472daf1ece5a95473fec24c9c8c7","size":11107},{"path":"scripts/owner-spatial-history-durability-cdp-proof.mjs","blob":"6eaf7c2e442a71b7c1c4cdbd27d2c87ee4f688b8","size":6559},{"path":"scripts/owner-spatial-ui-cdp-proof.mjs","blob":"28a23b35ee9bc284dd367e23dbb5f2052a7388b9","size":21320},{"path":"scripts/owner-structural-removal-ui-cdp-proof.mjs","blob":"07baf3218189c3811fd3ea383007bbf9279dadc9","size":5112},{"path":"scripts/owner-transfer-ui-cdp-proof.mjs","blob":"057e73ddb0bcb8bc6999bc74e803a6da25364935","size":4384},{"path":"scripts/qualify-windows.ps1","blob":"bd816210344469f5f30660085d68b0b472e9739a","size":18313},{"path":"scripts/scenario-removal-proof.mjs","blob":"95a52c8dfc4005048352cc51826bb90ffd465064","size":5420},{"path":"scripts/semantic-viewport-policy-proof.mjs","blob":"bec40bd4e1c2dddaec3ac54436912884ff2d77b7","size":2060},{"path":"scripts/setup.ps1","blob":"120094d0e12a9058faffdc462859f7e3fdd76f90","size":1125},{"path":"scripts/shared-save-performance-proof.mjs","blob":"eb1dff0d310cbdf6485ab357bdaf3d66a6759d54","size":37123},{"path":"scripts/spatial-clipboard-session-proof.mjs","blob":"5163e8b3920b7ac82914fde07223b028fe1bad04","size":3640},{"path":"scripts/start.ps1","blob":"6f94dec8ce099d8222ca2d6b6f288f83557d708d","size":2121},{"path":"scripts/stop.ps1","blob":"1d84b3d12d38b8608e7e21613954c5782f38cabf","size":785},{"path":"scripts/structural-removal-history-proof.mjs","blob":"a283b290949e16a08b30faa4da47b83c67e84486","size":6095},{"path":"scripts/structured-clipboard-cdp-proof.mjs","blob":"b19e7a7f460c1aa348351badff42935985e2acee","size":14925},{"path":"scripts/structured-cut-provider-fence-cdp-proof.mjs","blob":"9693b9f4cc3ec27465567d4d8895b5fd50401a31","size":8491},{"path":"scripts/structured-durable-cut-cdp-proof.mjs","blob":"a72242d020fa2fdb0f425814935cc3ee4796e297","size":15567},{"path":"scripts/structured-durable-resume-cdp-proof.mjs","blob":"d3b315fac05fa70c7b8c34c92350f08b1305f7b8","size":14480},{"path":"scripts/structured-inline-cdp-proof.mjs","blob":"1068a75bd23ca64fe6cbc825a0e70e1009aa8991","size":20884},{"path":"scripts/structured-intent-navigation-cdp-proof.mjs","blob":"911950fe0a28755839bafabcfc81e36300da243f","size":13382},{"path":"scripts/structured-move-cdp-proof.mjs","blob":"7808618fba18d5e0a0dc0849e767d12332c63583","size":24311},{"path":"scripts/verify.ps1","blob":"4defaa151b0a8aaae28488f09b087be33172edfb","size":1151},{"path":"scripts/writer-b-context-ui-cdp-proof.mjs","blob":"94a5b76ebf2c6166ce04282fa93c3c563aec1ab2","size":13991},{"path":"scripts/writer-b-user-freedom-proof.mjs","blob":"9352d787067f1f5e8a19b3313759e8806e4a6fc4","size":14532},{"path":"stack/local-runtime/audit/audit-event-provider.mjs","blob":"fe5f8d2b4bd98c95d7f281803f42db021fdf2db6","size":15211},{"path":"stack/local-runtime/backup/backup-restore-capability.mjs","blob":"f53ebec12d213c41c17b51a551cf1a213ad4a3b3","size":52422},{"path":"stack/local-runtime/durable-file-operations.mjs","blob":"d18ae4f8dd64c4246161e12ffeb13d342281eec7","size":2267},{"path":"stack/local-runtime/health/health-capability.mjs","blob":"7aaa7a7de8184ee7615948a9fe96522a4ab674e7","size":9954},{"path":"stack/local-runtime/health/sqlite-integrity-probe.mjs","blob":"0a7aae1abf7f38b403fd7352518c40105eb49834","size":1542},{"path":"stack/local-runtime/persistence/canonical-relation-provider.mjs","blob":"122d3f8cd27b0415377474520eb5403a8d5dfb1e","size":5101},{"path":"stack/local-runtime/persistence/domain-slots-migration.mjs","blob":"97bff118c98872cd79dab54d04110ab0e779c52d","size":4880},{"path":"stack/local-runtime/persistence/domain-state-provider.mjs","blob":"ae0b59538e9cd9bee8a52f493e10c244251d194b","size":46220},{"path":"stack/local-runtime/persistence/evidence-admission-provider.mjs","blob":"05947f8cca5e126dbfb7f6c4dff6b2f0e7046fbc","size":7513},{"path":"stack/local-runtime/persistence/formal-review-schema-migration.mjs","blob":"f437b6e1104898b8c0a878806e48b8fa8e4f58f2","size":2669},{"path":"stack/local-runtime/persistence/mastery-provider.mjs","blob":"4cd950c347e4ae61b5faa9d42074f8b0333b520a","size":7649},{"path":"stack/local-runtime/persistence/notes-intent-schema-migration.mjs","blob":"56a7cbccc434c880dbec991d7a91606040d5c691","size":2433},{"path":"stack/local-runtime/persistence/notes-metadata-migration.mjs","blob":"d4cdeec9a2326292a0f7856e973c856ae238cdf6","size":1073},{"path":"stack/local-runtime/persistence/notes-provider.mjs","blob":"ba7591245fda6072f3d75ccf7f5bd7dfb294c732","size":67446},{"path":"stack/local-runtime/persistence/notes-retention-migration.mjs","blob":"0beda86bce9b07463f7a52a83092fcf999e15959","size":1281},{"path":"stack/local-runtime/persistence/operational-owner-store.mjs","blob":"fb9fce6bf48601177a4bd285db22092afddc0d29","size":4481},{"path":"stack/local-runtime/persistence/original-db-policy.mjs","blob":"2725761e51e6e6ddc664734f7fab711ac3ea0f4c","size":3777},{"path":"stack/local-runtime/persistence/original-db-writer-lock.mjs","blob":"90813acb80cb7a54206fee95400a3e9b87290dc2","size":3623},{"path":"stack/local-runtime/persistence/release-candidate-provider.mjs","blob":"a6d6347aeb9847f4ffbee14b8a1a391ae5ff4a86","size":7875},{"path":"stack/local-runtime/persistence/review-decision-provider.mjs","blob":"9f522f55a504d714933a7e1f53b07b4fcab5f764","size":11222},{"path":"stack/local-runtime/persistence/schema-aar-operation-v9.sql","blob":"0753939af3bd7c241094b968d298a013ac8dd6a5","size":541},{"path":"stack/local-runtime/persistence/schema-contract-comparison.mjs","blob":"bed814d187ab32cdba1242ce188c9a22c84299c8","size":506},{"path":"stack/local-runtime/persistence/schema-contract-v10-v11.json","blob":"f36faaa72f9eb991ae91df06f84ccbf68649c465","size":6641},{"path":"stack/local-runtime/persistence/schema-corr2.sql","blob":"e8141bf0f62fc6a0b3cece0589c98e4cde0c0b80","size":369},{"path":"stack/local-runtime/persistence/schema-corr4.sql","blob":"30c949f8c837cdfb8767e2be7e09c6b1aaef18ad","size":885},{"path":"stack/local-runtime/persistence/schema-domain-catalog-v22.sql","blob":"327f265e68cf3b3494abf707574f54b2c8ada3ae","size":968},{"path":"stack/local-runtime/persistence/schema-domain-slots-v8.sql","blob":"27e691142cadc307da47a9da1ff4f882d7aff424","size":2075},{"path":"stack/local-runtime/persistence/schema-formal-reviews-v10.sql","blob":"809b1b4a8f0fb080f0c47361cd8c4bedf529ada7","size":591},{"path":"stack/local-runtime/persistence/schema-g1.sql","blob":"71d0702ae7105bd07632c05e608aee449f3790f6","size":7015},{"path":"stack/local-runtime/persistence/schema-internal-closure.sql","blob":"bb748b7553d572da6ab42f4466ddd096a9ad5bc9","size":1005},{"path":"stack/local-runtime/persistence/schema-mastery-v15.sql","blob":"144f5a86b7508234cb606e0aae03ca939178ab88","size":1147},{"path":"stack/local-runtime/persistence/schema-metadata-covering-v23.sql","blob":"62e2c9b02e151f4763d6c8f79f2cd7132d45fe2a","size":423},{"path":"stack/local-runtime/persistence/schema-note-collection-context-policy-v28.sql","blob":"018af08489cedb7c95513f46c08d75ff3e1239aa","size":337},{"path":"stack/local-runtime/persistence/schema-note-context-links-v17.sql","blob":"0bc9398223c59e4c7d461bb0a2fe2b1ce60f2f53","size":870},{"path":"stack/local-runtime/persistence/schema-note-context-operations-v18.sql","blob":"b645638347e6d051c7afe6e2b97193703cc17f7d","size":392},{"path":"stack/local-runtime/persistence/schema-note-search-epoch-v32.sql","blob":"5c4c4e57e94868c709c63bbb4c5891e1e9ddfd27","size":9266},{"path":"stack/local-runtime/persistence/schema-notes-intent-v11.sql","blob":"df7c1c5754d55eae9a46de7f0f1b7c77f8cf7d88","size":409},{"path":"stack/local-runtime/persistence/schema-notes-retention-v13.sql","blob":"17d369a9f056ef2c0089d094c961eb6d04dc8110","size":2009},{"path":"stack/local-runtime/persistence/schema-operations-v6.sql","blob":"4c01884fed6550984e26a36f05cfb90253998f4a","size":1223},{"path":"stack/local-runtime/persistence/schema-organization-links-v19.sql","blob":"3d388880eb63765b100eabfce9ef80b3c1d9d10a","size":1314},{"path":"stack/local-runtime/persistence/schema-organization-projection-v1.sql","blob":"5eaa089cb5ec284677182cac29c5fccc4db1414c","size":1462},{"path":"stack/local-runtime/persistence/schema-revision-metadata-v24.sql","blob":"a46030d4198ef5070eebb67eba45af9ca0d1684a","size":352},{"path":"stack/local-runtime/persistence/schema-search-draft-overlays-v29.sql","blob":"0e3714dc92b98df27c6248f9f3d2dab3b3f86cbb","size":577},{"path":"stack/local-runtime/persistence/schema-search-fragments-v25.sql","blob":"135149b1ddd51c1988005ddd4669a2e576604122","size":1044},{"path":"stack/local-runtime/persistence/schema-search-rowids-v21.sql","blob":"3190c73d9ec09b2212f82cf4aec2992e95e5aaaa","size":1056},{"path":"stack/local-runtime/persistence/schema-structured-assets-v26.sql","blob":"692122ba5cf23cd1a3cd13dcb5557565d4bfa3dd","size":700},{"path":"stack/local-runtime/persistence/schema-structured-catalog-v20.sql","blob":"dfacc09320e50dcc347fb4b0fd8aa669146e75eb","size":1877},{"path":"stack/local-runtime/persistence/schema-structured-cross-history-v34.sql","blob":"f0bb4b1f23483b7195b897a98ab8bad2277771e5","size":1097},{"path":"stack/local-runtime/persistence/schema-structured-reference-index-v35.sql","blob":"028b14c254d3db1f2df076da8b0be244e7846915","size":460},{"path":"stack/local-runtime/persistence/schema-structured-revision-chunks-v31.sql","blob":"d6dcdd6c80b9fab7dcc9503073d9a750030f5d61","size":1512},{"path":"stack/local-runtime/persistence/schema-structured-revision-sequence-v30.sql","blob":"3799cebb42baabc13f867f033cfe3b04fc891061","size":2588},{"path":"stack/local-runtime/persistence/schema-structured-title-headers-v27.sql","blob":"ca402e8cbb85e314e59b41815322249b6f23bc57","size":2206},{"path":"stack/local-runtime/persistence/schema-structured-transfer-custody-v33.sql","blob":"11c358bc905fc7baf17c3be7ff9997e48d6cae53","size":641},{"path":"stack/local-runtime/persistence/schema-v1.sql","blob":"8aec1f8ddffa0c6232940e7203770f588bdbc5c7","size":2406},{"path":"stack/local-runtime/persistence/schema-w03-enterprise-publications-v14.sql","blob":"d9fe0173d8b4bc9851fc76fd908254285fef73e4","size":1477},{"path":"stack/local-runtime/persistence/schema-w03-publications-v12.sql","blob":"d384baddc491fdf60044d241eaa67aa1a893d987","size":983},{"path":"stack/local-runtime/persistence/sqlite-connection-adapter.mjs","blob":"5606abd3f528026272c8d51a8d2c752859294ea5","size":6125},{"path":"stack/local-runtime/persistence/sqlite-persistence-provider.mjs","blob":"ce32e748c0a9e9c1cddf2b88246c900cccbb706c","size":96996},{"path":"stack/local-runtime/persistence/structure-provider.mjs","blob":"7c8a459aac5c56aaf09a1c0ed3307f0a5e40b33c","size":37263},{"path":"stack/local-runtime/persistence/structured-asset-provider.mjs","blob":"8f3faafa87b3a38bf1f903c6a3c4144e4f778210","size":8011},{"path":"stack/local-runtime/persistence/structured-cross-document-transfer.mjs","blob":"1b4e1580bf9ca857d5b94e7987425288d84783a0","size":46732},{"path":"stack/local-runtime/persistence/structured-png-validation.mjs","blob":"e24e780107aa19fe5f23c90ddfaa263d4efa8bfd","size":6771},{"path":"stack/local-runtime/persistence/structured-reference-custody.mjs","blob":"52b5de9108a4fc49ad1ebabfce0f33ec26e46caf","size":4453},{"path":"stack/local-runtime/persistence/structured-revision-storage.mjs","blob":"ef01071a478f13123aef9591429e5074817aba84","size":11470},{"path":"stack/local-runtime/persistence/structured-search-index.mjs","blob":"913447e5d3a8d68f8e68cdd529f96d2578615097","size":27962},{"path":"stack/local-runtime/persistence/structured-write-provider-preparation.mjs","blob":"d00fd6dd9dae70fa6079d5dab21d5adda986fafc","size":10338},{"path":"stack/local-runtime/persistence/w03-enterprise-publications-migration.mjs","blob":"66ab88f7683e333c6b14eae002057fca1386b457","size":1668},{"path":"stack/local-runtime/persistence/w03-publications-migration.mjs","blob":"4e694a1f9d0b2f841bb74d0d570317b9bb1bdaf9","size":809},{"path":"stack/local-runtime/platform/windows-sidecar.mjs","blob":"47ba137af1e27719a2fae1ed480b8d9c5b75148b","size":5326},{"path":"stack/local-runtime/processing/processing-capability.mjs","blob":"5b2e16b89ca53bc1fc1f7841599d082a1ed47230","size":32579},{"path":"stack/local-runtime/processing/processing-safety-validation-consumer.mjs","blob":"531017ed357b96d62dd351c4d339bf2a0d4df8bd","size":2018},{"path":"stack/local-runtime/rq/research-quality-read-service.mjs","blob":"d8e83add67b1dbe5d2b2ff18aa5d587b01540c96","size":13691},{"path":"stack/local-runtime/rq/rq-educational-provider.mjs","blob":"3be1bf603f24950ff7f944c75536a70ce87a75c6","size":3523},{"path":"stack/local-runtime/server.mjs","blob":"21e68553acb4704f8b553607bb935e80a49b2259","size":45264},{"path":"stack/local-runtime/terminal/conpty-terminal-manager.mjs","blob":"04b94220f60511e11d2b159023f86265552e7731","size":12255},{"path":"stack/local-runtime/terminal/powershell-readline-profile.mjs","blob":"3a2286c8388ee166174c8da158f6b08344bd7497","size":3551},{"path":"stack/local-runtime/today-local-read-service.mjs","blob":"09edb46d6cdb6607b6c9ae4bae2afcafeeae4bb1","size":5664},{"path":"stack/windows-platform/bin/cep-win-sidecar.exe","blob":"24993479fd28e1bd59429c7fce44b8d2140b6858","size":420864},{"path":"stack/windows-platform/build-windows.ps1","blob":"7c3336787178129f26ca11deca6a1a0e4c6d8887","size":1929},{"path":"stack/windows-platform/descriptor.json","blob":"01a66fc434d18a697031cd77ade8feecde7a346b","size":589},{"path":"stack/windows-platform/src/clipboard-source-normalization.h","blob":"db2b497c3781e3d106ff984f49885a9029145e8d","size":7538},{"path":"stack/windows-platform/src/main.cpp","blob":"36bdef3225d301120e1b608f8a275ff2c843a2be","size":19725},{"path":"tools/build-runtime.mjs","blob":"71759822d42cf97e95cdb64a3a37b63562b7e59a","size":4523},{"path":"tools/extract_donor.py","blob":"79b4e2ef3eb021b9619a9895cdcedf1bad911edd","size":14486},{"path":"tools/serve.mjs","blob":"63d61687749b7685e88887371af3053f83093e8f","size":1550}]}
+{
+  "commit": "d9c5fcee8ed4e660fd9485d1c22a5e30738c30e3",
+  "tree": "5f2d5de38efc89937ae69dc0003c281900cbad66",
+  "files": [
+    {
+      "path": "dist/adapters/analytical/results-compare-provider.js",
+      "blob": "161d0a4201f2e0ad4e1ebcdf98b23ce3a3c93ec5",
+      "size": 5385
+    },
+    {
+      "path": "dist/adapters/analytical/rq-compare-provider.js",
+      "blob": "ebff5b1e9ffe561ce22a9896aed71e90185618f1",
+      "size": 4096
+    },
+    {
+      "path": "dist/adapters/audit.js",
+      "blob": "029941c18143683ca1aa339d6c95e0113113dd5f",
+      "size": 35188
+    },
+    {
+      "path": "dist/adapters/backup-runtime.js",
+      "blob": "eb5b7ae99c19f017df0f05959778a5a3c89906d8",
+      "size": 32000
+    },
+    {
+      "path": "dist/adapters/configuration/domain-adapter.js",
+      "blob": "ce327dab562d1f4780568dc17289632e84d451cf",
+      "size": 19790
+    },
+    {
+      "path": "dist/adapters/context-learn-structured.js",
+      "blob": "f3709f0b269924a2805c53196885c9b92dfba438",
+      "size": 13269
+    },
+    {
+      "path": "dist/adapters/context-library-structured.js",
+      "blob": "9e3b2ea2148b897ceabdff55abdc9e9d9fab6f7f",
+      "size": 8460
+    },
+    {
+      "path": "dist/adapters/context-spatial.js",
+      "blob": "4f0e03643f575b23d9c09b14b376860f2a5aca02",
+      "size": 9001
+    },
+    {
+      "path": "dist/adapters/enterprise/domain.js",
+      "blob": "b1fd89c275f0d7c910304f4ec35059a81225a419",
+      "size": 58267
+    },
+    {
+      "path": "dist/adapters/enterprise/publication.js",
+      "blob": "254cd80ee340c8326430636c648f522df9860925",
+      "size": 7169
+    },
+    {
+      "path": "dist/adapters/evidence/domain.js",
+      "blob": "f5bd53ca753331332dc601f113406fe9e84b55d3",
+      "size": 50424
+    },
+    {
+      "path": "dist/adapters/health-runtime.js",
+      "blob": "655c6e112ade317e91052d162ded365d090df256",
+      "size": 45193
+    },
+    {
+      "path": "dist/adapters/labs/domain.js",
+      "blob": "5001fbfea6d2c53d735b8420b1a0e2dbc03afdf6",
+      "size": 51781
+    },
+    {
+      "path": "dist/adapters/learn-working-source.js",
+      "blob": "5d50f4931a045f5a151f67e88560dd6212a05855",
+      "size": 10225
+    },
+    {
+      "path": "dist/adapters/learn.js",
+      "blob": "73325bcf55874e58cdccc17ba8b4d08fb2e2170b",
+      "size": 42877
+    },
+    {
+      "path": "dist/adapters/library-chrome.js",
+      "blob": "9cffe9bd283bb5eab60af8ca8f2574abf7a4d113",
+      "size": 4916
+    },
+    {
+      "path": "dist/adapters/library-note-runtime-composition.js",
+      "blob": "b790821fc08ad5f5277794bf578f25ed408ab0f6",
+      "size": 14263
+    },
+    {
+      "path": "dist/adapters/library-outline-descriptor.js",
+      "blob": "a1acbc5a4dbc638436664a125901796d6518bb95",
+      "size": 4553
+    },
+    {
+      "path": "dist/adapters/library-working-source.js",
+      "blob": "7b6347243d460513f9e4381381fbb87af240a3ee",
+      "size": 18947
+    },
+    {
+      "path": "dist/adapters/manual_ai/domain-adapter.js",
+      "blob": "6def63abce0e7b31111aae0172f0876ab18028cc",
+      "size": 42105
+    },
+    {
+      "path": "dist/adapters/manual_ai/internal-source-binding.js",
+      "blob": "ef554ca085e5c2905ee9509b153d77269d67b444",
+      "size": 2886
+    },
+    {
+      "path": "dist/adapters/manual_ai/local-io.js",
+      "blob": "1155d9b9201eadb14b87f9c995c794304947e0e2",
+      "size": 1051
+    },
+    {
+      "path": "dist/adapters/mastery/domain.js",
+      "blob": "aec9df05155d0529e8b08ae72c9ad75ead76bf84",
+      "size": 24095
+    },
+    {
+      "path": "dist/adapters/mastery/internal-client.js",
+      "blob": "1f91dc1567ffc262b6611a924c1b217094be5386",
+      "size": 3425
+    },
+    {
+      "path": "dist/adapters/note-binding-domains.js",
+      "blob": "7db6028370a120b049e9294805fd23a367cf4816",
+      "size": 4195
+    },
+    {
+      "path": "dist/adapters/operational-bottom-provider.js",
+      "blob": "946b796abd26aff9ba073800dacea1c9f7ef3207",
+      "size": 2455
+    },
+    {
+      "path": "dist/adapters/organization-structure.js",
+      "blob": "0b054d0a1394290eca111f78f4375d8f40c8001f",
+      "size": 52980
+    },
+    {
+      "path": "dist/adapters/persistence/content-transport-worker.js",
+      "blob": "3736ea5d43565177ce8a7d5121e82906cdb796b6",
+      "size": 2893
+    },
+    {
+      "path": "dist/adapters/persistence/content-transport.js",
+      "blob": "063ccf6b29e7b1035cdd64ecb93a3df04f3192ca",
+      "size": 3245
+    },
+    {
+      "path": "dist/adapters/persistence/domain-context-targets.js",
+      "blob": "9612cb0897124a32a21e5695b19b94b3afb5d5a7",
+      "size": 833
+    },
+    {
+      "path": "dist/adapters/persistence/domain-state-client.js",
+      "blob": "0d74307d195709308ad2bd408d62f7c34330e27e",
+      "size": 78037
+    },
+    {
+      "path": "dist/adapters/persistence/form-working-input.js",
+      "blob": "36f7e2c5fb4c113ca7b7992b9988fcf26a803e47",
+      "size": 9288
+    },
+    {
+      "path": "dist/adapters/persistence/local-persistence-client.js",
+      "blob": "da5ba0516f095b74854dbddb144822fffcccf1be",
+      "size": 15340
+    },
+    {
+      "path": "dist/adapters/persistence/visual-working-codec.js",
+      "blob": "b8f0cdefd5f8e74eefff81456c9e1297614d7e97",
+      "size": 12763
+    },
+    {
+      "path": "dist/adapters/persistence/visual-working-worker.js",
+      "blob": "218101eb53630c30145cf962a6047f5b43d28145",
+      "size": 542
+    },
+    {
+      "path": "dist/adapters/persistence/w03-publication.js",
+      "blob": "c7a09a5f1cbc642bec1c366d3472ed8b3cf72544",
+      "size": 7060
+    },
+    {
+      "path": "dist/adapters/persistence/working-snapshot-digest-worker.js",
+      "blob": "5192bf287f1972a2703afe3b9e146f1b96a0c512",
+      "size": 773
+    },
+    {
+      "path": "dist/adapters/persistence/working-snapshot-worker.js",
+      "blob": "758ab2762041b6435ee0d82576dfd47ef744d187",
+      "size": 912
+    },
+    {
+      "path": "dist/adapters/persistence/working-snapshot.js",
+      "blob": "9a559fcbfc7a74fb2249c44ad37e1a9d2c3caf6c",
+      "size": 16692
+    },
+    {
+      "path": "dist/adapters/persistence/working-state-merge.js",
+      "blob": "89fbf3632ec6045faed898263b41ee1289518047",
+      "size": 4333
+    },
+    {
+      "path": "dist/adapters/portfolio/domain.js",
+      "blob": "f2fe4ee7e19da1c7e4e374b5da7bd7c1edadfbfe",
+      "size": 29451
+    },
+    {
+      "path": "dist/adapters/processing-runtime.js",
+      "blob": "f1e24b96481b163f0d57b6671281be77d997e936",
+      "size": 51846
+    },
+    {
+      "path": "dist/adapters/related-context-navigation.js",
+      "blob": "87c11546b8e45865caf279b054384411db92479c",
+      "size": 3239
+    },
+    {
+      "path": "dist/adapters/releases/domain-adapter.js",
+      "blob": "65e848cb2ef7a96165b6e9d32c2fb3657ffd03d3",
+      "size": 15162
+    },
+    {
+      "path": "dist/adapters/releases/local-authorization-requester.js",
+      "blob": "3f8b8878b4a67f5143e4411cf2f607538bda5bb0",
+      "size": 6398
+    },
+    {
+      "path": "dist/adapters/releases/release-compare-provider.js",
+      "blob": "2824458f5d86a248a9ba61d971828600f98af512",
+      "size": 3425
+    },
+    {
+      "path": "dist/adapters/releases/release-lifecycle.js",
+      "blob": "0a5158b3037eb1cd85cdb29fa41ed6a1c652e1fc",
+      "size": 13641
+    },
+    {
+      "path": "dist/adapters/results/bottom-provider.js",
+      "blob": "9bb4cb1a80e58bb3f94f9bd1990d546abb3dbe8d",
+      "size": 2155
+    },
+    {
+      "path": "dist/adapters/results/domain.js",
+      "blob": "f3f24483769d076660617521f59313f0ba94116d",
+      "size": 24477
+    },
+    {
+      "path": "dist/adapters/results/timeline-replay-provider.js",
+      "blob": "78080d0d63e7ec6b0878ef2f4ef6634d316fcf77",
+      "size": 3621
+    },
+    {
+      "path": "dist/adapters/reviews/domain.js",
+      "blob": "7a2e13d78e9c2b415f0a69137755d8ceb26c66c2",
+      "size": 41368
+    },
+    {
+      "path": "dist/adapters/reviews/formal-client.js",
+      "blob": "6f26287ea41b86c6fc66bfd77f8cc8a0fae3cd20",
+      "size": 10682
+    },
+    {
+      "path": "dist/adapters/rq/domain.js",
+      "blob": "5e5404838387720cfd2e3d2db8870cdc542c27c5",
+      "size": 20616
+    },
+    {
+      "path": "dist/adapters/rq/fixtures.js",
+      "blob": "09cf0c0a89c2487901335b7dc05dad0c6e1f571d",
+      "size": 26105
+    },
+    {
+      "path": "dist/adapters/rq/read-client.js",
+      "blob": "2432af346c6a815bc1e655d1f35194857b722edd",
+      "size": 672
+    },
+    {
+      "path": "dist/adapters/runs/authored-input.js",
+      "blob": "4327c493960676ce7fcb37c27f1abe980b1c42fb",
+      "size": 3142
+    },
+    {
+      "path": "dist/adapters/runs/authored-node-runs.js",
+      "blob": "f934bb4c20e99a34056a87474e9f3d97082e9c9c",
+      "size": 2348
+    },
+    {
+      "path": "dist/adapters/runs/device-capabilities.js",
+      "blob": "6ee531d4b7b51d6fa3a17712e0835c89a503accd",
+      "size": 3689
+    },
+    {
+      "path": "dist/adapters/runs/domain.js",
+      "blob": "5b81ce85bc24fd9100d087cf5be9a142f814eb47",
+      "size": 10428
+    },
+    {
+      "path": "dist/adapters/runtime/local-runtime-transport.js",
+      "blob": "ee903e3058db6896192fadbbd7b91150d4ec5f11",
+      "size": 2224
+    },
+    {
+      "path": "dist/adapters/scenarios/conditional.js",
+      "blob": "dcb2d16910ec0055834a00da24486541345f0508",
+      "size": 4014
+    },
+    {
+      "path": "dist/adapters/scenarios/domain.js",
+      "blob": "3c228c67fa5c0a590642ef2d8db0f14839f0876f",
+      "size": 44154
+    },
+    {
+      "path": "dist/adapters/simulation.js",
+      "blob": "50add27b43c6fe2a43e6af5a2f6d93564b1c84e4",
+      "size": 6669
+    },
+    {
+      "path": "dist/adapters/structured-bottom-provider.js",
+      "blob": "58a6577777886938da6de0cd3c92eb9a7ce782c9",
+      "size": 2322
+    },
+    {
+      "path": "dist/adapters/structured-cross-history.js",
+      "blob": "2529f033bc04707219c675160bbac6d756c7d148",
+      "size": 10141
+    },
+    {
+      "path": "dist/adapters/structured-documents.js",
+      "blob": "56c529288a86fd295daa7da892db66e8f9d58dba",
+      "size": 67049
+    },
+    {
+      "path": "dist/adapters/structured-note-content.js",
+      "blob": "9ab0f71e34d2f29e881aec2c868364f1876cff34",
+      "size": 16652
+    },
+    {
+      "path": "dist/adapters/today/domain.js",
+      "blob": "e257460295a315997787c1634bbdaa0a8646343e",
+      "size": 23755
+    },
+    {
+      "path": "dist/adapters/today/local-read-provider.js",
+      "blob": "55b54c987d6af320aac6cea264fb42838c4bf3cd",
+      "size": 3762
+    },
+    {
+      "path": "dist/adapters/validation-ledger.js",
+      "blob": "0c90727d2a7b769b4f870c11e396181ea98eb385",
+      "size": 3650
+    },
+    {
+      "path": "dist/adapters/validation.js",
+      "blob": "fd23d5cbd32dff02cfd7043ca56c3eb6d26f9310",
+      "size": 15819
+    },
+    {
+      "path": "dist/adapters/visualize/coordinated-transfer.js",
+      "blob": "024325de6e390601cde6589a943744b40f78a183",
+      "size": 16743
+    },
+    {
+      "path": "dist/adapters/visualize/domain.js",
+      "blob": "6a98cd9e6b6d3672b2e0591384d78f837b6555e7",
+      "size": 155744
+    },
+    {
+      "path": "dist/adapters/visualize/internal-provider.js",
+      "blob": "13283acac3418bc292db06b8d6dbd4c6aa97067a",
+      "size": 26481
+    },
+    {
+      "path": "dist/adapters/visualize/working-merge.js",
+      "blob": "9972473e040a8b6cff2e8755cae59f2a4547547b",
+      "size": 3930
+    },
+    {
+      "path": "dist/adapters/w03-enterprise.js",
+      "blob": "8ab1e6ba99cd2d1b23f88561b9c3baee574bfbcc",
+      "size": 4104
+    },
+    {
+      "path": "dist/adapters/w03-runs.js",
+      "blob": "6a0025843999c48f6d287b04166e8b44a319d219",
+      "size": 35137
+    },
+    {
+      "path": "dist/adapters/w03-v34/domain-kernel.js",
+      "blob": "d461a0d64b9580b43864e4159e8932652abae842",
+      "size": 9566
+    },
+    {
+      "path": "dist/adapters/w03-v34/enterprise-fixture.js",
+      "blob": "014ef80bc2d427eb40fb996b3c90683e9ee4dbec",
+      "size": 2301
+    },
+    {
+      "path": "dist/adapters/w03-v34/runs-fixture.js",
+      "blob": "4c18d6faa2712bc09abaa69b6756336b41713171",
+      "size": 5289
+    },
+    {
+      "path": "dist/adapters/windows-terminal-runtime.js",
+      "blob": "ef2b3290828f7a64e84926e571a8f21d6fb07baf",
+      "size": 10701
+    },
+    {
+      "path": "dist/foundation/accepted-runtime.js",
+      "blob": "232d926d6805763be5ebf6458f69603a1df8c089",
+      "size": 368727
+    },
+    {
+      "path": "dist/foundation/analytical/compare-host.js",
+      "blob": "ac7a5234c632d6bbc0d7fd1308b34cc98ff09270",
+      "size": 22148
+    },
+    {
+      "path": "dist/foundation/analytical/compare.js",
+      "blob": "d4dc2e640ef6f1794fd07bb7158674169bdbb46f",
+      "size": 17359
+    },
+    {
+      "path": "dist/foundation/analytical/text-diff.js",
+      "blob": "9937667cf4b82ae077762698d4be41386b3cde99",
+      "size": 5798
+    },
+    {
+      "path": "dist/foundation/audit/provenance-host.js",
+      "blob": "83e9700e55d5ed75d72404672a54b785813deb5e",
+      "size": 15275
+    },
+    {
+      "path": "dist/foundation/audit/provenance.js",
+      "blob": "6ee0b8be53292ebf26102b0a57225ccf784b3a05",
+      "size": 11344
+    },
+    {
+      "path": "dist/foundation/collection/collection-marquee-bridge.js",
+      "blob": "abaa7222defad9baf1f35cf9f6b6868ad4de0bfb",
+      "size": 8001
+    },
+    {
+      "path": "dist/foundation/collection/table-matrix-host.js",
+      "blob": "651aae4fd7f146cebaa5e0c6b9c2c14299770b9c",
+      "size": 19636
+    },
+    {
+      "path": "dist/foundation/collection/table-matrix.js",
+      "blob": "82b91e95266c75174593c814efd84c93185b9d58",
+      "size": 8058
+    },
+    {
+      "path": "dist/foundation/collection/viewport-window.js",
+      "blob": "a16c9b971cdf2d9c3ebb9351b6a244305b6e5d93",
+      "size": 12192
+    },
+    {
+      "path": "dist/foundation/contracts/analysis-provider.js",
+      "blob": "3efeb13c343dfbb348d283b666205dc4d7967e21",
+      "size": 10624
+    },
+    {
+      "path": "dist/foundation/contracts/epistemic-state.js",
+      "blob": "e4ef75de1304f1e57843379d868cea66b93bd227",
+      "size": 14079
+    },
+    {
+      "path": "dist/foundation/contracts/platform-input-direction-bridge.js",
+      "blob": "b45e30fc0d3d2a5d174e9e45936715eae59396cc",
+      "size": 4911
+    },
+    {
+      "path": "dist/foundation/contracts/platform-window-capability.js",
+      "blob": "13aea75b56717d217ee711d1207e884ca3c0fe14",
+      "size": 20440
+    },
+    {
+      "path": "dist/foundation/contracts/runtime-adapter.js",
+      "blob": "8f8e97a57edb6834fd0c324c10bdd1be6fc7546a",
+      "size": 3404
+    },
+    {
+      "path": "dist/foundation/donor.css",
+      "blob": "9e8096d8ae9ee87065f7b267c4b11dba4ede1b35",
+      "size": 215008
+    },
+    {
+      "path": "dist/foundation/extensions.css",
+      "blob": "c5e40b84e8840da39e9116a31cf7019e909c0068",
+      "size": 117520
+    },
+    {
+      "path": "dist/foundation/global/anchored-overlay.js",
+      "blob": "bb10db7a903bb600cdf5ebaa5b986beb9987575b",
+      "size": 1733
+    },
+    {
+      "path": "dist/foundation/global/bottom-provider-contract.js",
+      "blob": "147bc8e0478ce2816f9856234fd25d0e4ad5ff84",
+      "size": 2244
+    },
+    {
+      "path": "dist/foundation/global/bottom-shelf.js",
+      "blob": "c764f8025c5885638d7a56088e7963c401bb80f1",
+      "size": 26949
+    },
+    {
+      "path": "dist/foundation/global/clipboard-custody.js",
+      "blob": "0a26afbd4c0f28bc48110279e95274ad97b4ed00",
+      "size": 4953
+    },
+    {
+      "path": "dist/foundation/global/commands.js",
+      "blob": "f469c91f82eb03a190308c85d11c2e471bb8c8ca",
+      "size": 5531
+    },
+    {
+      "path": "dist/foundation/global/confirmation-host.js",
+      "blob": "00679c148f471df460e31344796ba33ef5988744",
+      "size": 8838
+    },
+    {
+      "path": "dist/foundation/global/context-descriptor-contract.js",
+      "blob": "ab76d6846ae0dc88be0881991a9979d66e448088",
+      "size": 6280
+    },
+    {
+      "path": "dist/foundation/global/context-inspector.js",
+      "blob": "2dde71b24501d0079d94bb60dbc5a927ea54dbf0",
+      "size": 26594
+    },
+    {
+      "path": "dist/foundation/global/drop-indicator.js",
+      "blob": "652b3efcf728f9d2e34e612427f04a6cbda3dfcc",
+      "size": 3735
+    },
+    {
+      "path": "dist/foundation/global/feedback-contract.js",
+      "blob": "b2a1aaabb257e28175768db886fb853a72f10683",
+      "size": 4786
+    },
+    {
+      "path": "dist/foundation/global/feedback.js",
+      "blob": "8306fbbca04db5ea0a36a41b8fca0df7f2ff0b10",
+      "size": 23183
+    },
+    {
+      "path": "dist/foundation/global/guidance.js",
+      "blob": "34b35ada6554cf8ba3973bb33b13f152c0005e9e",
+      "size": 2467
+    },
+    {
+      "path": "dist/foundation/global/input-direction.js",
+      "blob": "7086d9d2d3fd3c8aa0683eb682e8f695901406d8",
+      "size": 6471
+    },
+    {
+      "path": "dist/foundation/global/input-keymap.js",
+      "blob": "48919d58b4190268d771801aa3fcb901c93d0e83",
+      "size": 13298
+    },
+    {
+      "path": "dist/foundation/global/input-ownership-contract.js",
+      "blob": "920abaa158299b101ac0db043ad5c85f8ec6a328",
+      "size": 5643
+    },
+    {
+      "path": "dist/foundation/global/local-file-download.js",
+      "blob": "edc1683ff8476bf3d8f1ce1ed0e5b43b57cf4183",
+      "size": 254
+    },
+    {
+      "path": "dist/foundation/global/menu-lifecycle.js",
+      "blob": "05fdd6b4ca1e5280ceeedae0514e7ec3c14bd70a",
+      "size": 2885
+    },
+    {
+      "path": "dist/foundation/global/pane-layout.js",
+      "blob": "82944b497bb677dc0ca0985461f28f5e6425e090",
+      "size": 15591
+    },
+    {
+      "path": "dist/foundation/global/preferences/editor-palette.js",
+      "blob": "877d07076fdb7deb7b611ad87a19afd66e6e8da4",
+      "size": 2365
+    },
+    {
+      "path": "dist/foundation/global/preferences/language-policy.js",
+      "blob": "9a72587386946a544c6a330dc2a2ee8f59e61cd7",
+      "size": 9316
+    },
+    {
+      "path": "dist/foundation/global/preferences/schema.js",
+      "blob": "7455beb5231731835c1e1752e9ff370ea531f5d8",
+      "size": 4552
+    },
+    {
+      "path": "dist/foundation/global/preferences/store.js",
+      "blob": "455c96750b427988dcd90b6077c458434c360ea3",
+      "size": 33654
+    },
+    {
+      "path": "dist/foundation/global/preferences/ui-scale.js",
+      "blob": "2fafeefdb92715e01d29df2de7f3a6d0829d274b",
+      "size": 7965
+    },
+    {
+      "path": "dist/foundation/global/preferences/workspace-view.js",
+      "blob": "884a270b3810211baa39fc4de5a5cfefa6777fb3",
+      "size": 2410
+    },
+    {
+      "path": "dist/foundation/global/region-contract.js",
+      "blob": "e13c0acf9bdb7a3abf8fece449b575b2dee60a48",
+      "size": 2365
+    },
+    {
+      "path": "dist/foundation/global/region-cycle.js",
+      "blob": "09a2d143f675cef5e8b23f9808a725075078d14a",
+      "size": 6312
+    },
+    {
+      "path": "dist/foundation/global/rendered-text.js",
+      "blob": "6a20eaad0c12a7c88a3763a8f4955837351bc40a",
+      "size": 1594
+    },
+    {
+      "path": "dist/foundation/global/responsive-layout.js",
+      "blob": "8cb468665310e7f9de0bd2070ff3e4a02e3b2d2b",
+      "size": 1734
+    },
+    {
+      "path": "dist/foundation/global/settings/center.js",
+      "blob": "09851240a3198089ddf122f821ea89839a65f6e0",
+      "size": 31513
+    },
+    {
+      "path": "dist/foundation/global/settings/labels.js",
+      "blob": "793daff7fb19ce67ac4375de2b44f5f15fc76ec1",
+      "size": 13569
+    },
+    {
+      "path": "dist/foundation/global/settings/search.js",
+      "blob": "06b35f7633926c38df34eae6c6c15cce14adc463",
+      "size": 2675
+    },
+    {
+      "path": "dist/foundation/global/settings/sections.js",
+      "blob": "81c4c3adc7295b7003e13dc0346d460a3789b5a4",
+      "size": 12301
+    },
+    {
+      "path": "dist/foundation/global/shell/cep-destinations.js",
+      "blob": "b2406bbb0b12ade3dc8a4104952c9d1a4d138ce4",
+      "size": 3747
+    },
+    {
+      "path": "dist/foundation/global/shell/destination-registry.js",
+      "blob": "cfce8dc8516df2dcf68b59268687eb07e8e83bdf",
+      "size": 6597
+    },
+    {
+      "path": "dist/foundation/global/shell/navigation.js",
+      "blob": "92f2e8c2b2bcd27baeb333b83133732a49764e4d",
+      "size": 47906
+    },
+    {
+      "path": "dist/foundation/global/system-clipboard.js",
+      "blob": "1aa35b3300ca5bdca6dd518e2c83edfd014778e9",
+      "size": 15698
+    },
+    {
+      "path": "dist/foundation/global/tokens/scale.css",
+      "blob": "a9e356b1f849d27c8f9365505bdadfb828dece46",
+      "size": 1370
+    },
+    {
+      "path": "dist/foundation/global/toolbar-template.js",
+      "blob": "f02ccecd0dd0a65bafac53d5a12fc35d7fbfe3a2",
+      "size": 14677
+    },
+    {
+      "path": "dist/foundation/global/top-region.js",
+      "blob": "d03b33ffb8d3b47deb0bc9024e98062815d4b6fd",
+      "size": 5690
+    },
+    {
+      "path": "dist/foundation/global/transient-focus.js",
+      "blob": "116b4f72e2c5513c3c666e64f1b64ccf2e7ded07",
+      "size": 15632
+    },
+    {
+      "path": "dist/foundation/global/transient-host.js",
+      "blob": "395534de9be3a2b5a681cd3eb85f5cc2b344853d",
+      "size": 6747
+    },
+    {
+      "path": "dist/foundation/global/viewport-intent.js",
+      "blob": "122b22781ab964f11dbda8bbd48d522e5f64463c",
+      "size": 13010
+    },
+    {
+      "path": "dist/foundation/global/workspace-host-kernel.js",
+      "blob": "c44810ccd4a9c7128345d42f80c03f2fb52b112f",
+      "size": 2869
+    },
+    {
+      "path": "dist/foundation/global/workspace-view.js",
+      "blob": "36a2dfb7c10134965d314971eedee6f997ba6328",
+      "size": 24826
+    },
+    {
+      "path": "dist/foundation/local-navigation.js",
+      "blob": "b272935dfe69499f8832fa1f117f835c6a0b400a",
+      "size": 5913
+    },
+    {
+      "path": "dist/foundation/models.js",
+      "blob": "c7d51ca71c183ca97a61fcc9c8d4f4906676470f",
+      "size": 16367
+    },
+    {
+      "path": "dist/foundation/movable-picker.js",
+      "blob": "8064117b50a8d5d9ab5bd53677e7d2094264eecb",
+      "size": 4088
+    },
+    {
+      "path": "dist/foundation/notes/catalog.js",
+      "blob": "3387ddfa0af4c8bb34fac05a506dc223b7a4754e",
+      "size": 111044
+    },
+    {
+      "path": "dist/foundation/notes/note-binding.js",
+      "blob": "be8457325ec456c1d201339279e530075af9d42a",
+      "size": 13490
+    },
+    {
+      "path": "dist/foundation/notes/presentation.js",
+      "blob": "7253a164e21b90c6ea724811cc9e38412fac41ca",
+      "size": 25627
+    },
+    {
+      "path": "dist/foundation/notes/relationship-presentation.js",
+      "blob": "87228143ec56f68570e6aa3ee5b5c539cef010f7",
+      "size": 5180
+    },
+    {
+      "path": "dist/foundation/notes/sticky-note-window.js",
+      "blob": "44d36726bc5736df393a081208f8fc5a4b26dbd4",
+      "size": 33426
+    },
+    {
+      "path": "dist/foundation/notes/transfer-picker.js",
+      "blob": "6d6061d4be4595ace424268c0b24197ed1c13f7e",
+      "size": 13977
+    },
+    {
+      "path": "dist/foundation/operational.js",
+      "blob": "2172fd3794f0f804ce886f2b8c1fd2b0668bc4b7",
+      "size": 1872
+    },
+    {
+      "path": "dist/foundation/operational/native-terminal-projection.js",
+      "blob": "7090d9ed5887fe210eec24bed1021beb45047e05",
+      "size": 10481
+    },
+    {
+      "path": "dist/foundation/operational/node-session-route.js",
+      "blob": "2d63c55b003a971ec69a073beeeea0ce5a002e08",
+      "size": 35787
+    },
+    {
+      "path": "dist/foundation/operational/powershell-caret-input.js",
+      "blob": "47315d08234887f699ce61713ec397ccd45a3a05",
+      "size": 1202
+    },
+    {
+      "path": "dist/foundation/operational/presentation.js",
+      "blob": "7e446abb569552f6ce5e9b1fef11b8b8ac609f50",
+      "size": 2657
+    },
+    {
+      "path": "dist/foundation/operational/session-owner.js",
+      "blob": "195599bcd960e710ef21a979bc450457aa1dad98",
+      "size": 20307
+    },
+    {
+      "path": "dist/foundation/operational/session-router.js",
+      "blob": "138e1aa3775ce54350131aa759cbd1cc31967b44",
+      "size": 12675
+    },
+    {
+      "path": "dist/foundation/operational/terminal-clipboard.js",
+      "blob": "814b9c2dabd8edb57adeac462b72fe1af0cb5090",
+      "size": 8000
+    },
+    {
+      "path": "dist/foundation/operational/terminal-host.js",
+      "blob": "1d3072186bd7bb7dd80b46d201adaf175ec30033",
+      "size": 34139
+    },
+    {
+      "path": "dist/foundation/operational/terminal-renderer-port.js",
+      "blob": "7affc65cd0535dad25c53ee5063a7801f8ee0faf",
+      "size": 246
+    },
+    {
+      "path": "dist/foundation/operational/terminal-transcript.js",
+      "blob": "703a793b2d3b47578f0b4c9eb04c19a312616e81",
+      "size": 7063
+    },
+    {
+      "path": "dist/foundation/operational/xterm-renderer.js",
+      "blob": "76933b76d94da10ed75726507fb4a42a2f5bf1b9",
+      "size": 45744
+    },
+    {
+      "path": "dist/foundation/relations.js",
+      "blob": "7f67b3ff55f55bd1e04e087b7f0413b9032a896d",
+      "size": 10487
+    },
+    {
+      "path": "dist/foundation/review/decision-host.js",
+      "blob": "672ec3f52fbbe6be1e440a8df0d53fc41cc1fd12",
+      "size": 14629
+    },
+    {
+      "path": "dist/foundation/review/decision.js",
+      "blob": "658545efeb0b9048bdb7d67483968efcc80156e5",
+      "size": 9284
+    },
+    {
+      "path": "dist/foundation/review/family-admission.js",
+      "blob": "b24ef42258430d44ae91dc0b5a4a0d09b482d917",
+      "size": 3215
+    },
+    {
+      "path": "dist/foundation/review/family-host.js",
+      "blob": "3d93fc3996566d06636be238c9fc5115aff7c152",
+      "size": 7093
+    },
+    {
+      "path": "dist/foundation/spatial.js",
+      "blob": "db91b0a58530887b5671c9cb7262667a9dfc5721",
+      "size": 43165
+    },
+    {
+      "path": "dist/foundation/spatial/accessible-navigator.js",
+      "blob": "982ea777ff4ae3c29f67da3c0153433329e2d6ae",
+      "size": 2519
+    },
+    {
+      "path": "dist/foundation/spatial/authored-actions.js",
+      "blob": "e219fb90bdf9c6514e4740019337bf141f41fc22",
+      "size": 16318
+    },
+    {
+      "path": "dist/foundation/spatial/clipboard-session.js",
+      "blob": "adac40238fceafb4f53f712ec639c2d31e931adb",
+      "size": 7325
+    },
+    {
+      "path": "dist/foundation/spatial/collection-tools.js",
+      "blob": "c0fedb98e0acc6ba1fcd8efbc8647f120a1a3260",
+      "size": 25902
+    },
+    {
+      "path": "dist/foundation/spatial/collections.js",
+      "blob": "522449efd7ad6e63cc45a62af86ca8dfc95f6990",
+      "size": 9187
+    },
+    {
+      "path": "dist/foundation/spatial/connection-gesture.js",
+      "blob": "dd82ccbc9f6e322cd7ce705c2d76964755810a1f",
+      "size": 7931
+    },
+    {
+      "path": "dist/foundation/spatial/contextual-tools.js",
+      "blob": "fc95a726b6a6e8829ba115491b62141a0d12409a",
+      "size": 100161
+    },
+    {
+      "path": "dist/foundation/spatial/duplicate-collection.js",
+      "blob": "6b274a7a3071f46c058be18d3c330362a6815907",
+      "size": 6798
+    },
+    {
+      "path": "dist/foundation/spatial/focus-contract.js",
+      "blob": "f175e579073e878c36d85a3cfc7119bf904cfbaa",
+      "size": 993
+    },
+    {
+      "path": "dist/foundation/spatial/icon-picker.js",
+      "blob": "bab8d44b0938c9adaf43a324b4f50ad5394cc3ce",
+      "size": 3332
+    },
+    {
+      "path": "dist/foundation/spatial/interaction-kernel.js",
+      "blob": "5fd3c9e911f121250e5750573c19e8457a083f58",
+      "size": 27452
+    },
+    {
+      "path": "dist/foundation/spatial/navigator.js",
+      "blob": "70bfb69c7578b88fe570a1dece339128aad6fabc",
+      "size": 29113
+    },
+    {
+      "path": "dist/foundation/spatial/node-icons.js",
+      "blob": "d0cfa351846fdc25a195958de05541aee85346f6",
+      "size": 10440
+    },
+    {
+      "path": "dist/foundation/spatial/ordered-path.js",
+      "blob": "d2211d378b65a8271bab363a004c2eec76e953dc",
+      "size": 3924
+    },
+    {
+      "path": "dist/foundation/spatial/presentation.js",
+      "blob": "f907f8c1b4b20a97728d27d0af57c2abd86cb0ae",
+      "size": 24869
+    },
+    {
+      "path": "dist/foundation/spatial/relation-interaction.js",
+      "blob": "0ae3398b9fc658799a2f4de8c94b04938b63e8b7",
+      "size": 16231
+    },
+    {
+      "path": "dist/foundation/spatial/role-commit.js",
+      "blob": "70c49d45904f0b64e4330534d04dc03bb352b36c",
+      "size": 1994
+    },
+    {
+      "path": "dist/foundation/spatial/role-history.js",
+      "blob": "2aa2c37b6a83de6cdfc091dcdfa89ee1b2f65975",
+      "size": 3248
+    },
+    {
+      "path": "dist/foundation/spatial/selection-kernel.js",
+      "blob": "aade97e1f24d3ec2c71d62431ff4a2d4d9cb257d",
+      "size": 15543
+    },
+    {
+      "path": "dist/foundation/spatial/spawn.js",
+      "blob": "bcce7d4304a29d9eaab13b60765db1f77adbd92c",
+      "size": 1650
+    },
+    {
+      "path": "dist/foundation/spatial/structural-removal-history.js",
+      "blob": "0b018e4e08b52860bfdbac7080cbd1920a8bd332",
+      "size": 2845
+    },
+    {
+      "path": "dist/foundation/spatial/tree-authoring.js",
+      "blob": "1cb02693488957edb9908e1201e90449203098df",
+      "size": 8499
+    },
+    {
+      "path": "dist/foundation/spatial/working-presentation.js",
+      "blob": "a364d3ef1e5597d9ff83efee679e5dc4d135cee4",
+      "size": 9475
+    },
+    {
+      "path": "dist/foundation/structured.js",
+      "blob": "5ce5b9ccb957df10210b88c7181171e672e8bde0",
+      "size": 114402
+    },
+    {
+      "path": "dist/foundation/structured/action-descriptors.js",
+      "blob": "30f23a1bef3c2cbfb4e64940c47475300c4270bd",
+      "size": 10747
+    },
+    {
+      "path": "dist/foundation/structured/action-surfaces/block-command-menu.js",
+      "blob": "6b0c9631fb205840adfe9e676c8971aacdadaef2",
+      "size": 15705
+    },
+    {
+      "path": "dist/foundation/structured/action-surfaces/canonical-block-menu.js",
+      "blob": "82a0e1800980c8888e19ae4fa02f725e0b4fc213",
+      "size": 18101
+    },
+    {
+      "path": "dist/foundation/structured/action-surfaces/presentation-host.js",
+      "blob": "7ef1d708a27014b8ce7f3d0bd7bed6901f1d77e9",
+      "size": 31917
+    },
+    {
+      "path": "dist/foundation/structured/action-surfaces/selection-action.js",
+      "blob": "1b6993d68a5aa475c9cfeefa3695d88e3e34a647",
+      "size": 1739
+    },
+    {
+      "path": "dist/foundation/structured/action-surfaces/selection-palette.js",
+      "blob": "daff7e21f3486d4b7d827dcc8b6c6a4569e1bc43",
+      "size": 16748
+    },
+    {
+      "path": "dist/foundation/structured/block-content-patch.js",
+      "blob": "f8bba863836fbb379b5a5b51f2895e1bc724bef7",
+      "size": 14362
+    },
+    {
+      "path": "dist/foundation/structured/block-identity.js",
+      "blob": "e68a2bd85d54e55e10bae3747c15fe455c19aec4",
+      "size": 441
+    },
+    {
+      "path": "dist/foundation/structured/block-renderer.js",
+      "blob": "ff4c5dbc61b40b10e4c4e3a73388b81286390a87",
+      "size": 7926
+    },
+    {
+      "path": "dist/foundation/structured/caret-bridge.js",
+      "blob": "e57b4e0884430c67cfa97fe456a08eb0d1ec4cdd",
+      "size": 6156
+    },
+    {
+      "path": "dist/foundation/structured/cell-clipboard.js",
+      "blob": "4fdc78e30f90adc2febdb171116eb9d4d227a610",
+      "size": 19784
+    },
+    {
+      "path": "dist/foundation/structured/clipboard-contract.js",
+      "blob": "6325ba1144d6022da6fe697a0e31ac69e3233946",
+      "size": 1042
+    },
+    {
+      "path": "dist/foundation/structured/clipboard-intent.js",
+      "blob": "7013228d0c7afa44e3aa8b4fadca3b6a7c7e738e",
+      "size": 4299
+    },
+    {
+      "path": "dist/foundation/structured/clipboard-owner.js",
+      "blob": "4e4beb61deb26c7467f030fe93932a1a25de0b29",
+      "size": 65296
+    },
+    {
+      "path": "dist/foundation/structured/clipboard-placement.js",
+      "blob": "954e6afea3c7e9a56a3bb1be0bad8ee4b210131a",
+      "size": 2062
+    },
+    {
+      "path": "dist/foundation/structured/clipboard-styles.js",
+      "blob": "bceed219dc7798b6877bbb2760e0ef99d60237c5",
+      "size": 6330
+    },
+    {
+      "path": "dist/foundation/structured/code-block.js",
+      "blob": "f77d0ca998308f5f5c52dcb87f94b2d2cb2824e1",
+      "size": 38947
+    },
+    {
+      "path": "dist/foundation/structured/content-pane.js",
+      "blob": "df3f92491ea01bb2ad332180c36d2f86ab79f2d6",
+      "size": 569
+    },
+    {
+      "path": "dist/foundation/structured/direction-adapter.js",
+      "blob": "d5cec1d8677dedcecf6fcc088d0e62959a77b626",
+      "size": 1345
+    },
+    {
+      "path": "dist/foundation/structured/drag-drop.js",
+      "blob": "21953bed4b8015917941eeff84956e9c4489e18f",
+      "size": 10193
+    },
+    {
+      "path": "dist/foundation/structured/drop-target.js",
+      "blob": "2a4feacb8c36830987d32dd26e43c54cb140dd52",
+      "size": 8890
+    },
+    {
+      "path": "dist/foundation/structured/image-schema.js",
+      "blob": "24a3343b14e3011f32a90258c306aa46d80496cf",
+      "size": 1077
+    },
+    {
+      "path": "dist/foundation/structured/image.js",
+      "blob": "c26287f9545b4d40c43b08c61229e2f12c41ebee",
+      "size": 36210
+    },
+    {
+      "path": "dist/foundation/structured/inline-position.js",
+      "blob": "dd3a498745d497e364c9d1fde6eda02ca17a0a8a",
+      "size": 2888
+    },
+    {
+      "path": "dist/foundation/structured/input-keymap.js",
+      "blob": "ba12f7815a31967c3645a4a6bb6a88c123b8e7c2",
+      "size": 23502
+    },
+    {
+      "path": "dist/foundation/structured/insertion-targets.js",
+      "blob": "51f1183b8888e2f93d071bd051b845efdb9a4927",
+      "size": 5078
+    },
+    {
+      "path": "dist/foundation/structured/json-text.js",
+      "blob": "24245934bcbd180e085870ab980b2e34d6d32f28",
+      "size": 2977
+    },
+    {
+      "path": "dist/foundation/structured/legacy-document-projection.js",
+      "blob": "b20f6a514d7e9a4f43feadeb98580a4e67e9e426",
+      "size": 1767
+    },
+    {
+      "path": "dist/foundation/structured/markdown-clipboard.js",
+      "blob": "8e9924ea011db728c3c1a0d5105f55e5ae977133",
+      "size": 14465
+    },
+    {
+      "path": "dist/foundation/structured/organization-drop.js",
+      "blob": "3006b955c46ba3de75f156edfdba26c4b4edc45a",
+      "size": 3273
+    },
+    {
+      "path": "dist/foundation/structured/organization-host.js",
+      "blob": "f2df34c07e6cf2a1fd52d2aa2acb19c9e340a097",
+      "size": 7863
+    },
+    {
+      "path": "dist/foundation/structured/organization-tree.js",
+      "blob": "0613647cf7342a1692397f1b788197f09fe35a69",
+      "size": 49681
+    },
+    {
+      "path": "dist/foundation/structured/outline-descriptor.js",
+      "blob": "4ead39138d9bd6607dff3b793acbc39261de02b8",
+      "size": 18451
+    },
+    {
+      "path": "dist/foundation/structured/outline-host.js",
+      "blob": "0cf8e4d575083012b8b453f62ac5235746ae6b0a",
+      "size": 15675
+    },
+    {
+      "path": "dist/foundation/structured/presentation-bridge.js",
+      "blob": "bf9ebe304df84af0a4ae57b295248cfeaa8c7056",
+      "size": 55475
+    },
+    {
+      "path": "dist/foundation/structured/read-inspection.js",
+      "blob": "4630af6b4a32e5a0c0c8c1d1a11cbe422d2c3560",
+      "size": 7432
+    },
+    {
+      "path": "dist/foundation/structured/reference-route.js",
+      "blob": "ad65aa6cec42094a6df9aa917306ce615e60996f",
+      "size": 17196
+    },
+    {
+      "path": "dist/foundation/structured/rich-content.js",
+      "blob": "c7f712bdd98a4452f203edec4aa70d8484e802f6",
+      "size": 27770
+    },
+    {
+      "path": "dist/foundation/structured/sanitization-policy.js",
+      "blob": "9b36ca1d6295e8c26a867dbf68f70a106a13e2c1",
+      "size": 10142
+    },
+    {
+      "path": "dist/foundation/structured/schema-validation.js",
+      "blob": "ad89b12640bcf5406ddf6cd7b941871bbeb6f482",
+      "size": 5476
+    },
+    {
+      "path": "dist/foundation/structured/selection-contract.js",
+      "blob": "6d3d6e2bc9e4ec136966c565c2cb72e16a967ac1",
+      "size": 609
+    },
+    {
+      "path": "dist/foundation/structured/selection-dom-bridge.js",
+      "blob": "99420edf29b3efbb79b3fb25d2f617da0528eab8",
+      "size": 4349
+    },
+    {
+      "path": "dist/foundation/structured/selection-kernel.js",
+      "blob": "39eae774d5d6f73f43364eed05f350f36f604152",
+      "size": 16652
+    },
+    {
+      "path": "dist/foundation/structured/shorthand.js",
+      "blob": "5815a9fcef849fec2f8c028acbf7bf86126a1eb3",
+      "size": 1395
+    },
+    {
+      "path": "dist/foundation/structured/surface-host.js",
+      "blob": "6aca03a35b830023e2012281d7ba60de850dcc91",
+      "size": 66617
+    },
+    {
+      "path": "dist/foundation/structured/table-analysis.js",
+      "blob": "b898f759d8553ed95a455c089d4da9e24eb4371a",
+      "size": 28718
+    },
+    {
+      "path": "dist/foundation/structured/table-clipboard.js",
+      "blob": "51f88691ddd69315329871ffd0b017b3649fbc18",
+      "size": 26222
+    },
+    {
+      "path": "dist/foundation/structured/table-column-window.js",
+      "blob": "f7ee9c66bc6d9d1b788caa4b3a3477563fa37e39",
+      "size": 6521
+    },
+    {
+      "path": "dist/foundation/structured/table-presentation.js",
+      "blob": "62759b4f4bac3f58ed6c19c629f937160cd64a96",
+      "size": 118213
+    },
+    {
+      "path": "dist/foundation/structured/table-row-window.js",
+      "blob": "936eab532fe758efdda2d9b86d9df2d10ab4502e",
+      "size": 9083
+    },
+    {
+      "path": "dist/foundation/structured/table-search.js",
+      "blob": "21a284353defcd5a78b157ec160a1527840e0591",
+      "size": 9157
+    },
+    {
+      "path": "dist/foundation/structured/table-values.js",
+      "blob": "f7f857222478f062ca7f8899ab6df2c1d5828655",
+      "size": 7197
+    },
+    {
+      "path": "dist/foundation/structured/table-window-spans.js",
+      "blob": "92a12de81c1e6b6c83e4be5e2da362b7b72d479a",
+      "size": 2878
+    },
+    {
+      "path": "dist/foundation/structured/table.js",
+      "blob": "9aa8b9b89ba722f4242358a7dc1651376ea97b6e",
+      "size": 48775
+    },
+    {
+      "path": "dist/foundation/structured/unified-editor.js",
+      "blob": "42b6e894571edb22ddcb5d83136f02cfa5c789fe",
+      "size": 141799
+    },
+    {
+      "path": "dist/foundation/structured/vendor/prism-grammar.js",
+      "blob": "239dbe925ecb9a8b8896eac05cb9888e9c4d6062",
+      "size": 89529
+    },
+    {
+      "path": "dist/foundation/structured/viewport-anchor.js",
+      "blob": "7a2105c088ab07e43f6e2d67cc498721e8b1c54b",
+      "size": 12576
+    },
+    {
+      "path": "dist/foundation/timeline/replay-host.js",
+      "blob": "0931b814ce45f3d9cfbc5764189d00bf577e9655",
+      "size": 15953
+    },
+    {
+      "path": "dist/foundation/timeline/replay.js",
+      "blob": "4e0738c8c35e4d1951bb4ba30e12f60a2f26a951",
+      "size": 14927
+    },
+    {
+      "path": "dist/foundation/wave3-assembly.js",
+      "blob": "1a4619244a96f6273423d025bdc5640f328ba1e0",
+      "size": 25165
+    },
+    {
+      "path": "dist/foundation/wave4-assembly.js",
+      "blob": "950a28e95185c9c8522461ad06ef7772311a38b9",
+      "size": 23938
+    },
+    {
+      "path": "dist/foundation/window-motion.js",
+      "blob": "f7a6415f8d490410e53b3cda3684a59ac4969c67",
+      "size": 8330
+    },
+    {
+      "path": "dist/foundation/workspace-host.js",
+      "blob": "eaae7183d88a8a7215d17e1b67b01c2ec72ae0e5",
+      "size": 35041
+    },
+    {
+      "path": "dist/foundation/workspace.js",
+      "blob": "3e536c10c702ccc06142cd180a75b5c7c9b447b2",
+      "size": 57490
+    },
+    {
+      "path": "dist/index.html",
+      "blob": "b7fc6befabcf1d25d352bff1d86559dce7a9f128",
+      "size": 135393
+    },
+    {
+      "path": "dist/main.js",
+      "blob": "ad4e2684eb4cd7609c53cb7feb2c3aba26fb751a",
+      "size": 107818
+    },
+    {
+      "path": "dist/model-tests.js",
+      "blob": "d1a18b36e0457bb01069a25e7eadfd2c3e3fa6af",
+      "size": 175495
+    },
+    {
+      "path": "dist/startup.js",
+      "blob": "9ba7802cc5894c2fd1c6b2b5f924a61103da844a",
+      "size": 4569
+    },
+    {
+      "path": "dist/surfaces/audit/index.js",
+      "blob": "031d04c06f481d595e71759da920e61cf691acb9",
+      "size": 96102
+    },
+    {
+      "path": "dist/surfaces/backup/i18n.js",
+      "blob": "7c2181b2ff11dd3e9c881f54cf459ac795fcacdc",
+      "size": 17525
+    },
+    {
+      "path": "dist/surfaces/backup/icons.js",
+      "blob": "286614cf55aa2268bc51291b48c7a52242d19c6e",
+      "size": 3717
+    },
+    {
+      "path": "dist/surfaces/backup/index.js",
+      "blob": "8fadf9b6b8797b4e5251fd911d2b6ad6bcb7d2d4",
+      "size": 32725
+    },
+    {
+      "path": "dist/surfaces/backup/style.js",
+      "blob": "85e77c93a78c8063bc0da652724c599490c09776",
+      "size": 20188
+    },
+    {
+      "path": "dist/surfaces/composition/w04-rescue.js",
+      "blob": "adea0b17d138aac741646efb2e81f30e7fe524ed",
+      "size": 85423
+    },
+    {
+      "path": "dist/surfaces/composition/w05-rescue.js",
+      "blob": "b6c3b003cb894682f029627de55400eba73ee7fe",
+      "size": 3568
+    },
+    {
+      "path": "dist/surfaces/configuration/composition.js",
+      "blob": "f9c9d4ddc976281d91e2ab2bd694a798248a896a",
+      "size": 10946
+    },
+    {
+      "path": "dist/surfaces/configuration/presentation.js",
+      "blob": "5bf77530ab7cb45d461905e8b1907f94ea2a0762",
+      "size": 59309
+    },
+    {
+      "path": "dist/surfaces/configuration/revision-model.js",
+      "blob": "689fd6633f44ec5e228dc6722669665ac3a177c9",
+      "size": 10772
+    },
+    {
+      "path": "dist/surfaces/configuration/runtime.js",
+      "blob": "2635fb14c9a390424ae8c91e87f749bb04319d33",
+      "size": 31108
+    },
+    {
+      "path": "dist/surfaces/enterprise/index.js",
+      "blob": "fc0fc8777354cf0a530b0f42b3a2ced49e778429",
+      "size": 3313
+    },
+    {
+      "path": "dist/surfaces/enterprise/presentation.js",
+      "blob": "d518312be45f7540aa900843f9023f969b01f9a6",
+      "size": 77162
+    },
+    {
+      "path": "dist/surfaces/evidence/index.js",
+      "blob": "c915d256d3734e3c7cac8bfbd0efbf804d631135",
+      "size": 18083
+    },
+    {
+      "path": "dist/surfaces/evidence/presentation.js",
+      "blob": "8540b6f35b1205ddbd7c35d27cc71cf13a6f5284",
+      "size": 10108
+    },
+    {
+      "path": "dist/surfaces/labs/board.js",
+      "blob": "073cd7399e27f8ced6da030b69d7eb7d5932ee8a",
+      "size": 49722
+    },
+    {
+      "path": "dist/surfaces/labs/context.js",
+      "blob": "9d9f2a04fd6ad6ff941233704521d8cd6ed66c8d",
+      "size": 13225
+    },
+    {
+      "path": "dist/surfaces/labs/i18n.js",
+      "blob": "5d16ae82d14590d9fb9a890941fde8d055c2f975",
+      "size": 14149
+    },
+    {
+      "path": "dist/surfaces/labs/icons.js",
+      "blob": "d6b76f4e2421debc706934a7ade0104cc4f9471a",
+      "size": 4091
+    },
+    {
+      "path": "dist/surfaces/labs/index.js",
+      "blob": "193fd3a3a84762d1783a4ed85738e29552c4057f",
+      "size": 4399
+    },
+    {
+      "path": "dist/surfaces/labs/presentation.js",
+      "blob": "4158d82593ed0f4273a24bcb0af35ea318051e4a",
+      "size": 719
+    },
+    {
+      "path": "dist/surfaces/labs/structure.js",
+      "blob": "5649e8134e6b3420014a924d3dee35fe0255775c",
+      "size": 5833
+    },
+    {
+      "path": "dist/surfaces/labs/styles.js",
+      "blob": "9f3a3882ae3c67398dfe2e707a523f39224399e9",
+      "size": 18879
+    },
+    {
+      "path": "dist/surfaces/learn/composition.js",
+      "blob": "168703b5437f0f6ddaa68cb28285079499cf3df6",
+      "size": 43659
+    },
+    {
+      "path": "dist/surfaces/learn/i18n.js",
+      "blob": "93e57423962896c73aa244c0dee3203e993a9a53",
+      "size": 16678
+    },
+    {
+      "path": "dist/surfaces/learn/model.js",
+      "blob": "8c57939cb04150937cb27f193b6d1fcd6115ff48",
+      "size": 8164
+    },
+    {
+      "path": "dist/surfaces/learn/styles.js",
+      "blob": "40d4b6374273120c0a431122a32c0b64f5dc194a",
+      "size": 17347
+    },
+    {
+      "path": "dist/surfaces/learn/surface.js",
+      "blob": "7226551843416aee474e16e68459e44ab91834e5",
+      "size": 7437
+    },
+    {
+      "path": "dist/surfaces/library/presentation.js",
+      "blob": "665f2427521be94af9fa197ecaa8d4ab09ed1c75",
+      "size": 20409
+    },
+    {
+      "path": "dist/surfaces/library/surface.js",
+      "blob": "5f46eb9259bef29f72922bfb262f38d162f7450d",
+      "size": 16927
+    },
+    {
+      "path": "dist/surfaces/m0-controller-composition.js",
+      "blob": "d35216db80bd8d112dadc35fde050ce2f0c2ad57",
+      "size": 152431
+    },
+    {
+      "path": "dist/surfaces/manual_ai/composition.js",
+      "blob": "725e344f6a39dedb3927afd5be6100b56adc5c9a",
+      "size": 12429
+    },
+    {
+      "path": "dist/surfaces/manual_ai/panes.js",
+      "blob": "6fd038bc386e11b481bccabe614d698bc6830235",
+      "size": 11274
+    },
+    {
+      "path": "dist/surfaces/manual_ai/presentation.js",
+      "blob": "42b54b2ea726a9cc9b895d730b134cba2dbbe06d",
+      "size": 14407
+    },
+    {
+      "path": "dist/surfaces/manual_ai/runtime.js",
+      "blob": "80f9c653c071bc0ce380699e94a39e17d6bce251",
+      "size": 19723
+    },
+    {
+      "path": "dist/surfaces/manual_ai/style.js",
+      "blob": "77a0be403c7292ef2cb1654e230003d63a55995a",
+      "size": 20571
+    },
+    {
+      "path": "dist/surfaces/manual_ai/workbench.js",
+      "blob": "5f1613fdbf5a5742de1bc6be4d35d8562c1fb2a8",
+      "size": 18244
+    },
+    {
+      "path": "dist/surfaces/mastery/composition.js",
+      "blob": "da9f742239be8f667225e5d69552e56c1d11e9f6",
+      "size": 8384
+    },
+    {
+      "path": "dist/surfaces/mastery/i18n.js",
+      "blob": "5023a4d016c1f41f97f817c0dbbf9c2997cae355",
+      "size": 15879
+    },
+    {
+      "path": "dist/surfaces/mastery/left-views.js",
+      "blob": "0460a2f6b2be035ef2a5ff418b622f68f45d1db9",
+      "size": 4526
+    },
+    {
+      "path": "dist/surfaces/mastery/presentation.js",
+      "blob": "b05c10d6726334b0b1bc7437fc88df69bd256a83",
+      "size": 9419
+    },
+    {
+      "path": "dist/surfaces/mastery/provider-controls.js",
+      "blob": "c60206ded6c9c331d73629ed986cc47dc9b84da9",
+      "size": 7882
+    },
+    {
+      "path": "dist/surfaces/portfolio/composition.js",
+      "blob": "e93e079f72d7057ee0c250a8ecea177d81936b6d",
+      "size": 7282
+    },
+    {
+      "path": "dist/surfaces/portfolio/i18n.js",
+      "blob": "015c8ee7609e7d57c783e0beae3e1084c8711d43",
+      "size": 1408
+    },
+    {
+      "path": "dist/surfaces/portfolio/left-views.js",
+      "blob": "4d85b5f816a79409493433a1a5c7a8c13d924ef5",
+      "size": 9347
+    },
+    {
+      "path": "dist/surfaces/portfolio/presentation-style.js",
+      "blob": "ddb22fdb7cc01754b1c0b007a0ffa41311a9d29a",
+      "size": 13780
+    },
+    {
+      "path": "dist/surfaces/portfolio/presentation.js",
+      "blob": "dd0d3f29863d0353a8ba9e1fe82a133f8b744995",
+      "size": 10257
+    },
+    {
+      "path": "dist/surfaces/releases/composition.js",
+      "blob": "9c01b1d41cfee45f5f47dec2af8e653f3ca4fe17",
+      "size": 11777
+    },
+    {
+      "path": "dist/surfaces/releases/presentation.js",
+      "blob": "dac071b9e177644e89af073df64408248506c8a6",
+      "size": 67307
+    },
+    {
+      "path": "dist/surfaces/releases/records.js",
+      "blob": "4feae9945e50a370e684956913f397d6b1287a79",
+      "size": 22908
+    },
+    {
+      "path": "dist/surfaces/releases/runtime.js",
+      "blob": "524a4d3b13efe4880cd017b03ca03a16fa6acc49",
+      "size": 18586
+    },
+    {
+      "path": "dist/surfaces/results/i18n.js",
+      "blob": "9f05f4116c9e6e2c025ccbc6e801bf0aaa28bf3c",
+      "size": 11485
+    },
+    {
+      "path": "dist/surfaces/results/index.js",
+      "blob": "8db1f709e50ba6dbab527f040ba706ed68c3a949",
+      "size": 7833
+    },
+    {
+      "path": "dist/surfaces/results/presentation.js",
+      "blob": "9fb8b2711ab2af2bf1988fb585d58e202cd52e0e",
+      "size": 28025
+    },
+    {
+      "path": "dist/surfaces/reviews/i18n.js",
+      "blob": "bbe0f23a15d3c237d62b6a287ba858f1a460c2c9",
+      "size": 25908
+    },
+    {
+      "path": "dist/surfaces/reviews/index.js",
+      "blob": "04ac6537531c01ecece04cbd715e911dd229c898",
+      "size": 27520
+    },
+    {
+      "path": "dist/surfaces/reviews/presentation-surface.js",
+      "blob": "7eb5a95c8d40909f347e40ad3e7d1b332a331ba2",
+      "size": 31910
+    },
+    {
+      "path": "dist/surfaces/reviews/presentation.js",
+      "blob": "af92335802827ff0bd328277debec1d708478051",
+      "size": 13008
+    },
+    {
+      "path": "dist/surfaces/rq/composition.js",
+      "blob": "fc999a32e3ea52e57e9406f47841c7cd74d5528a",
+      "size": 100693
+    },
+    {
+      "path": "dist/surfaces/rq/current-working.js",
+      "blob": "1da51ccc6ea963422c0b87859a6458fcf8229a40",
+      "size": 8017
+    },
+    {
+      "path": "dist/surfaces/rq/surface.js",
+      "blob": "e37c5538ba881f8d5e29d55d53c2df519810c030",
+      "size": 4508
+    },
+    {
+      "path": "dist/surfaces/runs/i18n.js",
+      "blob": "a9dd5444163d93759ee944db1b236c3fbb605c58",
+      "size": 12132
+    },
+    {
+      "path": "dist/surfaces/runs/index.js",
+      "blob": "ac1c28396438fced1222a0e6237121e12e39bce1",
+      "size": 7176
+    },
+    {
+      "path": "dist/surfaces/runs/presentation.js",
+      "blob": "4964c61329eb3df1884bc522fcfc7cbe92bac3ab",
+      "size": 19463
+    },
+    {
+      "path": "dist/surfaces/runs/regions.js",
+      "blob": "2e19a5cd1caf7f7e84c6133045a09d48fceab557",
+      "size": 5374
+    },
+    {
+      "path": "dist/surfaces/runs/styles.js",
+      "blob": "5a9802c98dc2b7445233c7cb3d76c544a7bd5400",
+      "size": 26540
+    },
+    {
+      "path": "dist/surfaces/runs/util.js",
+      "blob": "b7c3b14b6288bb77df7e23457c8b4d2986bc4ac0",
+      "size": 3883
+    },
+    {
+      "path": "dist/surfaces/runs/views.js",
+      "blob": "c72fffbec894648821c5a111d085cba5757ad822",
+      "size": 24512
+    },
+    {
+      "path": "dist/surfaces/scenarios/catalog.js",
+      "blob": "2574d5b2223c435946c81c693e8936333e92786b",
+      "size": 4391
+    },
+    {
+      "path": "dist/surfaces/scenarios/i18n.js",
+      "blob": "4d5756609451835be044e010b21e2188c2a16a83",
+      "size": 10826
+    },
+    {
+      "path": "dist/surfaces/scenarios/index.js",
+      "blob": "5705af727a0c0bc19d839b733983cd68662adca2",
+      "size": 4521
+    },
+    {
+      "path": "dist/surfaces/scenarios/inspector.js",
+      "blob": "30eb2603585ab8a08f7eb9ecff012db0c46327b6",
+      "size": 11642
+    },
+    {
+      "path": "dist/surfaces/scenarios/presentation.js",
+      "blob": "c85e7450780f836499c587904c5f882aeee8070a",
+      "size": 91832
+    },
+    {
+      "path": "dist/surfaces/scenarios/revision-resolver.js",
+      "blob": "5ed8278f31dd1c2ee3e14d4339ef8c954e94bd36",
+      "size": 3355
+    },
+    {
+      "path": "dist/surfaces/scenarios/structure.js",
+      "blob": "5c03635d8af46ef1ae8590cb0cef47a3f1049dff",
+      "size": 6890
+    },
+    {
+      "path": "dist/surfaces/scenarios/styles.js",
+      "blob": "eaa976a9b203394d8f4172e66321418c72bbbbed",
+      "size": 22783
+    },
+    {
+      "path": "dist/surfaces/scenarios/util.js",
+      "blob": "36887b0f55e854bda629372671e4509c4d55406c",
+      "size": 4525
+    },
+    {
+      "path": "dist/surfaces/scenarios/views.js",
+      "blob": "cb2bb05d83bd3a03fe150dc737af742350f7fe85",
+      "size": 10189
+    },
+    {
+      "path": "dist/surfaces/shell/surface.js",
+      "blob": "ec3d094b2d0c7293db7687fb190c1695c5be6abb",
+      "size": 7082
+    },
+    {
+      "path": "dist/surfaces/today/presentation.js",
+      "blob": "6ca2dc1c8429bde3cee99c70cb93dbde1b2e87d9",
+      "size": 66474
+    },
+    {
+      "path": "dist/surfaces/today/surface.js",
+      "blob": "44eb8648c886cddb28620145198910e85f543b9b",
+      "size": 9674
+    },
+    {
+      "path": "dist/surfaces/validation/index.js",
+      "blob": "5511c15108fd75dc8b37008aa3f67fbc1b5a6085",
+      "size": 37424
+    },
+    {
+      "path": "dist/surfaces/visualize/note-presentation.js",
+      "blob": "f9556fc0bfab58ce2d7776da637f967c2f7c4c50",
+      "size": 8918
+    },
+    {
+      "path": "dist/surfaces/visualize/surface.js",
+      "blob": "3f274476cab67ca8cde9c57abbd91b6e770ed716",
+      "size": 174417
+    },
+    {
+      "path": "dist/vendor/marked/LICENSE",
+      "blob": "4bd2d4a084987ab634893a29f72ff6d1a67bf658",
+      "size": 2942
+    },
+    {
+      "path": "dist/vendor/marked/marked.mjs",
+      "blob": "29a30e08262514d12f1a876f682cc5092341179e",
+      "size": 56581
+    },
+    {
+      "path": "dist/vendor/xterm/LICENSE",
+      "blob": "7a38eb8ab6b894f8dc3d77a6313f3c959c96590f",
+      "size": 1282
+    },
+    {
+      "path": "dist/vendor/xterm/package.json",
+      "blob": "1ed5f08aca8249e376b30181854c5fc607292948",
+      "size": 4458
+    },
+    {
+      "path": "dist/vendor/xterm/xterm.css",
+      "blob": "5995b00fbd9769c2a343e428142579b710b7c48b",
+      "size": 7397
+    },
+    {
+      "path": "dist/vendor/xterm/xterm.mjs",
+      "blob": "6c7de8bc500e99bcc337cb229f9cc4d25fd71bd3",
+      "size": 345023
+    },
+    {
+      "path": "package-lock.json",
+      "blob": "78f219e8aac0fb40abf4458968bfff7a255bc369",
+      "size": 2149
+    },
+    {
+      "path": "package.json",
+      "blob": "277123f7d622c49dbed7dba5f6024ea7f668f76a",
+      "size": 705
+    },
+    {
+      "path": "scripts/actual-structured-host-cdp-proof.mjs",
+      "blob": "ca85218d6e26d3f9de5df82317770815a5ea5192",
+      "size": 128306
+    },
+    {
+      "path": "scripts/build.ps1",
+      "blob": "00880c1be7529f24bd0d42c8def6bba0175088b0",
+      "size": 650
+    },
+    {
+      "path": "scripts/chrome-cdp-smoke.mjs",
+      "blob": "d9b66077419d3d77d11eaa19e8821c72b42fe8dc",
+      "size": 106745
+    },
+    {
+      "path": "scripts/doctor.ps1",
+      "blob": "202401802f60c22c4741ee73263b91a74ec5c191",
+      "size": 1048
+    },
+    {
+      "path": "scripts/native-clipboard-privacy-proof.py",
+      "blob": "1d61206c79819b1975b646c1bec48db2395cbf2e",
+      "size": 5248
+    },
+    {
+      "path": "scripts/owner-coordinated-view-move-cdp-proof.mjs",
+      "blob": "61c2ff8f962f9a2aa6a2dece4952c3917860aff0",
+      "size": 11458
+    },
+    {
+      "path": "scripts/owner-formula-placement-cdp-proof.mjs",
+      "blob": "33e11f287d87f31478e6fc4b831aba3c95519be9",
+      "size": 19435
+    },
+    {
+      "path": "scripts/owner-lab-validation-cdp-proof.mjs",
+      "blob": "90e07afd1de35dce825ce0122f1adc160ca7a3eb",
+      "size": 9985
+    },
+    {
+      "path": "scripts/owner-marquee-ui-cdp-proof.mjs",
+      "blob": "f48de84608a0b4e14d4c3cf511764d31770b1a68",
+      "size": 9034
+    },
+    {
+      "path": "scripts/owner-native-input-ui-cdp-proof.mjs",
+      "blob": "7d330deb82170110ae424579de2a32f25b9779d1",
+      "size": 36630
+    },
+    {
+      "path": "scripts/owner-notes-gutter-cdp-proof.mjs",
+      "blob": "d413e63e3cf83f451b3324a289648fb1097de618",
+      "size": 11020
+    },
+    {
+      "path": "scripts/owner-placement-cdp-proof.mjs",
+      "blob": "4f57c13e19c785f2221ddcc0b41c9ca5938c536f",
+      "size": 10773
+    },
+    {
+      "path": "scripts/owner-reference-move-cdp-proof.mjs",
+      "blob": "5f4044911f388b50fc2fde00ef785061c5ba2073",
+      "size": 36570
+    },
+    {
+      "path": "scripts/owner-relationship-parity-cdp-proof.mjs",
+      "blob": "0950f202000e511c923f2aeb052c13e845965891",
+      "size": 19529
+    },
+    {
+      "path": "scripts/owner-residual-camera-cdp-proof.mjs",
+      "blob": "7990721b37aecee9da7e47a0080043c7b8046c3b",
+      "size": 8352
+    },
+    {
+      "path": "scripts/owner-residual-relation-cdp-proof.mjs",
+      "blob": "7bb7a95259a89a400ed9659f03d6d1857d951377",
+      "size": 12563
+    },
+    {
+      "path": "scripts/owner-residual-ui-cdp-proof.mjs",
+      "blob": "e7398a0c3909530c52ff7b572ab62af1fcf854e4",
+      "size": 19342
+    },
+    {
+      "path": "scripts/owner-scenario-slots-cdp-proof.mjs",
+      "blob": "cb050d2122420ec238d97e93195eb3ab3ab53ea0",
+      "size": 7019
+    },
+    {
+      "path": "scripts/owner-semantic-camera-cdp-proof.mjs",
+      "blob": "6dc13a6b86f94ac9c81ecda4761ecb220a01751d",
+      "size": 60122
+    },
+    {
+      "path": "scripts/owner-spatial-ack-cdp-proof.mjs",
+      "blob": "9d74ac0c1369ea93774ff9f96995bb072de0bd0a",
+      "size": 11309
+    },
+    {
+      "path": "scripts/owner-spatial-history-durability-cdp-proof.mjs",
+      "blob": "6eaf7c2e442a71b7c1c4cdbd27d2c87ee4f688b8",
+      "size": 6559
+    },
+    {
+      "path": "scripts/owner-spatial-ui-cdp-proof.mjs",
+      "blob": "28a23b35ee9bc284dd367e23dbb5f2052a7388b9",
+      "size": 21320
+    },
+    {
+      "path": "scripts/owner-structural-removal-ui-cdp-proof.mjs",
+      "blob": "07baf3218189c3811fd3ea383007bbf9279dadc9",
+      "size": 5112
+    },
+    {
+      "path": "scripts/owner-transfer-ui-cdp-proof.mjs",
+      "blob": "057e73ddb0bcb8bc6999bc74e803a6da25364935",
+      "size": 4384
+    },
+    {
+      "path": "scripts/qualify-windows.ps1",
+      "blob": "bd816210344469f5f30660085d68b0b472e9739a",
+      "size": 18313
+    },
+    {
+      "path": "scripts/scenario-removal-proof.mjs",
+      "blob": "95a52c8dfc4005048352cc51826bb90ffd465064",
+      "size": 5420
+    },
+    {
+      "path": "scripts/semantic-viewport-policy-proof.mjs",
+      "blob": "bec40bd4e1c2dddaec3ac54436912884ff2d77b7",
+      "size": 2060
+    },
+    {
+      "path": "scripts/setup.ps1",
+      "blob": "120094d0e12a9058faffdc462859f7e3fdd76f90",
+      "size": 1125
+    },
+    {
+      "path": "scripts/shared-save-performance-proof.mjs",
+      "blob": "eb1dff0d310cbdf6485ab357bdaf3d66a6759d54",
+      "size": 37123
+    },
+    {
+      "path": "scripts/spatial-clipboard-session-proof.mjs",
+      "blob": "5163e8b3920b7ac82914fde07223b028fe1bad04",
+      "size": 3640
+    },
+    {
+      "path": "scripts/start.ps1",
+      "blob": "6f94dec8ce099d8222ca2d6b6f288f83557d708d",
+      "size": 2121
+    },
+    {
+      "path": "scripts/stop.ps1",
+      "blob": "1d84b3d12d38b8608e7e21613954c5782f38cabf",
+      "size": 785
+    },
+    {
+      "path": "scripts/structural-removal-history-proof.mjs",
+      "blob": "a283b290949e16a08b30faa4da47b83c67e84486",
+      "size": 6095
+    },
+    {
+      "path": "scripts/structured-clipboard-cdp-proof.mjs",
+      "blob": "b19e7a7f460c1aa348351badff42935985e2acee",
+      "size": 14925
+    },
+    {
+      "path": "scripts/structured-cut-provider-fence-cdp-proof.mjs",
+      "blob": "9693b9f4cc3ec27465567d4d8895b5fd50401a31",
+      "size": 8491
+    },
+    {
+      "path": "scripts/structured-durable-cut-cdp-proof.mjs",
+      "blob": "a72242d020fa2fdb0f425814935cc3ee4796e297",
+      "size": 15567
+    },
+    {
+      "path": "scripts/structured-durable-resume-cdp-proof.mjs",
+      "blob": "d3b315fac05fa70c7b8c34c92350f08b1305f7b8",
+      "size": 14480
+    },
+    {
+      "path": "scripts/structured-inline-cdp-proof.mjs",
+      "blob": "1068a75bd23ca64fe6cbc825a0e70e1009aa8991",
+      "size": 20884
+    },
+    {
+      "path": "scripts/structured-intent-navigation-cdp-proof.mjs",
+      "blob": "911950fe0a28755839bafabcfc81e36300da243f",
+      "size": 13382
+    },
+    {
+      "path": "scripts/structured-move-cdp-proof.mjs",
+      "blob": "7808618fba18d5e0a0dc0849e767d12332c63583",
+      "size": 24311
+    },
+    {
+      "path": "scripts/verify.ps1",
+      "blob": "4defaa151b0a8aaae28488f09b087be33172edfb",
+      "size": 1151
+    },
+    {
+      "path": "scripts/writer-b-context-ui-cdp-proof.mjs",
+      "blob": "94a5b76ebf2c6166ce04282fa93c3c563aec1ab2",
+      "size": 13991
+    },
+    {
+      "path": "scripts/writer-b-user-freedom-proof.mjs",
+      "blob": "9352d787067f1f5e8a19b3313759e8806e4a6fc4",
+      "size": 14532
+    },
+    {
+      "path": "stack/local-runtime/audit/audit-event-provider.mjs",
+      "blob": "fe5f8d2b4bd98c95d7f281803f42db021fdf2db6",
+      "size": 15211
+    },
+    {
+      "path": "stack/local-runtime/backup/backup-restore-capability.mjs",
+      "blob": "f53ebec12d213c41c17b51a551cf1a213ad4a3b3",
+      "size": 52422
+    },
+    {
+      "path": "stack/local-runtime/durable-file-operations.mjs",
+      "blob": "d18ae4f8dd64c4246161e12ffeb13d342281eec7",
+      "size": 2267
+    },
+    {
+      "path": "stack/local-runtime/health/health-capability.mjs",
+      "blob": "7aaa7a7de8184ee7615948a9fe96522a4ab674e7",
+      "size": 9954
+    },
+    {
+      "path": "stack/local-runtime/health/sqlite-integrity-probe.mjs",
+      "blob": "0a7aae1abf7f38b403fd7352518c40105eb49834",
+      "size": 1542
+    },
+    {
+      "path": "stack/local-runtime/persistence/canonical-relation-provider.mjs",
+      "blob": "122d3f8cd27b0415377474520eb5403a8d5dfb1e",
+      "size": 5101
+    },
+    {
+      "path": "stack/local-runtime/persistence/domain-slots-migration.mjs",
+      "blob": "97bff118c98872cd79dab54d04110ab0e779c52d",
+      "size": 4880
+    },
+    {
+      "path": "stack/local-runtime/persistence/domain-state-provider.mjs",
+      "blob": "ae0b59538e9cd9bee8a52f493e10c244251d194b",
+      "size": 46220
+    },
+    {
+      "path": "stack/local-runtime/persistence/evidence-admission-provider.mjs",
+      "blob": "05947f8cca5e126dbfb7f6c4dff6b2f0e7046fbc",
+      "size": 7513
+    },
+    {
+      "path": "stack/local-runtime/persistence/formal-review-schema-migration.mjs",
+      "blob": "f437b6e1104898b8c0a878806e48b8fa8e4f58f2",
+      "size": 2669
+    },
+    {
+      "path": "stack/local-runtime/persistence/mastery-provider.mjs",
+      "blob": "4cd950c347e4ae61b5faa9d42074f8b0333b520a",
+      "size": 7649
+    },
+    {
+      "path": "stack/local-runtime/persistence/notes-intent-schema-migration.mjs",
+      "blob": "56a7cbccc434c880dbec991d7a91606040d5c691",
+      "size": 2433
+    },
+    {
+      "path": "stack/local-runtime/persistence/notes-metadata-migration.mjs",
+      "blob": "d4cdeec9a2326292a0f7856e973c856ae238cdf6",
+      "size": 1073
+    },
+    {
+      "path": "stack/local-runtime/persistence/notes-provider.mjs",
+      "blob": "ba7591245fda6072f3d75ccf7f5bd7dfb294c732",
+      "size": 67446
+    },
+    {
+      "path": "stack/local-runtime/persistence/notes-retention-migration.mjs",
+      "blob": "0beda86bce9b07463f7a52a83092fcf999e15959",
+      "size": 1281
+    },
+    {
+      "path": "stack/local-runtime/persistence/operational-owner-store.mjs",
+      "blob": "fb9fce6bf48601177a4bd285db22092afddc0d29",
+      "size": 4481
+    },
+    {
+      "path": "stack/local-runtime/persistence/original-db-policy.mjs",
+      "blob": "2725761e51e6e6ddc664734f7fab711ac3ea0f4c",
+      "size": 3777
+    },
+    {
+      "path": "stack/local-runtime/persistence/original-db-writer-lock.mjs",
+      "blob": "90813acb80cb7a54206fee95400a3e9b87290dc2",
+      "size": 3623
+    },
+    {
+      "path": "stack/local-runtime/persistence/release-candidate-provider.mjs",
+      "blob": "a6d6347aeb9847f4ffbee14b8a1a391ae5ff4a86",
+      "size": 7875
+    },
+    {
+      "path": "stack/local-runtime/persistence/review-decision-provider.mjs",
+      "blob": "9f522f55a504d714933a7e1f53b07b4fcab5f764",
+      "size": 11222
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-aar-operation-v9.sql",
+      "blob": "0753939af3bd7c241094b968d298a013ac8dd6a5",
+      "size": 541
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-contract-comparison.mjs",
+      "blob": "bed814d187ab32cdba1242ce188c9a22c84299c8",
+      "size": 506
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-contract-v10-v11.json",
+      "blob": "f36faaa72f9eb991ae91df06f84ccbf68649c465",
+      "size": 6641
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-corr2.sql",
+      "blob": "e8141bf0f62fc6a0b3cece0589c98e4cde0c0b80",
+      "size": 369
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-corr4.sql",
+      "blob": "30c949f8c837cdfb8767e2be7e09c6b1aaef18ad",
+      "size": 885
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-domain-catalog-v22.sql",
+      "blob": "327f265e68cf3b3494abf707574f54b2c8ada3ae",
+      "size": 968
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-domain-slots-v8.sql",
+      "blob": "27e691142cadc307da47a9da1ff4f882d7aff424",
+      "size": 2075
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-formal-reviews-v10.sql",
+      "blob": "809b1b4a8f0fb080f0c47361cd8c4bedf529ada7",
+      "size": 591
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-g1.sql",
+      "blob": "71d0702ae7105bd07632c05e608aee449f3790f6",
+      "size": 7015
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-internal-closure.sql",
+      "blob": "bb748b7553d572da6ab42f4466ddd096a9ad5bc9",
+      "size": 1005
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-mastery-v15.sql",
+      "blob": "144f5a86b7508234cb606e0aae03ca939178ab88",
+      "size": 1147
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-metadata-covering-v23.sql",
+      "blob": "62e2c9b02e151f4763d6c8f79f2cd7132d45fe2a",
+      "size": 423
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-note-collection-context-policy-v28.sql",
+      "blob": "018af08489cedb7c95513f46c08d75ff3e1239aa",
+      "size": 337
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-note-context-links-v17.sql",
+      "blob": "0bc9398223c59e4c7d461bb0a2fe2b1ce60f2f53",
+      "size": 870
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-note-context-operations-v18.sql",
+      "blob": "b645638347e6d051c7afe6e2b97193703cc17f7d",
+      "size": 392
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-note-search-epoch-v32.sql",
+      "blob": "5c4c4e57e94868c709c63bbb4c5891e1e9ddfd27",
+      "size": 9266
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-notes-intent-v11.sql",
+      "blob": "df7c1c5754d55eae9a46de7f0f1b7c77f8cf7d88",
+      "size": 409
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-notes-retention-v13.sql",
+      "blob": "17d369a9f056ef2c0089d094c961eb6d04dc8110",
+      "size": 2009
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-operations-v6.sql",
+      "blob": "4c01884fed6550984e26a36f05cfb90253998f4a",
+      "size": 1223
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-organization-links-v19.sql",
+      "blob": "3d388880eb63765b100eabfce9ef80b3c1d9d10a",
+      "size": 1314
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-organization-projection-v1.sql",
+      "blob": "5eaa089cb5ec284677182cac29c5fccc4db1414c",
+      "size": 1462
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-revision-metadata-v24.sql",
+      "blob": "a46030d4198ef5070eebb67eba45af9ca0d1684a",
+      "size": 352
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-search-draft-overlays-v29.sql",
+      "blob": "0e3714dc92b98df27c6248f9f3d2dab3b3f86cbb",
+      "size": 577
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-search-fragments-v25.sql",
+      "blob": "135149b1ddd51c1988005ddd4669a2e576604122",
+      "size": 1044
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-search-rowids-v21.sql",
+      "blob": "3190c73d9ec09b2212f82cf4aec2992e95e5aaaa",
+      "size": 1056
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-structured-assets-v26.sql",
+      "blob": "692122ba5cf23cd1a3cd13dcb5557565d4bfa3dd",
+      "size": 700
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-structured-catalog-v20.sql",
+      "blob": "dfacc09320e50dcc347fb4b0fd8aa669146e75eb",
+      "size": 1877
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-structured-cross-history-v34.sql",
+      "blob": "f0bb4b1f23483b7195b897a98ab8bad2277771e5",
+      "size": 1097
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-structured-reference-index-v35.sql",
+      "blob": "028b14c254d3db1f2df076da8b0be244e7846915",
+      "size": 460
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-structured-revision-chunks-v31.sql",
+      "blob": "d6dcdd6c80b9fab7dcc9503073d9a750030f5d61",
+      "size": 1512
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-structured-revision-sequence-v30.sql",
+      "blob": "3799cebb42baabc13f867f033cfe3b04fc891061",
+      "size": 2588
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-structured-title-headers-v27.sql",
+      "blob": "ca402e8cbb85e314e59b41815322249b6f23bc57",
+      "size": 2206
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-structured-transfer-custody-v33.sql",
+      "blob": "11c358bc905fc7baf17c3be7ff9997e48d6cae53",
+      "size": 641
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-v1.sql",
+      "blob": "8aec1f8ddffa0c6232940e7203770f588bdbc5c7",
+      "size": 2406
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-w03-enterprise-publications-v14.sql",
+      "blob": "d9fe0173d8b4bc9851fc76fd908254285fef73e4",
+      "size": 1477
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-w03-publications-v12.sql",
+      "blob": "d384baddc491fdf60044d241eaa67aa1a893d987",
+      "size": 983
+    },
+    {
+      "path": "stack/local-runtime/persistence/sqlite-connection-adapter.mjs",
+      "blob": "5606abd3f528026272c8d51a8d2c752859294ea5",
+      "size": 6125
+    },
+    {
+      "path": "stack/local-runtime/persistence/sqlite-persistence-provider.mjs",
+      "blob": "ce32e748c0a9e9c1cddf2b88246c900cccbb706c",
+      "size": 96996
+    },
+    {
+      "path": "stack/local-runtime/persistence/structure-provider.mjs",
+      "blob": "7c8a459aac5c56aaf09a1c0ed3307f0a5e40b33c",
+      "size": 37263
+    },
+    {
+      "path": "stack/local-runtime/persistence/structured-asset-provider.mjs",
+      "blob": "8f3faafa87b3a38bf1f903c6a3c4144e4f778210",
+      "size": 8011
+    },
+    {
+      "path": "stack/local-runtime/persistence/structured-cross-document-transfer.mjs",
+      "blob": "1b4e1580bf9ca857d5b94e7987425288d84783a0",
+      "size": 46732
+    },
+    {
+      "path": "stack/local-runtime/persistence/structured-png-validation.mjs",
+      "blob": "e24e780107aa19fe5f23c90ddfaa263d4efa8bfd",
+      "size": 6771
+    },
+    {
+      "path": "stack/local-runtime/persistence/structured-reference-custody.mjs",
+      "blob": "52b5de9108a4fc49ad1ebabfce0f33ec26e46caf",
+      "size": 4453
+    },
+    {
+      "path": "stack/local-runtime/persistence/structured-revision-storage.mjs",
+      "blob": "ef01071a478f13123aef9591429e5074817aba84",
+      "size": 11470
+    },
+    {
+      "path": "stack/local-runtime/persistence/structured-search-index.mjs",
+      "blob": "913447e5d3a8d68f8e68cdd529f96d2578615097",
+      "size": 27962
+    },
+    {
+      "path": "stack/local-runtime/persistence/structured-write-provider-preparation.mjs",
+      "blob": "d00fd6dd9dae70fa6079d5dab21d5adda986fafc",
+      "size": 10338
+    },
+    {
+      "path": "stack/local-runtime/persistence/w03-enterprise-publications-migration.mjs",
+      "blob": "66ab88f7683e333c6b14eae002057fca1386b457",
+      "size": 1668
+    },
+    {
+      "path": "stack/local-runtime/persistence/w03-publications-migration.mjs",
+      "blob": "4e694a1f9d0b2f841bb74d0d570317b9bb1bdaf9",
+      "size": 809
+    },
+    {
+      "path": "stack/local-runtime/platform/windows-sidecar.mjs",
+      "blob": "47ba137af1e27719a2fae1ed480b8d9c5b75148b",
+      "size": 5326
+    },
+    {
+      "path": "stack/local-runtime/processing/processing-capability.mjs",
+      "blob": "5b2e16b89ca53bc1fc1f7841599d082a1ed47230",
+      "size": 32579
+    },
+    {
+      "path": "stack/local-runtime/processing/processing-safety-validation-consumer.mjs",
+      "blob": "531017ed357b96d62dd351c4d339bf2a0d4df8bd",
+      "size": 2018
+    },
+    {
+      "path": "stack/local-runtime/rq/research-quality-read-service.mjs",
+      "blob": "d8e83add67b1dbe5d2b2ff18aa5d587b01540c96",
+      "size": 13691
+    },
+    {
+      "path": "stack/local-runtime/rq/rq-educational-provider.mjs",
+      "blob": "3be1bf603f24950ff7f944c75536a70ce87a75c6",
+      "size": 3523
+    },
+    {
+      "path": "stack/local-runtime/server.mjs",
+      "blob": "21e68553acb4704f8b553607bb935e80a49b2259",
+      "size": 45264
+    },
+    {
+      "path": "stack/local-runtime/terminal/conpty-terminal-manager.mjs",
+      "blob": "04b94220f60511e11d2b159023f86265552e7731",
+      "size": 12255
+    },
+    {
+      "path": "stack/local-runtime/terminal/powershell-readline-profile.mjs",
+      "blob": "3a2286c8388ee166174c8da158f6b08344bd7497",
+      "size": 3551
+    },
+    {
+      "path": "stack/local-runtime/today-local-read-service.mjs",
+      "blob": "09edb46d6cdb6607b6c9ae4bae2afcafeeae4bb1",
+      "size": 5664
+    },
+    {
+      "path": "stack/windows-platform/bin/cep-win-sidecar.exe",
+      "blob": "24993479fd28e1bd59429c7fce44b8d2140b6858",
+      "size": 420864
+    },
+    {
+      "path": "stack/windows-platform/build-windows.ps1",
+      "blob": "7c3336787178129f26ca11deca6a1a0e4c6d8887",
+      "size": 1929
+    },
+    {
+      "path": "stack/windows-platform/descriptor.json",
+      "blob": "01a66fc434d18a697031cd77ade8feecde7a346b",
+      "size": 589
+    },
+    {
+      "path": "stack/windows-platform/src/clipboard-source-normalization.h",
+      "blob": "db2b497c3781e3d106ff984f49885a9029145e8d",
+      "size": 7538
+    },
+    {
+      "path": "stack/windows-platform/src/main.cpp",
+      "blob": "36bdef3225d301120e1b608f8a275ff2c843a2be",
+      "size": 19725
+    },
+    {
+      "path": "tools/build-runtime.mjs",
+      "blob": "71759822d42cf97e95cdb64a3a37b63562b7e59a",
+      "size": 4523
+    },
+    {
+      "path": "tools/extract_donor.py",
+      "blob": "79b4e2ef3eb021b9619a9895cdcedf1bad911edd",
+      "size": 14486
+    },
+    {
+      "path": "tools/serve.mjs",
+      "blob": "63d61687749b7685e88887371af3053f83093e8f",
+      "size": 1550
+    }
+  ]
+}
