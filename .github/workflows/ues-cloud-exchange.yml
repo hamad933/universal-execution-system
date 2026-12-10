@@ -2,13 +2,6 @@ name: UES Cloud Exchange Validation
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/ues-cloud-exchange.yml'
-      - 'ues/artifact_exchange.py'
-      - 'ues/scientific_api.py'
-      - 'tests/test_artifact_exchange.py'
-      - 'tests/test_scientific_api.py'
 
 permissions:
   contents: read
