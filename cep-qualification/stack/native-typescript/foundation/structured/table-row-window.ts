@@ -1,0 +1,142 @@
+import {connectedTableWindowSpans,orderTableWindow,tableOwnedAncestor,tableWindowIndices,type TableWindowSpan} from './table-window-spans.js';
+import type {StructuredBlock} from '../structured.js';
+import {tableLayoutScale} from './table-column-window.js';
+
+/** A row window retains logical table and cell identities. Measurements come
+ * from actual mounted rows and are carried into their offscreen spacers. */
+type RowWindowOptions={
+  rowCount:number;columnCount:number;initialHeights:number[];renderRow:(index:number)=>HTMLTableRowElement;pinnedRows?:number[];rowSpans?:TableWindowSpan[];rowIndex?:ReadonlyMap<string,number>;onRowsChanged?:()=>void
+};
+export function mountTableRowWindow(viewport:HTMLElement,body:HTMLTableSectionElement,{rowCount,columnCount,initialHeights,renderRow,pinnedRows=[],rowSpans=[],rowIndex,onRowsChanged}:RowWindowOptions){
+  const doc=body.ownerDocument,heights=[...initialHeights],rows=new Map<number,HTMLTableRowElement>();
+  viewport.style.overflowAnchor='none';
+  const measuredRows=new Map<string,{height:number;initial:number}>();
+  const overscan=6,spacers=new Map<string,HTMLTableRowElement>();
+  const connectedSpans=connectedTableWindowSpans(rowSpans);
+  let pending=false,offsets:number[]=[];
+  const calculateOffsets=()=>{
+    offsets=new Array(rowCount+1);offsets[0]=0;
+    for(let index=0;index<rowCount;index++)offsets[index+1]=offsets[index]+heights[index];
+  };
+  const firstAt=(pixel:number)=>{
+    let low=0,high=rowCount;
+    while(low<high){const middle=(low+high)>>>1;if(offsets[middle+1]>pixel)high=middle;else low=middle+1;}
+    return Math.min(low,rowCount-1);
+  };
+  const spacer=(start:number,end:number)=>{
+    const key=start+':'+end;
+    let row=spacers.get(key);
+    if(!row){row=doc.createElement('tr');row.setAttribute('aria-hidden','true');row.dataset.tableSpacer='true';const cell=doc.createElement('td');cell.colSpan=columnCount;row.append(cell);spacers.set(key,row);}
+    row.firstElementChild?.setAttribute('colspan',viewport.dataset.tableColumnSlots||String(columnCount));
+    row.firstElementChild?.setAttribute('style','height:'+Math.max(0,offsets[end]-offsets[start])+'px');
+    return row;
+  };
+  const repaint=(requestedRow?:number,adjustScroll=true)=>{
+    pending=false;
+    if(viewport.dataset.tableResizeActive)return;
+    let changed=false;const oldAnchor=offsets.length?firstAt(viewport.scrollTop):0;
+    for(const [index,row] of rows){
+      const height=row.getBoundingClientRect().height/tableLayoutScale(row);
+      if(height>0){
+        if(row.dataset.tableRow)measuredRows.set(row.dataset.tableRow,{height,initial:initialHeights[index]});
+        if(Math.abs(height-heights[index])>.5){heights[index]=height;changed=true;}
+      }
+    }
+    if(changed||!offsets.length){
+      const oldTop=offsets[oldAnchor]||0;calculateOffsets();
+      if(adjustScroll&&viewport.isConnected&&oldTop)viewport.scrollTop+=offsets[oldAnchor]-oldTop;
+    }
+    const first=Math.max(0,firstAt(viewport.scrollTop)-overscan);
+    const end=Math.min(rowCount,firstAt(viewport.scrollTop+Math.max(360,viewport.clientHeight))+1+overscan);
+    const retained=[...pinnedRows],table=body.closest('table')!;
+    for(const node of [doc.activeElement,doc.getSelection()?.anchorNode,doc.getSelection()?.focusNode]){
+      const active=tableOwnedAncestor(node,'tr[data-table-absolute-row]',table),pinned=Number(active?.dataset.tableAbsoluteRow);
+      if(active?.parentElement===body&&Number.isSafeInteger(pinned)&&pinned>=0&&pinned<rowCount)retained.push(pinned);
+    }
+    if(requestedRow!==undefined)retained.push(requestedRow);
+    let cursor=0;
+    const desired:HTMLTableRowElement[]=[];
+    for(const index of tableWindowIndices(first,end,retained,connectedSpans)){
+      if(index>cursor)desired.push(spacer(cursor,index));
+      let row=rows.get(index);
+      if(!row){row=renderRow(index);row.dataset.tableAbsoluteRow=String(index);row.setAttribute('aria-rowindex',String(index+1));rows.set(index,row);}
+      desired.push(row);cursor=index+1;
+    }
+    if(cursor<rowCount)desired.push(spacer(cursor,rowCount));
+    const wanted=new Set(desired);
+    for(const row of Array.from(body.rows))if(!wanted.has(row))row.remove();
+    for(const [index,row] of rows)if(!wanted.has(row))rows.delete(index);
+    for(const [key,row] of spacers)if(!wanted.has(row))spacers.delete(key);
+    orderTableWindow(body,desired);
+    onRowsChanged?.();
+    viewport.dataset.tableWindow=String(first)+'-'+end;
+    viewport.dispatchEvent(new CustomEvent('structured-table-window-changed',{bubbles:true}));
+  };
+  const request=()=>{if(pending)return;pending=true;requestAnimationFrame(()=>repaint());};
+  viewport.addEventListener('scroll',request,{passive:true});
+  viewport.addEventListener('structured-table-layout-changed',request);
+  viewport.addEventListener('structured-table-resize-finished',request);
+  viewport.addEventListener('structured-table-scroll-snapshot',event=>{(event as CustomEvent).detail.measured=[...measuredRows];});
+  viewport.addEventListener('structured-table-scroll-restored',event=>{
+    const {anchor,measured=[],columnLayout,layoutWidth}=(event as CustomEvent).detail||{},index=anchor&&rowIndex?.get(anchor.id);
+    if(index===undefined){repaint();return;}
+    const sameLayout=columnLayout===viewport.dataset.tableColumnLayout&&layoutWidth===viewport.clientWidth;
+    for(const [id,value] of sameLayout?measured:[]){const position=rowIndex?.get(id);if(position!==undefined&&initialHeights[position]===value.initial){heights[position]=value.height;measuredRows.set(id,value);}}
+    calculateOffsets();
+    viewport.scrollTop=offsets[index]+anchor.offset;
+    repaint(index,false);
+    const row=rows.get(index);
+    if(row)viewport.scrollTop+=(row.getBoundingClientRect().top-viewport.getBoundingClientRect().top)/tableLayoutScale(viewport)-viewport.clientTop+anchor.offset;
+    repaint(index,false);
+  });
+  viewport.addEventListener('structured-table-reveal-row',event=>{
+    const index=Number((event as CustomEvent).detail?.index);
+    if(Number.isSafeInteger(index)&&index>=0&&index<rowCount){viewport.scrollTop=offsets[index];repaint(index);}
+  });
+  body.closest('table')?.setAttribute('aria-rowcount',String(rowCount));
+  repaint();request();
+}
+
+export function captureStructuredTableScroll(root:ParentNode){
+  return [...root.querySelectorAll<HTMLElement>('[data-structured-table] > .structured-table-viewport')]
+    .filter(viewport=>viewport.scrollTop!==0||viewport.scrollLeft!==0)
+    .map(viewport=>{
+      const scale=tableLayoutScale(viewport),top=viewport.getBoundingClientRect().top+viewport.clientTop*scale;
+      const row=viewport.scrollTop>0&&[...viewport.querySelectorAll<HTMLElement>(':scope > table > tbody > tr[data-table-absolute-row]')]
+        .find(candidate=>candidate.getBoundingClientRect().bottom>top);
+      const anchor=row?{id:row.dataset.tableRow!,offset:(top-row.getBoundingClientRect().top)/scale}:undefined;
+      const measurement={measured:[] as Array<[string,{height:number;initial:number}]>};
+      if(anchor)viewport.dispatchEvent(new CustomEvent('structured-table-scroll-snapshot',{detail:measurement}));
+      return {id:viewport.parentElement!.dataset.structuredTable!,top:viewport.scrollTop,inline:Math.abs(viewport.scrollLeft),anchor,measured:measurement.measured,columnLayout:viewport.dataset.tableColumnLayout,layoutWidth:viewport.clientWidth};
+    });
+}
+
+export function restoreStructuredTableScroll(root:ParentNode,positions:ReturnType<typeof captureStructuredTableScroll>){
+  for(const {id,top,inline,anchor,measured,columnLayout,layoutWidth} of positions){
+    const viewport=root.querySelector<HTMLElement>('[data-structured-table="'+CSS.escape(id)+'"] > .structured-table-viewport');
+    if(!viewport)continue;
+    viewport.scrollTop=top;
+    viewport.scrollLeft=inline*(getComputedStyle(viewport).direction==='rtl'?-1:1);
+    viewport.dispatchEvent(new CustomEvent('structured-table-scroll-restored',{detail:{anchor,measured,columnLayout,layoutWidth}}));
+  }
+}
+
+/** Reveal every table-cell scope along one canonical block trail. The DOM
+ * contains only visible rows, so it cannot determine the target's logical index. */
+export function revealStructuredTablePath(root:ParentNode,path:StructuredBlock[],revealToggle?:(block:StructuredBlock)=>boolean){
+  for(let position=0;position+1<path.length;position++){
+    const table=path[position],cell=path[position+1];
+    if(table.type==='toggle'&&revealToggle&&!revealToggle(table))return false;
+    if(!table.table||!cell.cell)continue;
+    const host=root.querySelector<HTMLElement>('[data-structured-table="'+CSS.escape(table.id)+'"]');
+    if(!host)return false;
+    if(host.querySelector('[data-table-cell-scope="'+CSS.escape(cell.id)+'"]'))continue;
+    const row=table.table.rows.findIndex(item=>item.id===cell.cell!.rowId);
+    const column=table.table.columns.findIndex(item=>item.id===cell.cell!.columnId);
+    if(row<0||column<0)return false;
+    const viewport=host.querySelector(':scope > .structured-table-viewport');
+    viewport?.dispatchEvent(new CustomEvent('structured-table-reveal-row',{detail:{index:row}}));
+    viewport?.dispatchEvent(new CustomEvent('structured-table-reveal-column',{detail:{index:column}}));
+  }
+  return true;
+}
