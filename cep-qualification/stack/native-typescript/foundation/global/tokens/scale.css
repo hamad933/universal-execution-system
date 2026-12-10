@@ -1,0 +1,35 @@
+/* UIScalePolicyOwner application-chrome consumers only. Values are projected by ui-scale.ts. */
+[data-cep-ui-scale-scope] {
+  font-size: var(--cep-ui-font-size);
+}
+[data-cep-ui-scale-scope] [data-cep-ui-toolbar] {
+  min-block-size: var(--cep-ui-toolbar-height);
+  gap: var(--cep-ui-gap);
+  padding-inline: var(--cep-ui-inline-padding);
+}
+[data-cep-ui-scale-scope] [data-cep-ui-control] {
+  min-block-size: var(--cep-ui-control-height);
+  padding-inline: var(--cep-ui-inline-padding);
+  border-radius: var(--cep-ui-radius);
+  font-size: var(--cep-ui-font-size);
+}
+[data-cep-ui-scale-scope] [data-cep-ui-pane] {
+  padding: var(--cep-ui-block-padding) var(--cep-ui-inline-padding);
+  gap: var(--cep-ui-pane-gutter);
+}
+[data-cep-ui-scale-scope] [data-cep-ui-pane="left"] {
+  inline-size: var(--cep-ui-left-pane-width);
+}
+[data-cep-ui-scale-scope] [data-cep-ui-pane="right"] {
+  inline-size: var(--cep-ui-right-pane-width);
+}
+[data-cep-ui-scale-scope] [data-cep-ui-icon] {
+  inline-size: var(--cep-ui-icon-size);
+  block-size: var(--cep-ui-icon-size);
+}
+[data-cep-ui-scale-scope] [data-cep-ui-resize-handle] {
+  inline-size: var(--cep-ui-pane-resize-handle);
+}
+
+/* Keep the scaled wide right handle adjacent to its pane within the donor track. */
+body[data-responsive-band="wide"] [data-cep-ui-scale-scope] #rightResizer{justify-self:end}

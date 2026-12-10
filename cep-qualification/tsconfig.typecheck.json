@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "noEmit": true,
+    "strict": false,
+    "skipLibCheck": true,
+    "types": [],
+    "allowJs": false,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": ["stack/native-typescript/**/*.ts"],
+  "exclude": ["stack/native-typescript/tests/**", "stack/native-typescript/model-tests.ts", "dist/**", "reference-donor/**", "node_modules/**"]
+}

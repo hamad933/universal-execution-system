@@ -1,0 +1,2 @@
+# UES qualification checkout must preserve all pinned source bytes.
+cep-qualification/** -text

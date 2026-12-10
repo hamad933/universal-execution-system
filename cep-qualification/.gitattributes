@@ -1,2 +1,10 @@
-# Qualification mirror is byte-exact; never normalize its source files.
-* -text
+# Byte-stable governed presentation carrier and generated outputs on all hosts.
+# Git for Windows core.autocrlf must not rewrite immutable LF content.
+stack/native-typescript/foundation/presentation-carrier/CEP_LIBRARY_EDITOR_EXECUTABLE_BLUEPRINT_v1.2.17_ACCEPTED_DESIGN_REFERENCE.html -text
+dist/index.html -text
+dist/foundation/donor.css -text
+# Migration SHA-256 checksums are computed from literal SQL source bytes.
+stack/local-runtime/persistence/*.sql -text
+# Preserve the exact npm-distributed Marked assets across Windows checkouts.
+dist/vendor/marked/LICENSE -text
+dist/vendor/marked/marked.mjs -text
