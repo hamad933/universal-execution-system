@@ -1,6 +1,6 @@
 {
-  "commit": "1b88cc665c220a68c2d1db66438d8ad524d955d4",
-  "tree": "dcc828393b2d399f3192e0fb9d828a8bcd593d7a",
+  "commit": "8377ef2c26c5a58572bafc5fec1c92c4767e03db",
+  "tree": "a16de3117da5b5f4cd65d4eda9034c85d993ec5a",
   "files": [
     {
       "path": ".env.example",
@@ -1844,8 +1844,8 @@
     },
     {
       "path": "scripts/owner-placement-cdp-proof.mjs",
-      "blob": "4f57c13e19c785f2221ddcc0b41c9ca5938c536f",
-      "size": 10773
+      "blob": "b50c2274644031c9c54e5f3fe3bad43193681ca6",
+      "size": 11796
     },
     {
       "path": "scripts/owner-qualified-reference-cdp-proof.mjs",

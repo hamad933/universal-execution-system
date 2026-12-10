@@ -31,11 +31,13 @@ async function prepareDrag(kind){
  a.selection.clear();a.transact('Isolated containment proof',doc=>{doc.blocks=[source,target];});render();await frame();root().focus({preventScroll:true});document.getSelection()?.removeAllRanges();await frame();
  const r=root(),row=r.querySelector('[data-structured-block-id="'+CSS.escape(source.id)+'"]'),handle=row?.querySelector('[data-structured-block-handle=true]'),parent=kind==='table-cell'?r.querySelector('[data-table-cell-scope="'+CSS.escape(targetId)+'"],[data-table-cell="'+CSS.escape(targetId)+'"]'):r.querySelector('[data-structured-block-id="'+CSS.escape(targetId)+'"]'),body=kind==='table-cell'?parent:parent?.querySelector(':scope > .blockcontent > .blockbody,:scope > .structured-block-main > [data-structured-editable],:scope > .structured-block-main > .structured-block-content')||parent;
  if(!handle||!body)throw Error('CONTAINMENT_MOUNT:'+kind);
- row.scrollIntoView({block:'nearest',inline:'nearest'});await frame();
+ row.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});await frame();
+ if(!window.__placement.noteId){const scroll=r.closest('#docScroll'),rail=document.querySelector('#centerPane>.centerrail');if(scroll&&rail&&scroll.getBoundingClientRect().top+1<rail.getBoundingClientRect().bottom)throw Error('PANE_RAIL_SCROLLPORT_OVERLAP:'+JSON.stringify({rail:rail.getBoundingClientRect().toJSON(),scroll:scroll.getBoundingClientRect().toJSON()}));}
  const point=(el,vertical=.5)=>{const b=el.getBoundingClientRect();for(const frac of [.5,.65,.35,.8,.2]){const x=b.left+b.width*frac,y=b.top+b.height*vertical,hit=document.elementFromPoint(x,y);if(hit&&(hit===el||el.contains(hit)))return {x,y};}throw Error('CONTAINMENT_HIT:'+kind+':'+el.outerHTML.slice(0,150)+':'+JSON.stringify({rect:b.toJSON(),hits:document.elementsFromPoint(b.left+b.width/2,b.top+b.height/2).slice(0,5).map(n=>n.outerHTML.slice(0,200)),pointer:getComputedStyle(el).pointerEvents}));};
  window.__placement.current={source:source.id,target:targetId,before:a.snapshot(),kind,handle,body,point};return {hover:point(row.querySelector(':scope > .blockcontent > .blockbody')||row)};
 }
 async function dragCoordinates(){const p=window.__placement;await p.frame();return {from:p.current.point(p.current.handle),to:p.current.point(p.current.body)};}
+async function currentDropPoint(){const p=window.__placement;await p.frame();const c=p.current,point=c.point(c.body),hit=document.elementFromPoint(point.x,point.y);return {point,hit:hit?.outerHTML.slice(0,160),rect:c.body.getBoundingClientRect().toJSON()};}
 async function verifyDrag(stage){
  const {a,root,current}=window.__placement,p=current;
  if(stage==='preview'){const target=JSON.parse(root().dataset.structuredDropTarget||'null');if(target?.parentId!==p.target||target.index!==0||!root().querySelector('[data-structured-drop-valid=true]'))throw Error('CONTAINMENT_PREVIEW:'+p.kind+':'+JSON.stringify(target)+':'+root().dataset.structuredDropReason);return target;}
@@ -63,7 +65,8 @@ export async function runPlacement({run,call,navigate,chord,escape,seedStructure
    }
    const kinds=surface==='library'?['paragraph','h2','h3','bullet','number','toggle','callout','quote','code','reference','table-cell']:['paragraph','toggle','table-cell'];
    for(const kind of kinds){if(remainingOnly&&surface==='learn'&&kind==='paragraph')continue;const prepared=await run(prepareDrag,kind);await call('Input.dispatchMouseEvent',{type:'mouseMoved',...prepared.hover});const g=await run(dragCoordinates);await call('Input.dispatchMouseEvent',{type:'mouseMoved',...g.from});await call('Input.dispatchMouseEvent',{type:'mousePressed',...g.from,button:'left',buttons:1,clickCount:1});for(let i=1;i<=6;i++)await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:g.from.x+(g.to.x-g.from.x)*i/6,y:g.from.y+(g.to.y-g.from.y)*i/6,button:'left',buttons:1});
-    await run(verifyDrag,'preview');await call('Input.dispatchMouseEvent',{type:'mouseReleased',...g.to,button:'left',buttons:0,clickCount:1});
+    let end=g.to;for(let attempt=0;attempt<4;attempt++){const live=await run(currentDropPoint);if(Math.hypot(live.point.x-end.x,live.point.y-end.y)<1)break;console.log('PASS_DRAG_LIVE_TARGET_REACQUISITION',JSON.stringify({surface,locale,kind,previous:end,current:live}));end=live.point;await call('Input.dispatchMouseEvent',{type:'mouseMoved',...end,button:'left',buttons:1});}
+    await run(verifyDrag,'preview');await call('Input.dispatchMouseEvent',{type:'mouseReleased',...end,button:'left',buttons:0,clickCount:1});
     console.log('PASS_FIRST_CHILD',JSON.stringify({surface,locale,...await run(verifyDrag,'commit')}));
    }
   }
