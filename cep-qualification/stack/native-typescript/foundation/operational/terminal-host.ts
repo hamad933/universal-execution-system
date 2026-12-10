@@ -1,0 +1,203 @@
+import {productText as T} from '../global/preferences/language-policy.js';
+import {XtermOperationalTerminalRenderer} from './xterm-renderer.js';
+import {WindowMotion} from '../window-motion.js';
+import {TERMINAL_RENDERER_PORT_CONTRACT} from './terminal-renderer-port.js';
+export {TERMINAL_RENDERER_PORT_CONTRACT} from './terminal-renderer-port.js';
+import {normalizeOperationalTerminalState,operationalInputAvailability,operationalStateData} from './presentation.js';
+let clipboardHostSequence=0;
+const html=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+
+export const OPERATIONAL_TERMINAL_HOST_CONTRACT=Object.freeze({
+  id:'OperationalTerminalPresentationHost',version:'1.0.0',compatibility:'SEMVER',
+  scope:'PRESENTATION_AND_INPUT_FORWARDING_ONLY',commandInterpretation:false,outputFabrication:false
+});
+export function mintOperationalInputInvocationId(prefix:string){
+  if(!['operational-ui','operational-xterm'].includes(prefix))throw Error('OPERATIONAL_INVOCATION_PREFIX_INVALID');
+  if(typeof globalThis.crypto?.randomUUID!=='function')throw Error('OPERATIONAL_INVOCATION_IDENTITY_UNAVAILABLE');
+  return `${prefix}-${globalThis.crypto.randomUUID()}`;
+}
+
+export class DomOperationalTerminalRenderer {
+  id = 'DomOperationalTerminalRenderer';
+  contract = TERMINAL_RENDERER_PORT_CONTRACT;
+  kind = 'DOM_FALLBACK';
+  constructor(){this.id='DomOperationalTerminalRenderer';this.contract=TERMINAL_RENDERER_PORT_CONTRACT;this.kind='DOM_FALLBACK';}
+  descriptor(){return {id:this.id,kind:this.kind,contract:this.contract};}
+  render({session,provider,prompt}){
+    const state=normalizeOperationalTerminalState(provider,session),lines=Array.isArray(session?.lines)?session.lines:[];
+    const log=lines.length?lines.map(line=>`<div class="terminal-entry"><div class="terminal-command">${html(prompt)} ${html(line.command)}</div><pre>${html(line.output)}</pre></div>`).join(''):`<p class="terminal-help">${html(provider.help||'No provider output yet.')}</p>`;
+    return `<div class="terminal-state"><span class="state-token" data-state="${html(operationalStateData(state.state))}" role="status" aria-live="polite">${html(state.label)}</span>${state.detail?`<span>${html(state.detail)}</span>`:''}</div><div class="terminal-output" role="log" aria-label="${html(provider.label||provider.id||'Runtime')} output" tabindex="0" dir="ltr" data-terminal-state="${html(state.state)}">${log}</div>`;
+  }
+}
+
+const resizeHandle=(edge,style,cursor,visual=false)=>`<div ${visual?'class="window-resize" ':''}data-operational-resize="${edge}" role="separator" tabindex="0" aria-label="Resize operational window ${edge}" style="${style};cursor:${cursor};touch-action:none;z-index:6"></div>`;
+const resizeHandles=()=>[
+  resizeHandle('left','position:absolute;left:0;top:12px;bottom:12px;width:8px','ew-resize'),
+  resizeHandle('right','position:absolute;right:0;top:12px;bottom:12px;width:8px','ew-resize'),
+  resizeHandle('top','position:absolute;top:0;left:12px;right:12px;height:8px','ns-resize'),
+  resizeHandle('bottom','position:absolute;bottom:0;left:12px;right:12px;height:8px','ns-resize'),
+  resizeHandle('top-left','position:absolute;left:0;top:0;width:14px;height:14px','nwse-resize'),
+  resizeHandle('top-right','position:absolute;right:0;top:0;width:14px;height:14px','nesw-resize'),
+  resizeHandle('bottom-left','position:absolute;left:0;bottom:0;width:14px;height:14px','nesw-resize'),
+  resizeHandle('bottom-right','position:absolute;right:0;bottom:0;width:18px;height:18px','nwse-resize',true)
+].join('');
+
+/**
+ * Visible host for OperationalSessionOwner. It owns no command semantics or runtime
+ * truth. Raw input is forwarded unchanged to the injected RuntimeAdapter route and
+ * output is always re-read from OperationalSessionOwner -> RuntimeAdapter.
+ */
+export class OperationalTerminalHost {
+  mounting:Promise<any>=Promise.resolve();
+  root = null;
+  owner = null;
+  routeInput = null;
+  inputAvailability = null;
+  routeResize = null;
+  routeRestart = null;
+  sessionRouter = null;
+  onError = null;
+  onGeometryRequest = null;
+  onDetachRequest = null;
+  onActionsRequest = null;
+  renderer = new XtermOperationalTerminalRenderer();
+  clipboardCommandIds:string[]=[];
+  invocation = 0;
+  lastError = '';
+  readOnly = false;
+  readOnlyReason = 'Read-only presentation';
+  returnFocus = null;
+  motion = null;
+  motionListeners = null;
+  retainedPanels = new Map<string,HTMLElement>();
+  constructor(root,owner,{routeInput=null,inputAvailability=null,routeResize=null,routeRestart=null,onError=null,onGeometryRequest=null,onDetachRequest=null,onActionsRequest=null,sessionRouter=null,renderer=null}={}){
+    if(!root||typeof root!=='object')throw Error('TERMINAL_HOST_ROOT_REQUIRED');
+    if(!owner||owner.owner!=='OperationalSessionOwner')throw Error('TERMINAL_HOST_OWNER_REQUIRED');
+    this.root=root;this.owner=owner;this.sessionRouter=sessionRouter;this.inputAvailability=inputAvailability;this.routeInput=typeof routeInput==='function'?routeInput:null;this.routeResize=typeof routeResize==='function'?routeResize:null;this.routeRestart=typeof routeRestart==='function'?routeRestart:null;this.onError=typeof onError==='function'?onError:()=>{};this.onGeometryRequest=typeof onGeometryRequest==='function'?onGeometryRequest:null;this.onDetachRequest=typeof onDetachRequest==='function'?onDetachRequest:null;this.onActionsRequest=typeof onActionsRequest==='function'?onActionsRequest:null;
+    this.renderer=renderer||new XtermOperationalTerminalRenderer();if(typeof this.renderer.render!=='function')throw Error('TERMINAL_RENDERER_PORT_REQUIRED');
+    const rendererKind=this.renderer.descriptor?.().kind||this.renderer.kind;
+    if(rendererKind!=='XTERM_JS'&&!String(rendererKind||'').startsWith('TEST_'))throw Error('TERMINAL_PRODUCT_RENDERER_MUST_BE_XTERM');
+    this.invocation=0;this.lastError='';this.readOnly=false;this.returnFocus=null;
+    // Bind the shared motion kernel to THIS host's session owner, including embedded terminals.
+    const doc=root.ownerDocument;
+    if(doc?.addEventListener&&root.addEventListener){
+      root.__operationalMotionDispose?.();
+      this.motionListeners=new AbortController();const signal=this.motionListeners.signal;
+      root.dataset.operationalMotionOwner='OperationalTerminalHost';
+      this.motion=new WindowMotion(target=>{
+        const element=target?.nodeType===1?target:target?.parentElement;
+        if(!root.contains(element)||element.closest('button,input,select,textarea,a,[contenteditable="true"]'))return null;
+        const edge=element.closest('[data-operational-resize]'),drag=element.closest('[data-operational-drag]');
+        // A native scrollbar gesture belongs to the scrolling header. Only its
+        // actual title is a drag handle; empty overflow track stays operable.
+        if(!edge&&drag&&!element.closest('[data-terminal-drag-handle]'))return null;
+        if(!edge&&!drag||owner.snapshot().chrome.placement!=='floating')return null;
+        const tab=owner.activeTab();if(!tab)return null;
+        const binding=owner.motionBinding(tab.presentationId,root,{resizeEdge:edge?.dataset.operationalResize||null});
+        if(binding){const commit=binding.commit;binding.commit=receipt=>{commit?.(receipt);this.render();};}return binding;
+      });
+      root.addEventListener('contextmenu',event=>{const target=(event.target as HTMLElement).closest?.<HTMLElement>('[data-xterm-presentation]');if(!target)return;const f=(globalThis as any).CEPFoundation,logical=target.dataset.xtermPresentation,entry=this.renderer.instances?.get(logical);if(!entry?.term.hasSelection()||!f?.workspace)return;this.bindClipboardCommands();event.preventDefault();event.stopPropagation();const token=this.renderer.selectionToken(logical);f.workspace.menu(this.clipboardCommandIds,event.clientX,event.clientY,{invoker:target,contextProvider:()=>({logicalPresentationId:logical,terminalSelectionToken:token})});},{signal});
+      root.addEventListener('pointerdown',event=>this.motion.down(event),{signal});
+      doc.addEventListener('pointermove',event=>this.motion.move(event),{signal});
+      doc.addEventListener('pointerup',event=>this.motion.up(event),{signal});
+      doc.addEventListener('pointercancel',()=>this.motion.cancel('pointercancel'),{signal});
+      root.addEventListener('lostpointercapture',()=>this.motion.cancel('lostpointercapture'),{signal});
+      doc.defaultView?.addEventListener('blur',()=>this.motion.cancel('window-blur'),{signal});
+      doc.addEventListener('keydown',event=>{if(this.motion.active&&event.key!=='Escape'){event.preventDefault();event.stopImmediatePropagation();}},{capture:true,signal});
+      doc.addEventListener('keydown',event=>{if(event.key==='Escape'&&this.motion.cancel()){event.preventDefault();event.stopImmediatePropagation();}},{capture:true,signal});
+      doc.defaultView?.addEventListener('resize',()=>{if(this.motion.active)this.motion.cancel('viewport-resize');owner.refreshGeometry();this.render();},{signal});
+      const chromeObserver=new MutationObserver(()=>{if(root.isConnected)this.render();});chromeObserver.observe(doc.documentElement,{attributes:true,attributeFilter:['lang','dir']});
+      root.__operationalMotionDispose=()=>{this.motion.cancel('dispose');this.motionListeners.abort();chromeObserver.disconnect();};
+    }
+  }
+  bindClipboardCommands(){const f=(globalThis as any).CEPFoundation;if(!f?.registry)return;if(!this.clipboardCommandIds.length){const id=this.root.id||('terminal-'+(++clipboardHostSequence));this.clipboardCommandIds=['terminal.copy.'+id,'terminal.copyPlain.'+id];}
+    for(const [index,id] of this.clipboardCommandIds.entries())if(!f.registry.commands.has(id))f.registry.register(id,'OperationalSessionOwner',index?T('نسخ كنص عادي','Copy as plain text'):T('نسخ منسق','Copy formatted'),payload=>this.copySelection(index===1,payload),()=>this.renderer.instances?.get(this.logicalActive())?.term.hasSelection()||T('حدد نصًا من الطرفية أولًا','Select terminal text first'));
+  }
+  logicalActive(){return this.sessionRouter?.()?.logicalId(this.owner.activePresentationId)||this.owner.activePresentationId;}
+  async copySelection(plainOnly=false,payload:any={}){try{const copied=await this.renderer.copySelection?.(payload.logicalPresentationId||this.logicalActive(),{plainOnly,token:payload.terminalSelectionToken??null});return {ok:!!copied?.plain,...copied};}catch(error){this.onError(error);return {ok:false,code:error.message};}}
+  dispose(){this.root.__operationalMotionDispose?.();this.renderer.dispose?.();}
+  rendererDescriptor(){return this.renderer.descriptor?.()||{id:this.renderer.id||'TerminalRenderer',kind:this.renderer.kind||'CUSTOM',contract:TERMINAL_RENDERER_PORT_CONTRACT};}
+  captureReturnFocus(target=globalThis.document?.activeElement){if(target&&target!==globalThis.document?.body)this.returnFocus=target;return this.returnFocus;}
+  _restoreFocus(){const target=this.returnFocus;if(target?.isConnected)queueMicrotask(()=>target.focus());}
+  setReadOnly(readOnly,{render=true,reason=null}:{render?:boolean;reason?:string}={}){this.readOnly=!!readOnly;if(reason)this.readOnlyReason=reason;if(render)this.render();return this.readOnly;}
+  _inputState(tab){if(this.readOnly)return {enabled:false,reason:this.readOnlyReason};const value=this.inputAvailability?.(tab);return value&&typeof value==='object'?value:{enabled:value!==false,reason:''};}
+  _sessionPanel(tab){
+    let session,unavailable='';
+    try{session=this.owner.readRuntimeSession(tab.presentationId)}catch(error){unavailable=String(error?.message||error)}
+    const provider=this.owner.providerDescriptor(tab.providerId)||{},identity=tab.runtimeIdentity||{},input=this._inputState(tab),readOnly=!input.enabled;
+    if(!session)return `<section class="terminal-session" data-session-panel="${html(tab.presentationId)}"><p class="state-token" data-state="error" role="status" data-runtime-unavailable>Unavailable · ${html(unavailable||'Runtime session unavailable')}</p></section>`;
+    const prompt=this.owner.runtimePrompt(tab.presentationId),availability=readOnly?input:operationalInputAvailability(provider,session);
+    const presentation=this.renderer.render({session,provider,prompt,presentationId:tab.presentationId,logicalPresentationId:this.sessionRouter?.()?.logicalId(tab.presentationId)||tab.presentationId,identity,readOnly});
+    const restart=Array.isArray(provider.capabilities)&&provider.capabilities.includes('runtime.restart')?`<button class="btn" type="button" data-terminal-restart="${html(tab.presentationId)}">${T('إعادة الاتصال','Restart session')}</button>`:'';
+    const legacyForm=this.renderer.kind==='XTERM_JS'?'':`<form data-terminal-form="${html(tab.presentationId)}"><label>${html(provider.inputLabel||'Input')} <input name="command" aria-label="Command for ${html(identity.deviceOrToolId||tab.runtimeSessionId)}" autocomplete="off" spellcheck="false" dir="ltr" ${availability.enabled?'':'disabled'}></label><button class="btn" type="submit" ${availability.enabled?'':'disabled'}>Run</button>${availability.enabled?'':`<span role="status" data-input-unavailable>${html(availability.reason)}</span>`}</form>`;
+    return `<section class="terminal-session" data-session-panel="${html(tab.presentationId)}" data-runtime-session="${html(identity.sessionId||tab.runtimeSessionId)}" data-run-id="${html(identity.runId||'')}" data-device-id="${html(identity.deviceOrToolId||'')}" data-epoch="${html(identity.epoch??'')}">${presentation}${readOnly?`<p data-input-unavailable role="status">${html(input.reason)}</p>`:''}${restart}${legacyForm}</section>`;
+  }
+  _tabLabel(tab){try{const session=this.owner.readRuntimeSession(tab.presentationId);return session?.profile?.label||session?.label||tab.runtimeIdentity?.deviceOrToolId||tab.runtimeSessionId;}catch{return T('جلسة غير متاحة','Unavailable session');}}
+  _focusTab(presentationId){presentationId=this.sessionRouter?.()?.logicalId(presentationId)||presentationId;queueMicrotask(()=>this.root.querySelector(`[data-tab="${CSS.escape(presentationId)}"]`)?.focus({preventScroll:true}));}
+  _focusInput(presentationId){queueMicrotask(()=>this.root.querySelector(`[data-terminal-form="${CSS.escape(presentationId)}"] input`)?.focus());}
+  _visibleTabs(snapshot){if(snapshot.chrome.layout==='split'){const index=snapshot.tabs.findIndex(tab=>tab.presentationId===snapshot.activePresentationId),start=Math.max(0,Math.min(index-1,snapshot.tabs.length-2));return snapshot.tabs.slice(start,start+2);}return snapshot.tabs.filter(tab=>tab.presentationId===snapshot.activePresentationId);}
+  _keyboardResize(edge,key){
+    if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key))return false;
+    const step=20,g=this.owner.snapshot().chrome.geometry,next={...g};
+    if(key==='ArrowLeft'){if(edge.includes('left')){next.x-=step;next.width+=step}else if(edge.includes('right'))next.width-=step;else return false;}
+    if(key==='ArrowRight'){if(edge.includes('left')){next.x+=step;next.width-=step}else if(edge.includes('right'))next.width+=step;else return false;}
+    if(key==='ArrowUp'){if(edge.includes('top')){next.y-=step;next.height+=step}else if(edge.includes('bottom'))next.height-=step;else return false;}
+    if(key==='ArrowDown'){if(edge.includes('top')){next.y+=step;next.height-=step}else if(edge.includes('bottom'))next.height+=step;else return false;}
+    this.owner.setGeometry(next);this.render();return true;
+  }
+  closePresentation(){this.owner.closeChrome();this.render();this._restoreFocus();return this.owner.snapshot();}
+  render({focusTab=null,focusInput=null,revealTab=false}={}){
+    if(this.motion?.active)return this.owner.snapshot();
+    this.bindClipboardCommands();
+    const stripOffsets=new Map([...this.root.querySelectorAll('.operational-head,.session-tabs')].map(strip=>[strip.className,strip.scrollLeft]));
+    const activeElement=this.root.ownerDocument?.activeElement,preservedInput=this.root.contains(activeElement)?activeElement?.closest?.('[data-xterm-presentation]')?.getAttribute('data-xterm-presentation'):null;focusInput=focusInput||preservedInput;
+    this.sessionRouter?.()?.normalizeActive?.();const snapshot=this.owner.snapshot(),active=snapshot.tabs.find(tab=>tab.presentationId===snapshot.activePresentationId)||null,minimized=snapshot.chrome.lifecycle==='minimized',floating=snapshot.chrome.placement==='floating';
+    this.root.className='operational-host';this.root.hidden=snapshot.chrome.lifecycle==='closed';this.root.dataset.lifecycle=snapshot.chrome.lifecycle;this.root.dataset.placement=snapshot.chrome.placement;this.root.dataset.layout=snapshot.chrome.layout;this.root.dataset.mode=floating?'float':snapshot.chrome.layout==='split'?'split':'dock';this.root.dataset.readOnly=String(this.readOnly);this.root.dataset.sessionOwner=this.owner.owner;this.root.dataset.renderer=this.rendererDescriptor().id;
+    if(floating)Object.assign(this.root.style,{left:`${snapshot.chrome.geometry.x}px`,top:`${snapshot.chrome.geometry.y}px`,width:`${snapshot.chrome.geometry.width}px`,height:`${snapshot.chrome.geometry.height}px`});else{this.root.removeAttribute('style');this.root.style.setProperty('--operational-dock-height',snapshot.chrome.geometry.height+'px');}
+    const router=this.sessionRouter?.(),logicalTabs=router?.logicalTabs(snapshot.tabs)||snapshot.tabs,logicalId=id=>router?.logicalId(id)||id,actualId=id=>router?.presentationFor(id)||id;
+    const visible=this._visibleTabs({...snapshot,tabs:logicalTabs});
+    for(const node of this.root.querySelectorAll('[data-session-panel]'))this.retainedPanels.set(logicalId(node.dataset.sessionPanel),node);
+    const liveIds=new Set(snapshot.tabs.map(t=>logicalId(t.presentationId)));for(const [id,panel] of this.retainedPanels)if(!liveIds.has(id)){panel.remove();this.retainedPanels.delete(id);this.renderer.release?.(id);}
+    this.root.innerHTML=`<header class="operational-head" data-operational-drag dir="${globalThis.document?.documentElement.dir||'ltr'}"><span data-terminal-drag-handle title="${T('اسحب لتحريك الطرفية','Drag to move terminal')}" aria-label="${T('مقبض تحريك الطرفية','Terminal drag handle')}" style="cursor:move;padding:6px">⠿</span>${[[-1,'step-tab','←',T('السابق','Back')],[1,'step-tab','→',T('التالي','Next')],[-1,'reorder','⇤',T('تقديم التبويب','Earlier')],[1,'reorder','⇥',T('تأخير التبويب','Later')]].map(([delta,action,icon,label])=>`<button class="btn" type="button" data-${action}="${delta}" title="${label}" aria-label="${label}">${icon}</button>`).join('')}<span data-provider-count>${snapshot.providerAttachments.length} ${T('موفر متصل','provider attachment(s)')}</span>${this.readOnly?'<span class="state-token" data-state="read-only" role="status">Read only</span>':''}<button class="btn" type="button" data-placement="bottom" aria-pressed="${!floating&&snapshot.chrome.layout==='single'}">${T('إرساء','Dock')}</button><button class="btn" type="button" data-placement="floating" aria-pressed="${floating&&snapshot.chrome.layout==='single'}">${T('عائم','Float')}</button><button class="btn" type="button" data-layout="split" aria-pressed="${snapshot.chrome.layout==='split'}">${T('تقسيم','Split')}</button><button class="btn" type="button" data-terminal-copy title="Ctrl+Shift+C">${T('نسخ منسق','Copy formatted')}</button><button class="btn" type="button" data-terminal-copy-plain>${T('نص عادي','Plain text')}</button><button class="btn" type="button" data-terminal-font="-1" aria-label="${T('تصغير خط الطرفية','Smaller terminal font')}">A−</button><button class="btn" type="button" data-terminal-font="1" aria-label="${T('تكبير خط الطرفية','Larger terminal font')}">A+</button><button class="btn" type="button" data-geometry>${T('تحريك / حجم','Move / Resize')}</button><button class="btn" type="button" data-pin aria-pressed="${snapshot.chrome.pinned===true}">${T('تثبيت','Pin')}</button><button class="btn" type="button" data-detach-window aria-label="Open the owning Runs surface in a separate window while preserving this terminal context">${T('نافذة','Separate')}</button>${this.onActionsRequest?`<button class="btn" type="button" data-terminal-actions>${T('إجراءات التشغيل','Run actions')}</button>`:''}<button class="btn" type="button" data-chrome="minimize">${minimized?T('استعادة','Restore'):T('تصغير','Minimize')}</button><button class="btn" type="button" data-chrome="close" aria-label="Close session presentation">×</button></header><div role="tablist" class="session-tabs" aria-label="Operational session tabs">${logicalTabs.map(tab=>{const identity=tab.runtimeIdentity||{},tabId=logicalId(tab.presentationId);return `<span class="session-tab"><button class="btn" type="button" role="tab" tabindex="${tabId===logicalId(snapshot.activePresentationId)?'0':'-1'}" aria-selected="${tabId===logicalId(snapshot.activePresentationId)}" data-tab="${html(tabId)}">${html(this._tabLabel(tab))}${router?` <small data-terminal-mode title="${html(this.owner.providerDescriptor(tab.providerId)?.runtimeTruth==='WINDOWS_CONPTY'?T('PowerShell على Windows المحلي','Local Windows PowerShell'):T('محاكاة داخلية','Internal simulation'))}">${this.owner.providerDescriptor(tab.providerId)?.runtimeTruth==='WINDOWS_CONPTY'?'PS':'SIM'}</small>`:''}</button><button class="btn" type="button" data-close-tab="${html(tabId)}" aria-label="Close ${html(identity.deviceOrToolId||tab.runtimeSessionId)} tab">×</button></span>`}).join('')}</div>${this.lastError?`<p class="state-token" data-state="error" role="alert" data-runtime-error>${html(this.lastError)}</p>`:''}<div class="terminal-route-status" data-terminal-route-status hidden></div><div class="session-body" ${minimized?'hidden':''}>${visible.length?visible.map(tab=>this._sessionPanel(tab)).join(''):'<p>No attached session.</p>'}</div>${floating&&active?resizeHandles():''}`;
+    const body=this.root.querySelector('.session-body'),visibleIds=new Set(visible.map(t=>logicalId(t.presentationId)));
+    for(const placeholder of this.root.querySelectorAll('[data-session-panel]')){const id=logicalId(placeholder.dataset.sessionPanel),retained=this.retainedPanels.get(id);if(retained&&!placeholder.querySelector('[data-xterm-presentation]')){retained.replaceWith(placeholder);this.retainedPanels.set(id,placeholder);this.renderer.release?.(id);}else if(retained){for(const attr of placeholder.attributes)retained.setAttribute(attr.name,attr.value);const status=placeholder.querySelector('.terminal-state'),old=retained.querySelector('.terminal-state');if(status&&old)old.replaceWith(status);retained.querySelector(':scope>[data-input-unavailable]')?.remove();const notice=placeholder.querySelector(':scope>[data-input-unavailable]');if(notice)retained.append(notice);placeholder.replaceWith(retained);}else this.retainedPanels.set(id,placeholder);}
+    for(const [id,panel] of this.retainedPanels){panel.hidden=!visibleIds.has(id);if(panel.parentElement!==body)body.append(panel);}
+    // Reattaching retained DOM must not leave a live native input unfocused
+    // while asynchronous renderer reconciliation waits for its output queue.
+    if(preservedInput&&activeElement?.isConnected&&!minimized&&!this.root.hidden&&(activeElement as HTMLElement).closest('[data-session-panel]')?.getAttribute('aria-hidden')!=='true')(activeElement as HTMLElement).focus({preventScroll:true});
+
+    const routeStatus=this.root.querySelector('[data-terminal-route-status]');if(router&&active){const identity=router.identity(active.presentationId),logical=router.logicalId(active.presentationId);routeStatus.title=JSON.stringify(identity);
+      const activeTab=this.root.querySelector('[data-tab="'+CSS.escape(logical)+'"]');if(activeTab)activeTab.title=JSON.stringify(identity);
+      if(identity.target.kind==='LOCAL_WINDOWS'&&router.simulationFor(active.presentationId)){const back=document.createElement('button');back.type='button';back.className='btn';back.textContent='SIM';back.title=T('العودة إلى المحاكاة','Return to simulation');back.setAttribute('aria-label',back.title);back.dataset.returnSimulation='true';back.onclick=()=>router.returnToSimulation();activeTab?.parentElement?.append(back);}
+      const failure=router.failures?.get(logical);if(failure){routeStatus.hidden=false;const output=document.createElement('output');output.dataset.terminalRouteError='true';output.setAttribute('role','alert');output.textContent=failure;routeStatus.append(output);const retry=document.createElement('button');retry.type='button';retry.className='btn';retry.textContent=T('إعادة محاولة PowerShell','Retry PowerShell');retry.dataset.retryRealRoute='true';retry.onclick=()=>router.requestReal(active.presentationId);routeStatus.append(retry);}}
+    this.root.querySelectorAll('[data-tab]').forEach(button=>{button.onclick=()=>{this.owner.selectTab(actualId(button.dataset.tab));this.render({focusTab:button.dataset.tab,revealTab:true})};button.onkeydown=event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const tabs=logicalTabs,current=tabs.findIndex(tab=>logicalId(tab.presentationId)===button.dataset.tab),next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(current+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;this.owner.selectTab(tabs[next].presentationId);this.render({focusTab:tabs[next].presentationId,revealTab:true})}});
+    this.root.querySelectorAll('[data-close-tab]').forEach(button=>button.onclick=()=>{if(router)router.closeLogical(button.dataset.closeTab);else this.owner.closeTab(button.dataset.closeTab);const next=this.owner.activeTab()?.presentationId||null;this.render({focusTab:next});if(!next)this._restoreFocus()});
+    const activeLogicalIndex=logicalTabs.findIndex(t=>logicalId(t.presentationId)===logicalId(snapshot.activePresentationId));for(const button of (this.root.querySelectorAll('[data-step-tab],[data-reorder]') as NodeListOf<HTMLButtonElement>)){const delta=Number(button.dataset.stepTab||button.dataset.reorder);button.disabled=activeLogicalIndex<0||(delta<0?activeLogicalIndex===0:activeLogicalIndex===logicalTabs.length-1);if(document.documentElement.dir==='rtl')button.style.transform='scaleX(-1)';}
+    this.root.querySelectorAll('[data-step-tab]').forEach(button=>button.onclick=()=>{const index=logicalTabs.findIndex(t=>logicalId(t.presentationId)===logicalId(snapshot.activePresentationId)),tab=logicalTabs[(index+Number(button.dataset.stepTab)+logicalTabs.length)%logicalTabs.length];if(tab){this.owner.selectTab(tab.presentationId);this.render({focusTab:tab.presentationId,revealTab:true})}});
+    this.root.querySelectorAll('[data-reorder]').forEach(button=>button.onclick=()=>{const id=this.owner.activeTab()?.presentationId;if(id){if(router)router.reorderLogical(id,Number(button.dataset.reorder));else this.owner.reorderTab(id,Number(button.dataset.reorder));}this.render({focusTab:id})});
+    this.root.querySelector('[data-chrome="minimize"]')?.addEventListener('click',()=>{if(this.owner.snapshot().chrome.lifecycle==='minimized')this.owner.restoreChrome();else this.owner.minimizeChrome();this.render({focusTab:this.owner.activeTab()?.presentationId||null})});
+    this.root.querySelector('[data-terminal-actions]')?.addEventListener('click',event=>this.onActionsRequest(event.currentTarget));
+    this.root.querySelector('[data-chrome="close"]')?.addEventListener('click',()=>this.closePresentation());
+    for(const strip of this.root.querySelectorAll('.operational-head,.session-tabs')){
+      strip.scrollLeft=stripOffsets.get(strip.className)||0;
+      strip.tabIndex=0;strip.setAttribute('aria-label',T('أدوات الطرفية؛ التمرير أفقيًا','Terminal controls; scroll horizontally'));
+      strip.addEventListener('wheel',event=>{if(strip.scrollWidth<=strip.clientWidth)return;const delta=event.deltaX||event.deltaY;if(!delta)return;event.preventDefault();strip.scrollBy({left:delta*(event.deltaX?1:getComputedStyle(strip).direction==='rtl'?-1:1)});},{passive:false});
+      strip.addEventListener('keydown',event=>{if(event.target!==strip||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();if(event.key==='Home')strip.scrollLeft=0;else if(event.key==='End')strip.scrollLeft=getComputedStyle(strip).direction==='rtl'?-strip.scrollWidth:strip.scrollWidth;else strip.scrollBy({left:event.key==='ArrowLeft'?-100:100});});
+    }
+    this.root.querySelectorAll('[data-placement]').forEach(button=>button.onclick=()=>{this.owner.setLayout('single');this.owner.setPlacement(button.dataset.placement);this.render({focusTab:this.owner.activeTab()?.presentationId||null})});
+    this.root.querySelector('[data-layout="split"]')?.addEventListener('click',()=>{try{if(logicalTabs.length<2)throw Error('OPERATIONAL_SPLIT_REQUIRES_SECOND_TAB');this.owner.setPlacement('bottom');this.owner.setLayout('split');this.lastError=''}catch(error){this.lastError=String(error?.message||error);this.onError(error)}this.render({focusTab:this.owner.activeTab()?.presentationId||null})});
+    for(const button of this.root.querySelectorAll('[data-terminal-copy],[data-terminal-copy-plain]')){button.addEventListener('pointerdown',event=>event.preventDefault());button.onclick=()=>this.copySelection(button.hasAttribute('data-terminal-copy-plain'));}
+    this.root.querySelectorAll('[data-terminal-font]').forEach(button=>button.onclick=()=>this.renderer.setFontSize?.(this.renderer.fontSize+Number(button.dataset.terminalFont)));
+    this.root.querySelector('[data-geometry]')?.addEventListener('click',()=>this.onGeometryRequest?.(this.owner.snapshot().chrome.geometry));
+    this.root.querySelector('[data-pin]')?.addEventListener('click',()=>{this.owner.setPinned(!this.owner.snapshot().chrome.pinned);this.render({focusTab:this.owner.activeTab()?.presentationId||null})});
+    this.root.querySelector('[data-detach-window]')?.addEventListener('click',async()=>{try{const result=await (this.onDetachRequest?this.onDetachRequest(this.owner.activeTab()):this.owner.detachWindow());if(result?.ok===false)this.onError(Error(result.code||'DETACH_UNAVAILABLE'));this.render({focusTab:this.owner.activeTab()?.presentationId||null})}catch(error){this.onError(error)}});
+    this.root.querySelectorAll('[data-terminal-restart]').forEach(button=>button.onclick=async()=>{const presentationId=button.dataset.terminalRestart,tab=this.owner.tab(presentationId);try{if(!this.routeRestart)throw Error('TERMINAL_RESTART_ROUTE_UNAVAILABLE');await this.routeRestart({presentationId,runtimeSessionId:tab?.runtimeSessionId,providerId:tab?.providerId});this.lastError='';this.render({focusTab:presentationId})}catch(error){this.lastError=String(error?.message||error);this.onError(error);this.render({focusTab:presentationId})}});
+    this.root.querySelectorAll('form[data-terminal-form]').forEach(form=>form.onsubmit=async event=>{event.preventDefault();const input=form.elements.command,raw=String(input.value??''),tab=this.owner.tab(form.dataset.terminalForm);if(!raw.trim()||form.dataset.sending==='true')return;form.dataset.sending='true';try{if(!this.routeInput)throw Error('TERMINAL_INPUT_ROUTE_UNAVAILABLE');const receipt=await this.routeInput({presentationId:form.dataset.terminalForm,runtimeSessionId:tab?.runtimeSessionId,runtimeIdentity:tab?.runtimeIdentity,rawInput:raw,invocationId:mintOperationalInputInvocationId('operational-ui')});if(receipt?.ok!==true)throw Error(receipt?.code||'INPUT_ACKNOWLEDGMENT_REQUIRED');this.lastError='';if(input.value===raw)input.value='';}catch(error){this.lastError=String(error?.message||error);this.onError(error);}finally{form.dataset.sending='false';input.focus({preventScroll:true});}});
+    this.root.querySelectorAll('[data-operational-resize]').forEach(handle=>handle.addEventListener('keydown',event=>{if(this._keyboardResize(handle.dataset.operationalResize,event.key)){event.preventDefault();event.stopPropagation()}}));
+    const mounts=[];for(const tab of visible){let session=null;try{session=this.owner.readRuntimeSession(tab.presentationId)}catch{}const provider=this.owner.providerDescriptor(tab.providerId)||{};if(session&&typeof this.renderer.mount==='function')mounts.push(this.renderer.mount({root:this.root,session,provider,prompt:this.owner.runtimePrompt(tab.presentationId),focus:!!focusInput&&logicalId(focusInput)===logicalId(tab.presentationId),providerRuntime:this.owner.providerRuntime?.(tab.providerId)||null,presentationId:tab.presentationId,logicalPresentationId:logicalId(tab.presentationId),readOnly:!this._inputState(tab).enabled,onReturnSimulation:()=>this.sessionRouter?.()?.returnToSimulation(tab.presentationId),routeInput:input=>{if(!this._inputState(this.owner.tab(input.presentationId)).enabled)return {ok:false,code:'READ_ONLY_PRESENTATION'};const t=this.owner.tab(input.presentationId);return this.routeInput?.({...input,runtimeSessionId:t?.runtimeSessionId,runtimeIdentity:t?.runtimeIdentity,invocationId:input.invocationId||mintOperationalInputInvocationId('operational-xterm')})},routeResize:size=>{const t=this.owner.tab(size.presentationId);return this.routeResize?.({...size,runtimeSessionId:t?.runtimeSessionId})}}).catch(error=>{this.lastError=String(error?.message||error);this.onError(error)}))}
+    this.mounting=Promise.all(mounts);
+    if(focusTab)focusTab=logicalId(focusTab);if(revealTab&&focusTab){const tab=this.root.querySelector(`[data-tab="${CSS.escape(focusTab)}"]`),strip=tab?.closest('.session-tabs');if(tab&&strip){const a=tab.getBoundingClientRect(),b=strip.getBoundingClientRect();if(a.left<b.left||a.right>b.right)strip.scrollLeft+=a.left<b.left?a.left-b.left:a.right-b.right;}}
+    if(focusTab)this._focusTab(focusTab);if(focusInput)this._focusInput(focusInput);
+    return snapshot;
+  }
+}
