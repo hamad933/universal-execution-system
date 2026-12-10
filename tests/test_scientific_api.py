@@ -83,6 +83,22 @@ class ScientificApiTests(unittest.TestCase):
             self.assertEqual(parse_qs(urlsplit(transport.requests[0][1]).query)["email"], ["test@example.invalid"])
             self.assertNotIn("test@example.invalid", json.dumps(result))
 
+    def test_configured_semantic_scholar_key_is_used_but_not_returned(self):
+        with patch.dict(os.environ, {"SEMANTIC_SCHOLAR_API_KEY": "sample-test-key"}):
+            transport = FixtureTransport(response({"externalIds": {"DOI": self.doi}}))
+            result = retrieve("semantic-scholar", doi=self.doi, transport=transport)
+            self.assertEqual(transport.requests[0][2]["headers"]["x-api-key"], "sample-test-key")
+            self.assertNotIn("sample-test-key", json.dumps(result))
+
+    def test_provider_echoed_credential_is_not_returned(self):
+        with patch.dict(os.environ, {"UNPAYWALL_EMAIL": "contact@example.invalid"}):
+            for echoed in ("contact@example.invalid", "contact%40example.invalid"):
+                with self.subTest(echoed=echoed):
+                    transport = FixtureTransport(response({"doi": self.doi, "echo": echoed}))
+                    with self.assertRaisesRegex(ProtocolError, "echoed request credential") as exc:
+                        retrieve("unpaywall", doi=self.doi, transport=transport)
+                    self.assertNotIn(echoed, str(exc.exception))
+
     def test_empty_search_is_valid_but_distinct(self):
         result = retrieve("semantic-scholar", query="no matches", transport=FixtureTransport(response({"data": []})))
         self.assertEqual(result["returned_count"], 0)

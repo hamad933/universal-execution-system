@@ -29,7 +29,25 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ues-exchange"
           python -m ues.scientific_api --provider crossref --doi 10.1371/journal.pcbi.1003285 --output "$RUNNER_TEMP/ues-exchange/crossref.json"
           python -m ues.scientific_api --provider openalex --doi 10.1371/journal.pcbi.1003285 --output "$RUNNER_TEMP/ues-exchange/openalex.json" || echo 'OpenAlex unavailable; see structured result'
+      - name: Validate Semantic Scholar access
+        env:
+          SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
+        run: |
+          if [ -n "$SEMANTIC_SCHOLAR_API_KEY" ]; then
+            echo 'Semantic Scholar: configured API key'
+          else
+            echo 'Semantic Scholar: anonymous request'
+          fi
           python -m ues.scientific_api --provider semantic-scholar --doi 10.1371/journal.pcbi.1003285 --output "$RUNNER_TEMP/ues-exchange/semantic-scholar.json" || echo 'Semantic Scholar unavailable; see structured result'
+      - name: Validate Unpaywall access
+        env:
+          UNPAYWALL_EMAIL: ${{ secrets.UNPAYWALL_EMAIL }}
+        run: |
+          if [ -z "$UNPAYWALL_EMAIL" ]; then
+            printf '%s\n' '{"status":"SKIPPED","provider":"unpaywall","reason":"UNPAYWALL_EMAIL not configured"}' > "$RUNNER_TEMP/ues-exchange/unpaywall.json"
+          else
+            python -m ues.scientific_api --provider unpaywall --doi 10.1371/journal.pcbi.1003285 --output "$RUNNER_TEMP/ues-exchange/unpaywall.json" || echo 'Unpaywall unavailable; see structured result'
+          fi
       - name: Test dependency installation and deterministic computation
         run: |
           python -m venv "$RUNNER_TEMP/ues-dependency-test"

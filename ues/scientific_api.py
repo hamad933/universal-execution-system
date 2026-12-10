@@ -8,7 +8,7 @@ import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, quote_plus, urlencode
 
 from .providers.base import (ProtocolError, ProviderError, RetryPolicy, UrllibTransport,
                              read_json_with_retries)
@@ -72,6 +72,20 @@ def retrieve(provider: str, *, query: str | None = None, doi: str | None = None,
                                  sleeper=sleeper, operation=f"science.{provider}.read")
     if not isinstance(data, dict):
         raise ProtocolError("expected JSON object", operation=f"science.{provider}.read")
+    # Provider responses may be published as workflow artifacts. Never return
+    # a response which echoes the actual configured request credential.
+    credential_name = {
+        "crossref": "CROSSREF_MAILTO",
+        "openalex": "OPENALEX_API_KEY",
+        "semantic-scholar": "SEMANTIC_SCHOLAR_API_KEY",
+        "unpaywall": "UNPAYWALL_EMAIL",
+    }[provider]
+    credential = os.environ.get(credential_name)
+    if credential:
+        serialized = json.dumps(data, ensure_ascii=False)
+        variants = {credential, quote(credential, safe=""), quote_plus(credential, safe="")}
+        if any(value in serialized for value in variants):
+            raise ProtocolError("provider response echoed request credential", operation=f"science.{provider}.read")
     if provider == "crossref":
         message = data.get("message")
         observed = message.get("DOI") if isinstance(message, dict) else None
