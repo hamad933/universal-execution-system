@@ -4,7 +4,7 @@ on:
     inputs:
       stage:
         type: choice
-        options: [dependencies, provider, http, mounted, ack-matrix]
+        options: [dependencies, provider, http, mounted, ack-matrix, snapshot, build]
         default: mounted
       residual_case:
         type: choice
@@ -36,7 +36,7 @@ jobs:
         shell: pwsh
         run: node cep-dependency-scan.mjs
       - name: Install exact runtime packages
-        if: inputs.stage != 'dependencies'
+        if: inputs.stage != 'dependencies' && inputs.stage != 'snapshot'
         working-directory: cep-qualification
         shell: pwsh
         run: npm ci --prefer-offline --no-audit --no-fund
@@ -61,3 +61,34 @@ jobs:
         run: |
           node cep-qualification/ues-mounted-proof.mjs $env:CEP_CASE
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Pack exact staged CEP source and proof files
+        if: inputs.stage == 'snapshot'
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:GITHUB_WORKSPACE 'cep-qualification'
+          if (Test-Path "$root\database\cep.sqlite") { throw 'Unexpected database custody' }
+          git status --porcelain
+          git archive --format=zip --output="$env:RUNNER_TEMP\cep-qualification-source.zip" HEAD cep-qualification
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-FileHash "$env:RUNNER_TEMP\cep-qualification-source.zip" -Algorithm SHA256
+      - name: Return staged exact source archive
+        if: inputs.stage == 'snapshot'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cep-qualification-source
+          path: ${{ runner.temp }}/cep-qualification-source.zip
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build the exact staged Product with deterministic outputs
+        if: inputs.stage == 'build'
+        working-directory: cep-qualification
+        shell: powershell
+        run: |
+          & .\scripts\build.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $changes = @(git status --porcelain=v1 --untracked-files=normal -- dist stack)
+          if ($changes.Count -gt 0) {
+            $changes | ForEach-Object { Write-Host $_ }
+            throw 'DETERMINISTIC_PRODUCT_BUILD_MISMATCH'
+          }
+          Write-Host 'PASS_UES_DETERMINISTIC_PRODUCT_BUILD'
