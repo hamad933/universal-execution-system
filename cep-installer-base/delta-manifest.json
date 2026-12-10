@@ -1,8 +1,8 @@
 {
   "baselineMain": "6f0377aaac76782b4d59cf8ae8fe463db0c6493b",
   "baselineTree": "e5bf0de13a7a94863d877133729b4dab7f185076",
-  "targetMain": "924bab6a395a5b5082a0941df8bb2087681806ee",
-  "targetTree": "8d3eba77c37fc408b3517584a5b81fa33d18c651",
+  "targetMain": "3bd852b21b8bf82c6c402b9b043fd64d7b33e40b",
+  "targetTree": "3c3979a87df14dbee7fbfd0f1a1360e3127875ce",
   "files": [
     {
       "path": "dist/adapters/audit.js",
@@ -87,6 +87,12 @@
       "beforeBlob": "1330b9759116dcfdf3fadc90aadc513787584453",
       "afterBlob": "232d926d6805763be5ebf6458f69603a1df8c089",
       "afterBytes": 368727
+    },
+    {
+      "path": "dist/foundation/extensions.css",
+      "beforeBlob": "c5e40b84e8840da39e9116a31cf7019e909c0068",
+      "afterBlob": "c08cdc4da4099c36f163ceab14936f82542c5de3",
+      "afterBytes": 117590
     },
     {
       "path": "dist/foundation/global/clipboard-custody.js",
@@ -453,6 +459,12 @@
       "beforeBlob": "8b3cad3f04f29ceee73d6c50832eec248d6441b0",
       "afterBlob": "db318de28bb60fb55032e34081ea1f53598c0820",
       "afterBytes": 371424
+    },
+    {
+      "path": "stack/native-typescript/foundation/extensions.css",
+      "beforeBlob": "c5e40b84e8840da39e9116a31cf7019e909c0068",
+      "afterBlob": "c08cdc4da4099c36f163ceab14936f82542c5de3",
+      "afterBytes": 117590
     },
     {
       "path": "stack/native-typescript/foundation/global/clipboard-custody.ts",

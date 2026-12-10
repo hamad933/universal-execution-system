@@ -4,7 +4,7 @@ on:
     inputs:
       stage:
         type: choice
-        options: [dependencies, provider, http, mounted, ack-matrix, snapshot, build, light-qualification, installer-snapshot, integrated]
+        options: [dependencies, provider, http, mounted, ack-matrix, snapshot, build, light-qualification, installer-snapshot, installer-final, integrated]
         default: mounted
       residual_case:
         type: choice
@@ -36,7 +36,7 @@ jobs:
         shell: pwsh
         run: node cep-dependency-scan.mjs
       - name: Install exact runtime packages
-        if: inputs.stage != 'dependencies' && inputs.stage != 'snapshot'
+        if: inputs.stage != 'dependencies' && inputs.stage != 'snapshot' && inputs.stage != 'installer-final'
         working-directory: cep-qualification
         shell: pwsh
         run: npm ci --prefer-offline --no-audit --no-fund
@@ -121,6 +121,21 @@ jobs:
         with:
           name: cep-installer-base
           path: ${{ runner.temp }}/cep-installer-base.zip
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Qualify exact cumulative offline installer on Windows
+        if: inputs.stage == 'installer-final'
+        shell: pwsh
+        run: |
+          node cep-final-installer-package.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Return only the qualified cumulative PowerShell installer
+        if: inputs.stage == 'installer-final'
+        uses: actions/upload-artifact@v4
+        with:
+          name: CEP-final-offline-installer
+          path: cep-final-delivery/*.ps1
           if-no-files-found: error
           retention-days: 7
 
