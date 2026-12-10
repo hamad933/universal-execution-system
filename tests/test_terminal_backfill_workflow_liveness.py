@@ -69,7 +69,8 @@ class TerminalBackfillWorkflowLivenessTests(unittest.TestCase):
             "group: ues-terminal-result-watchdog\n      cancel-in-progress: false",
             self.text,
         )
-        self.assertIn('cron: "11,26,41,56 * * * *"', self.text)
+        self.assertIn("\non:\n  workflow_dispatch:\n", self.text)
+        self.assertNotIn("\n  schedule:", self.text)
 
 
 if __name__ == "__main__":

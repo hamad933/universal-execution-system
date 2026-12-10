@@ -22,18 +22,20 @@ class ParentControllerSingleTransportTests(unittest.TestCase):
         self.assertIn("parent-controller-execute:", text)
         self.assertNotIn("parent-controller-relay:", text)
         self.assertNotIn("createWorkflowDispatch", text)
-        self.assertNotIn("workflow_dispatch", text)
+        self.assertIn("\non:\n  workflow_dispatch:\n", text)
+        self.assertNotIn("\n  pull_request:", text)
         self.assertIn("needs: [core, parent-controller-preflight]", text)
         self.assertIn("needs.core.result == 'success'", text)
 
-    def test_current_manual_describes_one_path_and_no_manual_handoff(self):
+    def test_current_manual_records_paused_automatic_path(self):
         text = MANUAL.read_text(encoding="utf-8")
         self.assertIn("Status: CURRENT operator contract", text)
+        self.assertIn("Automatic ingress is paused", text)
         self.assertIn("one automatic Parent Controller transport path", text)
         self.assertIn("Validate Universal Core exact-head core PASS", text)
         self.assertIn("read-only Parent Controller preflight", text)
         self.assertIn("authority-gated execute job", text)
-        self.assertIn("no manual comment", text)
+        self.assertIn("does not launch the legacy pipeline", text)
         self.assertIn("no workflow dispatch", text)
         self.assertIn("OPEN / DRAFT / DO NOT MERGE", text)
 

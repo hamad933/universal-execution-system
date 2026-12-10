@@ -13,9 +13,13 @@ A lean, extensible execution-control framework for safe, fast, recoverable, and 
 - Repository-native commands remain authoritative; the universal layer provides semantic command names.
 - Parent Controllers should operate at project-intent level; UES should hide routine provider/control plumbing rather than expose it to the Owner.
 
+## Current execution mode
+
+Automatic workflow starts remain paused (the existing September 23, 2026 stop). The checked-in workflow definitions use only explicit `workflow_dispatch`. Dispatch a supported operation when needed; a push, PR update, comment, schedule, or provider event is not an execution request. Some preserved legacy jobs still require their original event payload and will skip under manual dispatch; they are dormant, not repaired manual routes. The cloud exchange validation and core CI can be dispatched directly. Existing authority and post-state checks remain in force. Historical automatic-transport design descriptions below and in older docs are not active operating instructions.
+
 ## Parent Controller / Jules automation
 
-UES-AUTO-V2 keeps the Parent Controller above the automation layer while Jules executes behind UES. The preferred low-friction path for ChatGPT Parent Controllers is the dedicated trusted persistent `ues-parent-control` queue: the Controller reconstructs fresh project Current Authority, submits one structured request, and UES handles exact runtime binding, lifecycle reconciliation, guarded Jules generation, duplicate/UNKNOWN safety, StateStore accounting, and provider readback.
+UES-AUTO-V2 keeps the Parent Controller above the automation layer while Jules executes behind UES. Before the automatic-execution pause, the preferred low-friction path for ChatGPT Parent Controllers was the dedicated trusted persistent `ues-parent-control` queue: the Controller reconstructs fresh project Current Authority, submits one structured request, and UES handles exact runtime binding, lifecycle reconciliation, guarded Jules generation, duplicate/UNKNOWN safety, StateStore accounting, and provider readback.
 
 The queue is transport only. It cannot grant project authority, and it never bypasses the existing Current Authority, task-budget, exact source/ref/SHA, idempotency, provider-readback, or Stop-Gate controls. Its persisted request is non-secret control data only; legacy `ues-control` remains separate for v1 format-fix signaling.
 
@@ -42,6 +46,10 @@ The primary operator rule is simple: live GitHub state is authoritative, and an 
 ## Repository-native cloud execution
 
 The isolated CEP_RELEASE route uses authenticated GitHub Actions MCP and the target repository's own Windows runner. It does not replace the existing CEP/Jules adapter. See [`docs/REPOSITORY_NATIVE_CLOUD_EXECUTION.md`](docs/REPOSITORY_NATIVE_CLOUD_EXECUTION.md) for the bounded plan/receipt protocol.
+
+## Repository-native cloud exchange
+
+See [Cloud Exchange](docs/CLOUD_EXCHANGE.md) for optional verified artifact transfer, offline Git bundle restoration, and scholarly metadata client validation. Existing execution and authority routes remain unchanged.
 
 ## Start here
 

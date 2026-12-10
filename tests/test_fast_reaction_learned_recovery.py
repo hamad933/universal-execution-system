@@ -239,10 +239,10 @@ class RecoveryCatalogTests(unittest.TestCase):
         self.assertEqual(result["action"], "PARENT_ADJUDICATE_UNSTRUCTURED_COMPLETED_REVIEW")
         self.assertFalse(result["external_effect"])
 
-    def test_shared_lineage_safety_net_is_five_minutes(self):
+    def test_shared_lineage_has_no_automatic_schedule(self):
         workflow = Path(".github/workflows/ues-bounded-existing-session.yml").read_text(encoding="utf-8")
-        self.assertIn('cron: "*/5 * * * *"', workflow)
-        self.assertNotIn('cron: "*/10 * * * *"', workflow)
+        self.assertIn("\non:\n  workflow_dispatch:\n", workflow)
+        self.assertNotIn("\n  schedule:", workflow)
 
 
 if __name__ == "__main__":

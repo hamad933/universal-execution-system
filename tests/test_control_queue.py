@@ -9,9 +9,9 @@ class ControlQueueSafetyTests(unittest.TestCase):
             ".github/workflows/exec-format-fix-control-queue.yml"
         ).read_text(encoding="utf-8")
 
-    def test_uses_trusted_control_pr_synchronize_signal(self):
-        self.assertIn("pull_request_target:", self.workflow)
-        self.assertIn("types: [synchronize]", self.workflow)
+    def test_manual_only_trigger_preserves_control_pr_binding(self):
+        self.assertIn("\non:\n  workflow_dispatch:\n", self.workflow)
+        self.assertNotIn("\n  pull_request_target:", self.workflow)
         self.assertIn("head.ref == 'ues-control'", self.workflow)
         self.assertIn("head.repo.full_name == github.repository", self.workflow)
 

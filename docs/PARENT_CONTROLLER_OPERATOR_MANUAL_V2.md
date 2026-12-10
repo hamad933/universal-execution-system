@@ -1,6 +1,8 @@
 # UES-AUTO-V2 — Parent Controller Operator Manual
 
-Status: CURRENT operator contract for low-friction Parent Controller operation.
+Status: CURRENT operator contract for authority and preserved Parent Controller design.
+
+**Automatic ingress is paused.** Since the September 23, 2026 stop, the workflow triggers are manual-only. The automatic queue pipeline described in sections 3 and 13 is retained as historical design, not an active execution route. Updating the queue does not launch the legacy pipeline. Manually dispatching `validate.yml` validates the selected source but skips PR-event-specific Parent Controller jobs. Use only a supported explicit manual operation with fresh Current Authority; do not reactivate event triggers or manufacture event payloads. A separate manual entry point would require its own implementation and verification.
 
 ## 1. Operating goal
 
@@ -32,7 +34,7 @@ The semantic request therefore contains a fresh `current_authority` object sourc
 
 ## 3. Single low-friction ingress
 
-The canonical Parent Controller path is:
+The preserved pre-pause Parent Controller path was:
 
 ```text
 fresh Project Current Authority
@@ -46,9 +48,9 @@ fresh Project Current Authority
 → StateStore/provider/project post-readback
 ```
 
-There is intentionally **one automatic Parent Controller transport path**. Legacy `pull_request_target`, manual comment wakeups, `workflow_run` relays, and cross-workflow `workflow_dispatch` handoffs are retired. `ues-control` remains a separate v1 format-fix mechanism and is not Parent Controller lifecycle ingress.
+The preserved design had **one automatic Parent Controller transport path**; it is not currently active. Legacy `pull_request_target`, manual comment wakeups, `workflow_run` relays, and cross-workflow `workflow_dispatch` handoffs are retired. `ues-control` remains a separate v1 format-fix mechanism and is not Parent Controller lifecycle ingress.
 
-The Parent Controller performs one semantic operation:
+In that preserved design the Parent Controller performed one semantic operation:
 
 ```text
 SUBMIT_AUTHORIZED_PROJECT_CYCLE
@@ -267,7 +269,7 @@ ues-parent-control
 └── .ues/parent-controller-request.json
 ```
 
-The PR stays OPEN / DRAFT / DO NOT MERGE. Each new project cycle replaces only the request file in one Owner-authored queue commit. The resulting PR validation is the complete automatic signal; no manual comment and no workflow dispatch is required.
+The PR stays OPEN / DRAFT / DO NOT MERGE. Each new project cycle replaces only the request file in one Owner-authored queue commit. Before the pause, the resulting PR validation was the complete automatic signal; no manual comment and no workflow dispatch was required. This historical signal no longer launches the pipeline.
 
 Do not merge the persistent control PR. It is transport state, not an integration candidate.
 

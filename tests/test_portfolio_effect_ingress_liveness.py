@@ -22,10 +22,12 @@ class PortfolioEffectIngressLivenessTests(unittest.TestCase):
         self.assertNotIn("github.event_name == 'push'", self.pre_matrix)
         self.assertNotIn("matrix.project", self.pre_matrix)
 
-    def test_schedule_and_push_are_recovery_only(self) -> None:
+    def test_automatic_recovery_triggers_are_paused(self) -> None:
         triggers = self.text.split("\npermissions:\n", 1)[0]
-        self.assertIn("\n  push:\n", triggers)
-        self.assertIn("\n  schedule:\n", triggers)
+        self.assertIn("\non:\n  workflow_dispatch:\n", triggers)
+        self.assertNotIn("\n  push:", triggers)
+        self.assertNotIn("\n  schedule:", triggers)
+        self.assertNotIn("\n  repository_dispatch:", triggers)
         self.assertIn("provider-observer-fallback:", self.text)
         self.assertIn("run: python -m ues.provider_observer_recovery", self.fallback_job)
         self.assertIn("github.event_name == 'schedule'", self.fallback_job)
