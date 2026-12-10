@@ -4,7 +4,7 @@ on:
     inputs:
       stage:
         type: choice
-        options: [dependencies, provider, http, mounted, ack-matrix, snapshot, build, light-qualification, installer-snapshot]
+        options: [dependencies, provider, http, mounted, ack-matrix, snapshot, build, light-qualification, installer-snapshot, integrated]
         default: mounted
       residual_case:
         type: choice
@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   cep:
-    if: github.actor == github.repository_owner
+    if: github.actor == github.repository_owner && inputs.stage != 'integrated'
     runs-on: windows-2025
     timeout-minutes: 25
     strategy:
@@ -123,3 +123,49 @@ jobs:
           path: ${{ runner.temp }}/cep-installer-base.zip
           if-no-files-found: error
           retention-days: 7
+
+  final-integrated:
+    if: github.actor == github.repository_owner && inputs.stage == 'integrated'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [build-provider, shared-http, formula-model, cell-placement, html-transfer, semantic-camera, semantic-camera-notes, semantic-camera-quick]
+    steps:
+      - name: Preserve exact source bytes
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Install exact runtime packages
+        working-directory: cep-qualification
+        shell: pwsh
+        run: npm ci --prefer-offline --no-audit --no-fund
+      - name: Verify exact source and qualify deterministic build
+        if: matrix.scope == 'build-provider'
+        working-directory: cep-qualification
+        shell: powershell
+        run: |
+          & .\scripts\build.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $changes = @(git status --porcelain=v1 --untracked-files=normal -- dist stack)
+          if ($changes.Count -gt 0) { $changes; throw 'DETERMINISTIC_PRODUCT_BUILD_MISMATCH' }
+          Write-Host 'PASS_UES_DETERMINISTIC_PRODUCT_BUILD'
+          node ues-provider-proof.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Actual shared HTTP SQLite and durable history
+        if: matrix.scope == 'shared-http'
+        shell: pwsh
+        run: node --expose-gc cep-qualification/ues-http-proof.mjs
+      - name: Integration-sensitive mounted Windows proof
+        if: matrix.scope != 'shared-http' && matrix.scope != 'build-provider'
+        shell: pwsh
+        env:
+          CEP_CASE: ${{ matrix.scope }}
+        run: node cep-qualification/ues-mounted-proof.mjs $env:CEP_CASE
