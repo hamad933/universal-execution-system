@@ -25,9 +25,8 @@ class U22AuthorityWorkflowTests(unittest.TestCase):
         effect_job = text.split("\n  rp-current-authority-cycle:\n", 1)[1]
         pre_matrix = effect_job.split("\n    strategy:\n", 1)[0]
 
-        self.assertIn("workflow_dispatch:", text)
-        self.assertIn("repository_dispatch:", text)
-        self.assertIn("types: [ues-rp-lifecycle-wakeup]", text)
+        self.assertIn("\non:\n  workflow_dispatch:\n", text)
+        self.assertNotIn("\n  repository_dispatch:", text)
         self.assertIn("current_authority_json:", text)
         self.assertIn("required: true", text)
         self.assertIn("max-parallel: 4", effect_job)
@@ -42,10 +41,11 @@ class U22AuthorityWorkflowTests(unittest.TestCase):
         self.assertNotIn("\n  push:", text)
         self.assertNotIn("pull_request_target", text)
 
-    def test_rp_readonly_runtime_runs_on_main_push_but_remains_authority_neutral(self):
+    def test_rp_readonly_runtime_is_manual_and_remains_authority_neutral(self):
         text = Path(".github/workflows/ues-rp-readonly-runtime.yml").read_text(encoding="utf-8")
-        self.assertIn("\n  push:\n    branches:\n      - main", text)
-        self.assertIn("\n  schedule:", text)
+        self.assertIn("\non:\n  workflow_dispatch:\n", text)
+        self.assertNotIn("\n  push:", text)
+        self.assertNotIn("\n  schedule:", text)
         self.assertIn('UES_CURRENT_AUTHORITY_JSON: ""', text)
         self.assertIn("project: [RP01, RP02, RP03, RP04]", text)
         self.assertNotIn("repository_dispatch", text)

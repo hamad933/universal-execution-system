@@ -5,14 +5,13 @@ import unittest
 
 
 class RPParallelWorkflowLivenessTests(unittest.TestCase):
-    def test_rp_effect_ingress_is_event_driven_and_all_projects_can_run_together(self):
+    def test_rp_effect_ingress_is_manual_and_all_projects_can_run_together(self):
         text = Path(".github/workflows/ues-rp-authority-lifecycle.yml").read_text(encoding="utf-8")
         effect_job = text.split("\n  rp-current-authority-cycle:\n", 1)[1]
         pre_matrix = effect_job.split("\n    strategy:\n", 1)[0]
 
-        self.assertIn("workflow_dispatch:", text)
-        self.assertIn("repository_dispatch:", text)
-        self.assertIn("types: [ues-rp-lifecycle-wakeup]", text)
+        self.assertIn("\non:\n  workflow_dispatch:\n", text)
+        self.assertNotIn("\n  repository_dispatch:", text)
         self.assertNotIn("\n  schedule:", text)
         self.assertNotIn("\n  push:", text)
         self.assertIn("max-parallel: 4", text)
@@ -50,7 +49,8 @@ class RPParallelWorkflowLivenessTests(unittest.TestCase):
         # account-global provider inventory is admitted at a bounded width.
         self.assertIn("max-parallel: 2", text)
         self.assertIn("group: ues-terminal-result-backfill-${{ matrix.project }}", text)
-        self.assertIn("\n  schedule:\n", text)
+        self.assertIn("\non:\n  workflow_dispatch:\n", text)
+        self.assertNotIn("\n  schedule:", text)
         self.assertNotIn("group: ues-project-lifecycle-${{ matrix.project }}", text)
 
 

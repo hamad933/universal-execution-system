@@ -7,9 +7,9 @@ class WorkflowRunBrokerSafetyTests(unittest.TestCase):
     def setUpClass(cls):
         cls.broker = Path('.github/workflows/exec-format-fix-broker.yml').read_text(encoding='utf-8')
 
-    def test_uses_trusted_default_branch_workflow_run(self):
-        self.assertIn('workflow_run:', self.broker)
-        self.assertIn('workflows: ["Validate Universal Core"]', self.broker)
+    def test_manual_only_trigger_preserves_workflow_run_checks(self):
+        self.assertIn("\non:\n  workflow_dispatch:\n", self.broker)
+        self.assertNotIn("\n  workflow_run:", self.broker)
         self.assertIn("github.event.workflow_run.event == 'pull_request'", self.broker)
         self.assertIn("github.event.workflow_run.conclusion == 'success'", self.broker)
         self.assertNotIn('pull_request_target', self.broker)

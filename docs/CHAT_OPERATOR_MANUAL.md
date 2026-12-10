@@ -2,6 +2,8 @@
 
 Status: operator contract for Universal Execution System v1.
 
+Current execution mode: automatic workflow starts remain paused. Use an explicit manual dispatch only for a verified supported operation. Legacy event-specific jobs may skip because their event payload is absent; do not treat a successful dispatch as proof of the requested effect. The existing exact-state and authority requirements remain unchanged.
+
 This document is written so a fresh ChatGPT chat can operate UES safely without depending on old chat history.
 
 ## 1. What UES is

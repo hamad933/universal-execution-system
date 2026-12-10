@@ -17,7 +17,8 @@ class ParentControllerInlinePipelineTests(unittest.TestCase):
     def test_cross_workflow_dispatch_receiver_is_retired(self):
         self.assertFalse(DISPATCH.exists())
         self.assertNotIn("createWorkflowDispatch", self.text)
-        self.assertNotIn("workflow_dispatch", self.text)
+        self.assertIn("\non:\n  workflow_dispatch:\n", self.text)
+        self.assertNotIn("\n  pull_request:", self.text)
 
     def test_parent_preflight_runs_independently_for_exact_control_pr(self):
         self.assertIn("parent-controller-preflight:", self.text)

@@ -9,9 +9,9 @@ class PrSignalBrokerSafetyTests(unittest.TestCase):
             ".github/workflows/exec-format-fix-pr-signal.yml"
         ).read_text(encoding="utf-8")
 
-    def test_uses_default_branch_pr_metadata_signal_only(self):
-        self.assertIn("pull_request_target:", self.workflow)
-        self.assertIn("types: [edited]", self.workflow)
+    def test_manual_only_trigger_preserves_pr_metadata_signal(self):
+        self.assertIn("\non:\n  workflow_dispatch:\n", self.workflow)
+        self.assertNotIn("\n  pull_request_target:", self.workflow)
         self.assertIn("UES_EXECUTE:", self.workflow)
 
     def test_signal_is_not_authority(self):
