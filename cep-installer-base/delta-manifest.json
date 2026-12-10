@@ -1,0 +1,704 @@
+{
+  "baselineMain": "6f0377aaac76782b4d59cf8ae8fe463db0c6493b",
+  "baselineTree": "e5bf0de13a7a94863d877133729b4dab7f185076",
+  "targetMain": "924bab6a395a5b5082a0941df8bb2087681806ee",
+  "targetTree": "8d3eba77c37fc408b3517584a5b81fa33d18c651",
+  "files": [
+    {
+      "path": "dist/adapters/audit.js",
+      "beforeBlob": "d8ebec161252a436ae20f6180c88a772d777795b",
+      "afterBlob": "029941c18143683ca1aa339d6c95e0113113dd5f",
+      "afterBytes": 35188
+    },
+    {
+      "path": "dist/adapters/context-learn-structured.js",
+      "beforeBlob": "748fe4625b60baee2c535c203c0eef88ac23d0b4",
+      "afterBlob": "f3709f0b269924a2805c53196885c9b92dfba438",
+      "afterBytes": 13269
+    },
+    {
+      "path": "dist/adapters/context-library-structured.js",
+      "beforeBlob": "b9775f2ba388388575d2d1670d0f7c4f199cd6ea",
+      "afterBlob": "9e3b2ea2148b897ceabdff55abdc9e9d9fab6f7f",
+      "afterBytes": 8460
+    },
+    {
+      "path": "dist/adapters/context-spatial.js",
+      "beforeBlob": "d07f59751f11c60dc95a21b855b2c828dddd1c57",
+      "afterBlob": "4f0e03643f575b23d9c09b14b376860f2a5aca02",
+      "afterBytes": 9001
+    },
+    {
+      "path": "dist/adapters/enterprise/domain.js",
+      "beforeBlob": "5890dfc20d0d03f150c4223dbcbb830a879faedb",
+      "afterBlob": "b1fd89c275f0d7c910304f4ec35059a81225a419",
+      "afterBytes": 58267
+    },
+    {
+      "path": "dist/adapters/labs/domain.js",
+      "beforeBlob": "04d4f595084b6c0f5732b9c0dd262bd998e44968",
+      "afterBlob": "5001fbfea6d2c53d735b8420b1a0e2dbc03afdf6",
+      "afterBytes": 51781
+    },
+    {
+      "path": "dist/adapters/organization-structure.js",
+      "beforeBlob": "b2563574075c6d7784a1008118d43ac0785a0482",
+      "afterBlob": "0b054d0a1394290eca111f78f4375d8f40c8001f",
+      "afterBytes": 52980
+    },
+    {
+      "path": "dist/adapters/persistence/domain-state-client.js",
+      "beforeBlob": "ca4a9cf71099bf1a9988e679910fdca6320b760b",
+      "afterBlob": "0d74307d195709308ad2bd408d62f7c34330e27e",
+      "afterBytes": 78037
+    },
+    {
+      "path": "dist/adapters/related-context-navigation.js",
+      "beforeBlob": "ec79900f29819e6fac648fd2aa3e06e76efe0f73",
+      "afterBlob": "87c11546b8e45865caf279b054384411db92479c",
+      "afterBytes": 3239
+    },
+    {
+      "path": "dist/adapters/scenarios/domain.js",
+      "beforeBlob": "93cd3bcaac30fa7c02db6340a58a98f2cb2532d1",
+      "afterBlob": "3c228c67fa5c0a590642ef2d8db0f14839f0876f",
+      "afterBytes": 44154
+    },
+    {
+      "path": "dist/adapters/structured-cross-history.js",
+      "beforeBlob": "8e16c221c69c6fc0ee220b5dce8042658cf3ebea",
+      "afterBlob": "2529f033bc04707219c675160bbac6d756c7d148",
+      "afterBytes": 10141
+    },
+    {
+      "path": "dist/adapters/structured-documents.js",
+      "beforeBlob": "76663c3c2d6cc1d5f27ccd200070403e29465149",
+      "afterBlob": "56c529288a86fd295daa7da892db66e8f9d58dba",
+      "afterBytes": 67049
+    },
+    {
+      "path": "dist/adapters/visualize/domain.js",
+      "beforeBlob": "bcb8986759eb958a740c248bd8aad125dda44225",
+      "afterBlob": "6a98cd9e6b6d3672b2e0591384d78f837b6555e7",
+      "afterBytes": 155744
+    },
+    {
+      "path": "dist/foundation/accepted-runtime.js",
+      "beforeBlob": "1330b9759116dcfdf3fadc90aadc513787584453",
+      "afterBlob": "232d926d6805763be5ebf6458f69603a1df8c089",
+      "afterBytes": 368727
+    },
+    {
+      "path": "dist/foundation/global/clipboard-custody.js",
+      "beforeBlob": "ecc49d48edee2b1b5d1ca41b4c6ded3efde10492",
+      "afterBlob": "0a26afbd4c0f28bc48110279e95274ad97b4ed00",
+      "afterBytes": 4953
+    },
+    {
+      "path": "dist/foundation/global/context-descriptor-contract.js",
+      "beforeBlob": "39925a22324af25e098aee785617d20f94823d1f",
+      "afterBlob": "ab76d6846ae0dc88be0881991a9979d66e448088",
+      "afterBytes": 6280
+    },
+    {
+      "path": "dist/foundation/global/context-inspector.js",
+      "beforeBlob": "b8f63ff0e9b705a3d642621f0cd9043da67fc1fd",
+      "afterBlob": "2dde71b24501d0079d94bb60dbc5a927ea54dbf0",
+      "afterBytes": 26594
+    },
+    {
+      "path": "dist/foundation/global/preferences/store.js",
+      "beforeBlob": "5769e79016c3f73fc42659776c71afc3c4367852",
+      "afterBlob": "455c96750b427988dcd90b6077c458434c360ea3",
+      "afterBytes": 33654
+    },
+    {
+      "path": "dist/foundation/notes/catalog.js",
+      "beforeBlob": "030a2d9cc605b9a11758b344234199acb025adc2",
+      "afterBlob": "3387ddfa0af4c8bb34fac05a506dc223b7a4754e",
+      "afterBytes": 111044
+    },
+    {
+      "path": "dist/foundation/notes/transfer-picker.js",
+      "beforeBlob": "1cfb71c13f9ca31c28b5e3b6019936848d6eb15a",
+      "afterBlob": "6d6061d4be4595ace424268c0b24197ed1c13f7e",
+      "afterBytes": 13977
+    },
+    {
+      "path": "dist/foundation/spatial/authored-actions.js",
+      "beforeBlob": "68d603f8c213186877c88f128e1e7711f8f6037a",
+      "afterBlob": "e219fb90bdf9c6514e4740019337bf141f41fc22",
+      "afterBytes": 16318
+    },
+    {
+      "path": "dist/foundation/spatial/clipboard-session.js",
+      "beforeBlob": "feb51fcf298276cd11e2e373b2d881d0caec471e",
+      "afterBlob": "adac40238fceafb4f53f712ec639c2d31e931adb",
+      "afterBytes": 7325
+    },
+    {
+      "path": "dist/foundation/spatial/collection-tools.js",
+      "beforeBlob": "3d27adaf17bf651f7330d02cacf44ef0470e404f",
+      "afterBlob": "c0fedb98e0acc6ba1fcd8efbc8647f120a1a3260",
+      "afterBytes": 25902
+    },
+    {
+      "path": "dist/foundation/spatial/collections.js",
+      "beforeBlob": "45bf37c77fd1378e1d9a7069ed309eee0e199ebe",
+      "afterBlob": "522449efd7ad6e63cc45a62af86ca8dfc95f6990",
+      "afterBytes": 9187
+    },
+    {
+      "path": "dist/foundation/spatial/contextual-tools.js",
+      "beforeBlob": "dbf11e0cb29b2443f91a0697f78bf1a9b1c23f28",
+      "afterBlob": "fc95a726b6a6e8829ba115491b62141a0d12409a",
+      "afterBytes": 100161
+    },
+    {
+      "path": "dist/foundation/spatial/duplicate-collection.js",
+      "beforeBlob": "9111c146422b6bc68d7adb8bdfb56fa4178b8443",
+      "afterBlob": "6b274a7a3071f46c058be18d3c330362a6815907",
+      "afterBytes": 6798
+    },
+    {
+      "path": "dist/foundation/spatial/interaction-kernel.js",
+      "beforeBlob": "148b6f01e616a8df5f3bbc7c859778134a0ea844",
+      "afterBlob": "5fd3c9e911f121250e5750573c19e8457a083f58",
+      "afterBytes": 27452
+    },
+    {
+      "path": "dist/foundation/spatial/structural-removal-history.js",
+      "beforeBlob": "d4b89fc43fad80d985db7b3ca2034fddf7694f81",
+      "afterBlob": "0b018e4e08b52860bfdbac7080cbd1920a8bd332",
+      "afterBytes": 2845
+    },
+    {
+      "path": "dist/foundation/spatial/working-presentation.js",
+      "beforeBlob": "4f4209a8f38240ac0f44cc8113f62408a5e7d6e6",
+      "afterBlob": "a364d3ef1e5597d9ff83efee679e5dc4d135cee4",
+      "afterBytes": 9475
+    },
+    {
+      "path": "dist/foundation/structured/action-surfaces/canonical-block-menu.js",
+      "beforeBlob": "72bb4a83fe88af2b026756c6523f44ca2acfa10e",
+      "afterBlob": "82a0e1800980c8888e19ae4fa02f725e0b4fc213",
+      "afterBytes": 18101
+    },
+    {
+      "path": "dist/foundation/structured/cell-clipboard.js",
+      "beforeBlob": "2fe8fa878d6993532f6768de0134ab6684c704b2",
+      "afterBlob": "8eec29dfd472ade3f6beb9920e95c7f343c26814",
+      "afterBytes": 19854
+    },
+    {
+      "path": "dist/foundation/structured/clipboard-intent.js",
+      "beforeBlob": "faa7cb3b07e95f62f2dabd4fc6fb25e404030528",
+      "afterBlob": "7013228d0c7afa44e3aa8b4fadca3b6a7c7e738e",
+      "afterBytes": 4299
+    },
+    {
+      "path": "dist/foundation/structured/clipboard-owner.js",
+      "beforeBlob": "9271fb47385d8f5a991ecf37876e267a2fef815b",
+      "afterBlob": "258785454f09622885db5a9bec81400c2eef0048",
+      "afterBytes": 65493
+    },
+    {
+      "path": "dist/foundation/structured/reference-route.js",
+      "beforeBlob": "ad65aa6cec42094a6df9aa917306ce615e60996f",
+      "afterBlob": "9f09a319c09708924403606cc9a8fbc74c9cc604",
+      "afterBytes": 18289
+    },
+    {
+      "path": "dist/foundation/structured/rich-content.js",
+      "beforeBlob": "d144f236d6cae53c44196160539f061e7fb85d45",
+      "afterBlob": "4d8e5cebd33bcff2eab6e081b3c9731d3cbb1870",
+      "afterBytes": 27961
+    },
+    {
+      "path": "dist/foundation/structured/sanitization-policy.js",
+      "beforeBlob": "6b6db6506ddd9899c8800d134fe1bc6ec39d3e51",
+      "afterBlob": "208d24de44dca398c98bdfde74111c8a3aee5a9d",
+      "afterBytes": 12001
+    },
+    {
+      "path": "dist/foundation/structured/surface-host.js",
+      "beforeBlob": "f97b49fcb71682297a28c2c8955491104726c599",
+      "afterBlob": "6aca03a35b830023e2012281d7ba60de850dcc91",
+      "afterBytes": 66617
+    },
+    {
+      "path": "dist/foundation/structured/table-presentation.js",
+      "beforeBlob": "8b5afd32665dae685eed91f9b0daa0a07570d0f7",
+      "afterBlob": "62759b4f4bac3f58ed6c19c629f937160cd64a96",
+      "afterBytes": 118213
+    },
+    {
+      "path": "dist/foundation/structured/table.js",
+      "beforeBlob": "507491b8f4d270eed61c0f24bf4ace882cfb6bbb",
+      "afterBlob": "d916205fe154bca6a17b45f52bd6a67936539791",
+      "afterBytes": 49181
+    },
+    {
+      "path": "dist/foundation/structured/unified-editor.js",
+      "beforeBlob": "9befda152df57d6bcb24bfaae3f096c8068c579d",
+      "afterBlob": "42b6e894571edb22ddcb5d83136f02cfa5c789fe",
+      "afterBytes": 141799
+    },
+    {
+      "path": "dist/foundation/structured/viewport-anchor.js",
+      "beforeBlob": "dbb74c6d4b86d7c8dfdb761895fe161cb4f024d0",
+      "afterBlob": "7a2105c088ab07e43f6e2d67cc498721e8b1c54b",
+      "afterBytes": 12576
+    },
+    {
+      "path": "dist/foundation/wave3-assembly.js",
+      "beforeBlob": "a30b51c8dea7423b2f22b2489c3a9551dc41da74",
+      "afterBlob": "1a4619244a96f6273423d025bdc5640f328ba1e0",
+      "afterBytes": 25165
+    },
+    {
+      "path": "dist/foundation/workspace-host.js",
+      "beforeBlob": "294b2024db8f804e2e25b4b62fdc078c4f200874",
+      "afterBlob": "eaae7183d88a8a7215d17e1b67b01c2ec72ae0e5",
+      "afterBytes": 35041
+    },
+    {
+      "path": "dist/main.js",
+      "beforeBlob": "321a5255e9c3473e67733f6c25d8687f7fe81645",
+      "afterBlob": "ad4e2684eb4cd7609c53cb7feb2c3aba26fb751a",
+      "afterBytes": 107818
+    },
+    {
+      "path": "dist/surfaces/labs/board.js",
+      "beforeBlob": "4e77d1bcb2eec0cf4c0e0818f9347bcae0f84456",
+      "afterBlob": "073cd7399e27f8ced6da030b69d7eb7d5932ee8a",
+      "afterBytes": 49722
+    },
+    {
+      "path": "dist/surfaces/labs/context.js",
+      "beforeBlob": "d6b199bcd1496ca7435d350f585ef26b0bf739c3",
+      "afterBlob": "9d9f2a04fd6ad6ff941233704521d8cd6ed66c8d",
+      "afterBytes": 13225
+    },
+    {
+      "path": "dist/surfaces/labs/i18n.js",
+      "beforeBlob": "d18c6cd6e49c77b5fbb7e5f5b92d6f413b7a392f",
+      "afterBlob": "5d16ae82d14590d9fb9a890941fde8d055c2f975",
+      "afterBytes": 14149
+    },
+    {
+      "path": "dist/surfaces/labs/index.js",
+      "beforeBlob": "93ae5ab4d7654fac639b75c9d0462fb784d7884a",
+      "afterBlob": "193fd3a3a84762d1783a4ed85738e29552c4057f",
+      "afterBytes": 4399
+    },
+    {
+      "path": "dist/surfaces/labs/styles.js",
+      "beforeBlob": "57523a1bd3f9c7fe408197b0f024a23c065ad5ba",
+      "afterBlob": "9f3a3882ae3c67398dfe2e707a523f39224399e9",
+      "afterBytes": 18879
+    },
+    {
+      "path": "dist/surfaces/scenarios/catalog.js",
+      "beforeBlob": "3b470c7929b26c492139d9fa99942ed2cbdfb2e3",
+      "afterBlob": "2574d5b2223c435946c81c693e8936333e92786b",
+      "afterBytes": 4391
+    },
+    {
+      "path": "dist/surfaces/scenarios/presentation.js",
+      "beforeBlob": "19b56fa72907f1d40de253ff3cc3fd4feb7489e8",
+      "afterBlob": "c85e7450780f836499c587904c5f882aeee8070a",
+      "afterBytes": 91832
+    },
+    {
+      "path": "dist/surfaces/scenarios/styles.js",
+      "beforeBlob": "45f09b314ee787f13fb1ea63b527f5ff616b56c8",
+      "afterBlob": "eaa976a9b203394d8f4172e66321418c72bbbbed",
+      "afterBytes": 22783
+    },
+    {
+      "path": "dist/surfaces/scenarios/views.js",
+      "beforeBlob": "3f5ed77d1c492a40d7af7446fa7155c254817d02",
+      "afterBlob": "cb2bb05d83bd3a03fe150dc737af742350f7fe85",
+      "afterBytes": 10189
+    },
+    {
+      "path": "dist/surfaces/visualize/surface.js",
+      "beforeBlob": "fde462219acebdbf88b9d662da8a647a16646bab",
+      "afterBlob": "3f274476cab67ca8cde9c57abbd91b6e770ed716",
+      "afterBytes": 174417
+    },
+    {
+      "path": "stack/local-runtime/persistence/domain-state-provider.mjs",
+      "beforeBlob": "01409eb3b51aae48fcada19e0e78a0f1a1128292",
+      "afterBlob": "ae0b59538e9cd9bee8a52f493e10c244251d194b",
+      "afterBytes": 46220
+    },
+    {
+      "path": "stack/local-runtime/persistence/notes-provider.mjs",
+      "beforeBlob": "7538eba6610137d3a2008ff56046e44dd08bf998",
+      "afterBlob": "ba7591245fda6072f3d75ccf7f5bd7dfb294c732",
+      "afterBytes": 67446
+    },
+    {
+      "path": "stack/local-runtime/persistence/release-candidate-provider.mjs",
+      "beforeBlob": "bc4f5c2622fc75c1dbcf282a5dd4d5215be1b33d",
+      "afterBlob": "a6d6347aeb9847f4ffbee14b8a1a391ae5ff4a86",
+      "afterBytes": 7875
+    },
+    {
+      "path": "stack/local-runtime/persistence/sqlite-persistence-provider.mjs",
+      "beforeBlob": "10c7053777bcd40644640d8925752c581d14a3c9",
+      "afterBlob": "1e97f6d663b757cb4807951a8be56f042dfecdf3",
+      "afterBytes": 97125
+    },
+    {
+      "path": "stack/local-runtime/persistence/structure-provider.mjs",
+      "beforeBlob": "92f1897baa5ac048f2f08ce9771e467324a7762a",
+      "afterBlob": "7c8a459aac5c56aaf09a1c0ed3307f0a5e40b33c",
+      "afterBytes": 37263
+    },
+    {
+      "path": "stack/local-runtime/persistence/structured-cross-document-transfer.mjs",
+      "beforeBlob": "4a1242c7d125bbd0fd4c4c8d636030e31766467b",
+      "afterBlob": "e567b6a18e59c1bdaf4fbf6138fe9792b8ac3af3",
+      "afterBytes": 50231
+    },
+    {
+      "path": "stack/local-runtime/server.mjs",
+      "beforeBlob": "718e6568c4efa64e5ed7cff83b6c162bc731b004",
+      "afterBlob": "999faa5e381e511b3532a46e91aadf07cd44d615",
+      "afterBytes": 45558
+    },
+    {
+      "path": "stack/native-typescript/adapters/audit.ts",
+      "beforeBlob": "6edf05ca4e278345bd2c255add6a0f358ae66bee",
+      "afterBlob": "82fe2c604a6266a9996916a7c38018b172e3f11d",
+      "afterBytes": 35904
+    },
+    {
+      "path": "stack/native-typescript/adapters/context-learn-structured.ts",
+      "beforeBlob": "ad2723b328b7331a6564a8bf3ee4ab56ddca3c68",
+      "afterBlob": "e07830bc529f299e4bf6b9fa8c018f5643e7bc56",
+      "afterBytes": 13314
+    },
+    {
+      "path": "stack/native-typescript/adapters/context-library-structured.ts",
+      "beforeBlob": "b9775f2ba388388575d2d1670d0f7c4f199cd6ea",
+      "afterBlob": "9e3b2ea2148b897ceabdff55abdc9e9d9fab6f7f",
+      "afterBytes": 8460
+    },
+    {
+      "path": "stack/native-typescript/adapters/context-spatial.ts",
+      "beforeBlob": "1d341d7c5a25ce20dc1b7ca794d004ac4ea423de",
+      "afterBlob": "b591f57a16f9c610e15855b975e98e3a54b2b6e6",
+      "afterBytes": 9001
+    },
+    {
+      "path": "stack/native-typescript/adapters/enterprise/domain.ts",
+      "beforeBlob": "96b7169d7ce87e872e07f08ce50229a69d3e7b21",
+      "afterBlob": "e9e8a97b64b299f4c8c03af5937e4bb832bed946",
+      "afterBytes": 60638
+    },
+    {
+      "path": "stack/native-typescript/adapters/labs/domain.ts",
+      "beforeBlob": "e557bd5ed428013a1c6fd621c0a48bb5ecfb7960",
+      "afterBlob": "b8efb5f0b86af039badec3fbdab6db6a38016a24",
+      "afterBytes": 53988
+    },
+    {
+      "path": "stack/native-typescript/adapters/organization-structure.ts",
+      "beforeBlob": "bfe65a83151694bf772740b6544c4940e8427788",
+      "afterBlob": "e7f3f31a450fb1b45cb2a0f2ea2a5a63c2d36205",
+      "afterBytes": 52980
+    },
+    {
+      "path": "stack/native-typescript/adapters/persistence/domain-state-client.ts",
+      "beforeBlob": "337463fd75ee8af3af860c72aafff761ea56fcb2",
+      "afterBlob": "b9ae09ba8694c826ac879e72b3186c3328dbb718",
+      "afterBytes": 78037
+    },
+    {
+      "path": "stack/native-typescript/adapters/related-context-navigation.ts",
+      "beforeBlob": "ec79900f29819e6fac648fd2aa3e06e76efe0f73",
+      "afterBlob": "87c11546b8e45865caf279b054384411db92479c",
+      "afterBytes": 3239
+    },
+    {
+      "path": "stack/native-typescript/adapters/scenarios/domain.ts",
+      "beforeBlob": "ef040f4cf51a7d842d4919a9e67adf91f4fd97f1",
+      "afterBlob": "4008f1ae5f005d41d6f81f65e0347f8b3c9769d1",
+      "afterBytes": 45679
+    },
+    {
+      "path": "stack/native-typescript/adapters/structured-cross-history.ts",
+      "beforeBlob": "8e16c221c69c6fc0ee220b5dce8042658cf3ebea",
+      "afterBlob": "2529f033bc04707219c675160bbac6d756c7d148",
+      "afterBytes": 10141
+    },
+    {
+      "path": "stack/native-typescript/adapters/structured-documents.ts",
+      "beforeBlob": "bc0ddd36c6c59a308b8b10b90e41d66a9d10c3d6",
+      "afterBlob": "b109fef95f8c3f1acc23474f5bbeff11696f6dc3",
+      "afterBytes": 67049
+    },
+    {
+      "path": "stack/native-typescript/adapters/visualize/domain.ts",
+      "beforeBlob": "3f532d99f66d3602bd8df635fab52ac2e1f5219d",
+      "afterBlob": "1dfca81ae960b19fb6ff211391526dc06e958323",
+      "afterBytes": 157828
+    },
+    {
+      "path": "stack/native-typescript/foundation/accepted-runtime.ts",
+      "beforeBlob": "8b3cad3f04f29ceee73d6c50832eec248d6441b0",
+      "afterBlob": "db318de28bb60fb55032e34081ea1f53598c0820",
+      "afterBytes": 371424
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/clipboard-custody.ts",
+      "beforeBlob": "9020066912f554489640e91c9e8240579ef226eb",
+      "afterBlob": "e657c0aa0f5d3019e19ec94439686501aaf956e0",
+      "afterBytes": 4953
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/context-descriptor-contract.ts",
+      "beforeBlob": "39925a22324af25e098aee785617d20f94823d1f",
+      "afterBlob": "ab76d6846ae0dc88be0881991a9979d66e448088",
+      "afterBytes": 6280
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/context-inspector.ts",
+      "beforeBlob": "99c5673931d7e53cf5dc73755e394ae119e12c86",
+      "afterBlob": "8bce06d752fea4edb25da94e8283bec59e614174",
+      "afterBytes": 27381
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/preferences/store.ts",
+      "beforeBlob": "dc2c367db60ad1cc0c88af8f4247668c37a36cd3",
+      "afterBlob": "db2169e82ad7b08e82713c88f493265a5752590c",
+      "afterBytes": 34211
+    },
+    {
+      "path": "stack/native-typescript/foundation/notes/catalog.ts",
+      "beforeBlob": "a06c71ef8cb6f8e240f4e798b3cc0d1c1c6f35c8",
+      "afterBlob": "9723bb36630fc680ad94e0c8ccd576ba96a33a94",
+      "afterBytes": 111044
+    },
+    {
+      "path": "stack/native-typescript/foundation/notes/transfer-picker.ts",
+      "beforeBlob": "77267e2b6364ac4f6e4a393bbe7017b61bcf15a5",
+      "afterBlob": "712105c0acaa00b02d0c65df730e827cf718a36f",
+      "afterBytes": 13977
+    },
+    {
+      "path": "stack/native-typescript/foundation/spatial/authored-actions.ts",
+      "beforeBlob": "69c6d6ac0c81801cf37f541c11f0baf750a8343a",
+      "afterBlob": "aa375e3033986f00b0c43c6028052aa0310b8c02",
+      "afterBytes": 16318
+    },
+    {
+      "path": "stack/native-typescript/foundation/spatial/clipboard-session.ts",
+      "beforeBlob": "feb51fcf298276cd11e2e373b2d881d0caec471e",
+      "afterBlob": "adac40238fceafb4f53f712ec639c2d31e931adb",
+      "afterBytes": 7325
+    },
+    {
+      "path": "stack/native-typescript/foundation/spatial/collection-tools.ts",
+      "beforeBlob": "b109dbc6ae086476bb3183a496bade40cae2d2d7",
+      "afterBlob": "37535edb0c52486ee73133ad1b714c2259d0e9a2",
+      "afterBytes": 25902
+    },
+    {
+      "path": "stack/native-typescript/foundation/spatial/collections.ts",
+      "beforeBlob": "eb44beef11f933f90b884f468470971f2a7ed82a",
+      "afterBlob": "a78051d7e06561cc7c4b29755a4384fbb34f4530",
+      "afterBytes": 9187
+    },
+    {
+      "path": "stack/native-typescript/foundation/spatial/contextual-tools.ts",
+      "beforeBlob": "199dde510eda9415b75a715cdbc78f4fc9e8cd84",
+      "afterBlob": "15c0af4a69443bfabed50af68943681bdf64d7ae",
+      "afterBytes": 100161
+    },
+    {
+      "path": "stack/native-typescript/foundation/spatial/duplicate-collection.ts",
+      "beforeBlob": "4e17383500190d23300ab232085b173169d7abe6",
+      "afterBlob": "d0ab6ca999b29ab53e046aee210a0cb73cacae58",
+      "afterBytes": 6798
+    },
+    {
+      "path": "stack/native-typescript/foundation/spatial/interaction-kernel.ts",
+      "beforeBlob": "78e4a2f711fa38ba9376a4b8bf2a63bf3b5fdfd2",
+      "afterBlob": "e94072bec7048d73f766bec370cbf57f1ed41638",
+      "afterBytes": 27512
+    },
+    {
+      "path": "stack/native-typescript/foundation/spatial/structural-removal-history.ts",
+      "beforeBlob": "d4b89fc43fad80d985db7b3ca2034fddf7694f81",
+      "afterBlob": "0b018e4e08b52860bfdbac7080cbd1920a8bd332",
+      "afterBytes": 2845
+    },
+    {
+      "path": "stack/native-typescript/foundation/spatial/working-presentation.ts",
+      "beforeBlob": "2294371505eb5164c0973d2a4500959efb3bee81",
+      "afterBlob": "d86daa0f5c6a707fc858fa59684a1d121870dc35",
+      "afterBytes": 9546
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/action-surfaces/canonical-block-menu.ts",
+      "beforeBlob": "f0ebb7df334256320bcec710e13ed5755fd9ba8c",
+      "afterBlob": "1792620cc82841c8b9c2d3026931d80c257088be",
+      "afterBytes": 18101
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/cell-clipboard.ts",
+      "beforeBlob": "2b0bbdda5844e3453674963f9fb10f8518f22d00",
+      "afterBlob": "a417596d1ea96555ef9b75f54b04994689e35755",
+      "afterBytes": 19908
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/clipboard-intent.ts",
+      "beforeBlob": "1ff6fbe7df88e997b2e73521e0e6a25afe987b53",
+      "afterBlob": "acfa553b42830989d4a2e5f965c8fa88d1312f0f",
+      "afterBytes": 4359
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/clipboard-owner.ts",
+      "beforeBlob": "c071223aec4c4fa79f618db78df115e9627a30b7",
+      "afterBlob": "4392fdeadd2c1498fa0a064306971fc6f346219d",
+      "afterBytes": 66175
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/content-pane.ts",
+      "beforeBlob": "f112ba650ea9bec47f070e53101d9cd87c1c7f77",
+      "afterBlob": "fdfb70c070b6f43007f01dc7c2818bd14cf5f277",
+      "afterBytes": 1176
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/reference-route.ts",
+      "beforeBlob": "c4b693195afebc46963a75f873c619cfd12f2c9f",
+      "afterBlob": "c9df17e2729f1d33024befab280195c36aeff8a5",
+      "afterBytes": 18289
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/rich-content.ts",
+      "beforeBlob": "fd469bad5d864ae4a0c6902a7ecbdf187babe685",
+      "afterBlob": "fc4a643fb6cbd9ce7676631da9a055c3b0d26d1f",
+      "afterBytes": 28087
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/sanitization-policy.ts",
+      "beforeBlob": "6bb0d314fc664e066f80d33bc38cac8c6b0672ef",
+      "afterBlob": "b44d6d8eff01d748fe9da53d403cd75f2a2b69fa",
+      "afterBytes": 12001
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/surface-host.ts",
+      "beforeBlob": "c085385e4d9bc42116e50f0960c8c6c1a7bcb2db",
+      "afterBlob": "a7e974a096256812b6af80494775a7989d005b3f",
+      "afterBytes": 66828
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/table-presentation.ts",
+      "beforeBlob": "524ebb27e05672a9aca60204081be8f400614080",
+      "afterBlob": "e46cf1f53f5e61bc03d5d0af02ae3a4e59f5b6a7",
+      "afterBytes": 118906
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/table.ts",
+      "beforeBlob": "bdb941be129a94d181aff227380fb6874ada3019",
+      "afterBlob": "c6bcef070ea159cc3071cc9ec50d16e8a5af496d",
+      "afterBytes": 52695
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
+      "beforeBlob": "04a503c21a933ee99de8c747516d40ac34f8efa3",
+      "afterBlob": "03e4f620f958a1262317ebaf2badb21740f5efd3",
+      "afterBytes": 143620
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/viewport-anchor.ts",
+      "beforeBlob": "f0df10fa279d3b221269c35524bad8c41182ff2b",
+      "afterBlob": "dd8f46fdb7daa00099239b3319f759221f263263",
+      "afterBytes": 12652
+    },
+    {
+      "path": "stack/native-typescript/foundation/wave3-assembly.ts",
+      "beforeBlob": "a21334cbf6d1c99fc1792c9003b28cb8d0134dbb",
+      "afterBlob": "daa0018ba5080fd2fb67fa955613a45f15257d6b",
+      "afterBytes": 27962
+    },
+    {
+      "path": "stack/native-typescript/foundation/workspace-host.ts",
+      "beforeBlob": "416521a2f9707361084e4faf0063e0c06d2734fa",
+      "afterBlob": "409d941f06ec7772ce240ae9ce49502ee9b21399",
+      "afterBytes": 35268
+    },
+    {
+      "path": "stack/native-typescript/main.ts",
+      "beforeBlob": "9bc4715e1c321610cee1c574d4616a5526f7cc2b",
+      "afterBlob": "27253d1d752a4ba0c186d2c8818dd30fae493769",
+      "afterBytes": 107999
+    },
+    {
+      "path": "stack/native-typescript/surfaces/labs/board.ts",
+      "beforeBlob": "460146a1aee5feed64acdeb9d82b75fae6a3e354",
+      "afterBlob": "6cd904613884dcef5a0aaa6eb7d6b0f23250d2ff",
+      "afterBytes": 49907
+    },
+    {
+      "path": "stack/native-typescript/surfaces/labs/context.ts",
+      "beforeBlob": "f5998a83791bca5168a94cf33e6b7799a4ed5d5b",
+      "afterBlob": "25d39c5b3c9394ff5a1c2853143e1a0724d70b04",
+      "afterBytes": 13565
+    },
+    {
+      "path": "stack/native-typescript/surfaces/labs/i18n.ts",
+      "beforeBlob": "5ee93d2f6da66d5b161ef81acc751bb9f270e23d",
+      "afterBlob": "25920a2f97ee3aaff162c215d8ea95d8c316fba7",
+      "afterBytes": 14181
+    },
+    {
+      "path": "stack/native-typescript/surfaces/labs/index.ts",
+      "beforeBlob": "6d0416e5aaf2f79d6155b478613e8ae8737cbfdd",
+      "afterBlob": "0ff876ccce7cc2c335cc8f1ed619f041a2fe1e59",
+      "afterBytes": 4399
+    },
+    {
+      "path": "stack/native-typescript/surfaces/labs/styles.ts",
+      "beforeBlob": "1685fa5cb75b5af4e45032b528aa0f3412f0b0b4",
+      "afterBlob": "421b97ce4786ed6bb80361fd1015682faf0399dd",
+      "afterBytes": 18944
+    },
+    {
+      "path": "stack/native-typescript/surfaces/scenarios/catalog.ts",
+      "beforeBlob": "cbac47e90e1afed7ae0ff32cba6f9b5d626b0abf",
+      "afterBlob": "0d7595fa6269b772a48bba7394d2e9fbb89ec6bd",
+      "afterBytes": 4391
+    },
+    {
+      "path": "stack/native-typescript/surfaces/scenarios/presentation.ts",
+      "beforeBlob": "4079b8e22b0ba31ecbd9dc27023e0efee6c62c57",
+      "afterBlob": "c68294e0e3c69e58359e37a89bfdeac320e69e55",
+      "afterBytes": 92096
+    },
+    {
+      "path": "stack/native-typescript/surfaces/scenarios/styles.ts",
+      "beforeBlob": "69952c9e447ed367878dde4d5c36fea4aca5b720",
+      "afterBlob": "537576d0a17df1f7e1bd160318cf1ed0bf16ce7f",
+      "afterBytes": 22783
+    },
+    {
+      "path": "stack/native-typescript/surfaces/scenarios/views.ts",
+      "beforeBlob": "fa20db1002f80843ac6f14a24b3527ec42adc0c5",
+      "afterBlob": "61a862908f13f8bee03e3ad5ece2b0454f59468b",
+      "afterBytes": 10546
+    },
+    {
+      "path": "stack/native-typescript/surfaces/visualize/surface.ts",
+      "beforeBlob": "24bbd842799729185ef6d690d36b7d8213d76399",
+      "afterBlob": "0fae0d375f96fe136b520b84c9bb007884a7c3a9",
+      "afterBytes": 174417
+    }
+  ]
+}
