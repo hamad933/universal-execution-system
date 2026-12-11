@@ -313,13 +313,17 @@ async function complexPrepare(){
  return {comfortable,hidden,tableId:p.tableId,cellId:p.bodyCellId};
 }
 async function complexCheck(marker){
- const p=window.__cellEdit,old=p.current,after=p.observe(),r=p.a.findBlockRef(p.bodyId),table=p.a.findBlockRef(p.tableId)?.block;
- if(!after.visible||!after.product||after.id!==p.bodyId||after.cell!==p.bodyCellId||!r?.block.html?.includes(marker)||!table?.table?.merges?.length||table.table.freezeHeaders!==false||p.a.workingRevision!==old.working+1)throw Error('COMPLEX_HORIZONTAL_EDIT:'+JSON.stringify({before:old.before,after,html:r?.block?.html,merge:table?.table?.merges}));
+ const p=window.__cellEdit,old=p.current,immediate=p.observe();await p.frame();
+ const after=p.observe(),r=p.a.findBlockRef(p.bodyId),table=p.a.findBlockRef(p.tableId)?.block;
+ const port=p.port(),rect=n=>n?.getBoundingClientRect().toJSON(),q=document.querySelector('#quickNotesPane'),host=p.editable(p.bodyId)?.closest('.sticky-note,.note-window,[data-note-id]');
+ const geometry={immediate,after,port:{rect:rect(port),clientWidth:port.clientWidth,scrollWidth:port.scrollWidth,scrollLeft:port.scrollLeft,clientHeight:port.clientHeight,scrollHeight:port.scrollHeight,scrollTop:port.scrollTop,direction:getComputedStyle(port).direction},quick:rect(q),host:rect(host),viewport:{width:innerWidth,height:innerHeight}};
+ console.log('CELL_COMPLEX_SETTLED_GEOMETRY',JSON.stringify(geometry));
+ if(!after.visible||!after.product||after.id!==p.bodyId||after.cell!==p.bodyCellId||!r?.block.html?.includes(marker)||!table?.table?.merges?.length||table.table.freezeHeaders!==false||p.a.workingRevision!==old.working+1)throw Error('COMPLEX_HORIZONTAL_EDIT:'+JSON.stringify({before:old.before,after,geometry,html:r?.block?.html,merge:table?.table?.merges}));
  const cell=p.a.findBlockRef(p.bodyCellId)?.block;
  if(cell?.children[0]?.type!=='toggle'||cell.children[0].children[0].id!==p.bodyId||cell.children[1]?.html!=='Independent sibling content')throw Error('COMPLEX_NESTED_STRUCTURE_CHANGED');
  await p.frame();const settled=p.observe();if(!settled.visible||!p.stable(after,settled))throw Error('COMPLEX_REPAINT_MOVED');
  const provider=await p.save();await p.frame();const final=p.observe();if(!final.visible||!p.stable(settled,final))throw Error('COMPLEX_SAVE_MOVED');
- return {before:old.before,after,settled,final,provider,nestedExact:true,mergedExact:true};
+ return {before:old.before,after,settled,final,provider,geometry,nestedExact:true,mergedExact:true};
 }
 async function noActiveCaret(){
  const p=window.__cellEdit,old=p.observe(),blocks=p.a.snapshot().blocks,rev=p.a.workingRevision,readBefore=await p.read(),port=p.port(),before={top:port.scrollTop,left:port.scrollLeft};
@@ -401,6 +405,7 @@ async function runEdgeCases({run,call,screenshot,surface,reset,navigate,noteId=n
  ['horizontal-merged-nested',async()=>{
    await reset('complex');const before=await run(complexPrepare);console.log('CELL_COMPLEX_HIDDEN',JSON.stringify({surface,...before}));await screenshot('horizontal-before');
    await call('Input.insertText',{text:'NESTED_HORIZONTAL_ZQ'});console.log('PASS_CELL_COMPLEX_HORIZONTAL',JSON.stringify({surface,...await run(complexCheck,'NESTED_HORIZONTAL_ZQ')}));await screenshot('horizontal-after');
+    if(process.env.CEP_CELL_EDIT_KEYS==='quick-overlap'){const visual=await call('Page.captureScreenshot',{format:'jpeg',quality:45,captureBeyondViewport:false});console.log('CELL_QUICK_COMPLEX_JPEG '+visual.data);}
    console.log('PASS_CELL_INACTIVE_NEGATIVE',JSON.stringify({surface,...await run(noActiveCaret)}));
  }],
  ['autosave-reopen',async()=>{
@@ -420,7 +425,7 @@ async function runEdgeCases({run,call,screenshot,surface,reset,navigate,noteId=n
      console.log('PASS_CELL_NOTE_AUTOSAVE_REOPEN',JSON.stringify({surface,...await run(verifyReopenedNote,b,'AUTO_FRESH_ZQ',noteId,surface)}));
    }
  }]];
- for(const [kind,fn] of cases){if((process.env.CEP_CELL_EDIT_KEYS==='resume-trace'||process.env.CEP_CELL_EDIT_KEYS==='notes-final'&&surface==='sticky')&&kind!=='autosave-reopen')continue;try{await fn();console.log('PASS_CELL_EDGE_CASE',JSON.stringify({surface,kind}));}catch(error){failures.push({kind,error:String(error.message||error)});console.log('FAIL_CELL_EDGE_CASE',JSON.stringify({surface,kind,error:String(error.message||error)}));try{await screenshot('fail-'+kind);}catch{}}}
+ for(const [kind,fn] of cases){if(process.env.CEP_CELL_EDIT_KEYS==='quick-overlap'&&kind!=='horizontal-merged-nested')continue;if((process.env.CEP_CELL_EDIT_KEYS==='resume-trace'||process.env.CEP_CELL_EDIT_KEYS==='notes-final'&&surface==='sticky')&&kind!=='autosave-reopen')continue;try{await fn();console.log('PASS_CELL_EDGE_CASE',JSON.stringify({surface,kind}));}catch(error){failures.push({kind,error:String(error.message||error)});console.log('FAIL_CELL_EDGE_CASE',JSON.stringify({surface,kind,error:String(error.message||error)}));try{await screenshot('fail-'+kind);}catch{}}}
  if(failures.length)throw Error('CELL_EDGE_REMAINS:'+JSON.stringify(failures.map(f=>({kind:f.kind,error:f.error.slice(0,500)}))));
  console.log('PASS_CELL_EDGE_SCOPE',JSON.stringify({surface,candidate:process.env.GITHUB_SHA,provider:'ISOLATED_OFFICIAL_SQLITE'}));
 }
@@ -441,7 +446,7 @@ export async function runCellEditCamera({run,call,navigate,seedStructuredPair,no
    try{await runEdgeCases({run,call,screenshot,surface,navigate,noteId,libraryId:pair.library,reset:variant=>run(installEditFixture,noteId,locale,scale,variant!=='complex',variant)});}catch(e){failures.push(String(e.message||e));}
    if(failures.length)throw Error('NOTE_FINAL_REMAINS:'+JSON.stringify(failures));console.log('PASS_NOTE_FINAL_SCOPE',JSON.stringify({surface,candidate:process.env.GITHUB_SHA}));return;
  }
- if(['edges','resume-trace'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runEdgeCases({run,call,screenshot,surface,navigate,reset:variant=>run(installEditFixture,noteId,locale,scale,variant==='complex'?false:virtualized,variant)});return;}
+ if(['edges','resume-trace','quick-overlap'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runEdgeCases({run,call,screenshot,surface,navigate,reset:variant=>run(installEditFixture,noteId,locale,scale,variant==='complex'?false:virtualized,variant)});return;}
  if(['completion','empty-composition'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runCompletionCases({run,call,screenshot,surface,reset:()=>run(installEditFixture,noteId,locale,scale,virtualized)});return;}
  if(['1','breaks'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runKeyCases(run,call,screenshot,surface);return;}
  const camera=await run(prepareCameraOnly);console.log('PASS_CELL_EDIT_CAMERA_ONLY',JSON.stringify({surface,...camera}));await screenshot('camera-only');
