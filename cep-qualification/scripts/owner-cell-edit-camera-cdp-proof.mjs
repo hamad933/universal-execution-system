@@ -161,6 +161,25 @@ async function keyCheckpoint(kind,save=false){
  const e=document.activeElement,s=getSelection();p.keyCurrent={before:final,html:p.a.findBlockRef(final.id)?.block?.html,text:e.textContent,offset:s.focusOffset,working:p.a.workingRevision,blocks:p.a.snapshot().blocks};
  return {kind,before:c.before,after,final,provider};
 }
+async function startEnterTrace(){
+ const p=window.__cellEdit,doc=p.root().ownerDocument,win=doc.defaultView,descriptor=Object.getOwnPropertyDescriptor(Element.prototype,'scrollTop'),oldScroll=Element.prototype.scrollTo,trace=[];
+ const sample=(kind,extra={})=>{try{const a=p.observe(),e=doc.activeElement,ancestors=[];if(e?.isContentEditable)for(let n=e;n;n=n.parentElement){const s=getComputedStyle(n);if(n===e||/auto|scroll|overlay|hidden|clip/.test(s.overflowX+' '+s.overflowY)||n===doc.scrollingElement)ancestors.push({tag:n.tagName,id:n.id,cls:String(n.className),rect:n.getBoundingClientRect().toJSON(),client:[n.clientWidth,n.clientHeight],size:[n.scrollWidth,n.scrollHeight],offset:[n.offsetWidth,n.offsetHeight],top:n.scrollTop,left:n.scrollLeft,overflow:[s.overflowX,s.overflowY]});}trace.push({kind,epoch:p.policy.viewportIntentEpoch(doc),id:a.id,visible:a.visible,product:a.product,tableTop:a.tableTop,box:a.box,productBox:e?.isContentEditable?p.policy.editorCaretBounds(e):null,active:e?.outerHTML?.slice(0,250),ancestors,...extra});if(trace.length>24)trace.shift();}catch(error){trace.push({kind,error:String(error)})}};
+ const applicable=n=>n?.matches?.('.structured-table-viewport,#docScroll,.notebody');
+ if(descriptor?.get&&descriptor?.set)Object.defineProperty(Element.prototype,'scrollTop',{...descriptor,set:function(value){if(applicable(this))sample('scrollTop-before',{target:String(this.className),requested:value,stack:Error().stack.split('\n').slice(2,5)});descriptor.set.call(this,value);if(applicable(this))sample('scrollTop-after');}});
+ Element.prototype.scrollTo=function(...args){if(applicable(this))sample('scrollTo-before',{target:String(this.className),args,stack:Error().stack.split('\n').slice(2,5)});const r=oldScroll.apply(this,args);if(applicable(this))sample('scrollTo-after');return r;};
+ const stop=new AbortController();
+ doc.addEventListener('focusin',()=>sample('focusin'),{capture:true,signal:stop.signal});
+ doc.addEventListener('structured-table-window-changed',()=>sample('window-changed'),{signal:stop.signal});
+ p.stopEnterTrace=()=>{stop.abort();if(descriptor)Object.defineProperty(Element.prototype,'scrollTop',descriptor);Element.prototype.scrollTo=oldScroll;return trace;};
+ sample('before-enter');
+}
+async function finishEnterTrace(){
+ const p=window.__cellEdit,trace=p.stopEnterTrace(),before=p.observe(),editable=document.activeElement,productBox=editable?.isContentEditable?p.policy.editorCaretBounds(editable):null;
+ const ancestors=[];if(editable?.isContentEditable)for(let n=editable;n;n=n.parentElement){let s=getComputedStyle(n);if(n===editable||/auto|scroll|overlay|hidden|clip/.test(s.overflowX+' '+s.overflowY)||n===document.scrollingElement)ancestors.push({id:n.id,cls:String(n.className),rect:n.getBoundingClientRect().toJSON(),client:[n.clientWidth,n.clientHeight],size:[n.scrollWidth,n.scrollHeight],offset:[n.offsetWidth,n.offsetHeight],top:n.scrollTop,left:n.scrollLeft,overflow:[s.overflowX,s.overflowY]})}
+ const direct=p.policy.revealEditorCaret(p.root());await p.frame();const after=p.observe();
+ return {trace,before,productBox,ancestors,direct,after};
+}
+
 async function runKeyCases(run,call,screenshot,surface){
  const key=async(name,modifiers=0)=>{
   const code=name==='b'?'KeyB':name,virtual={ArrowUp:38,ArrowDown:40,ArrowLeft:37,ArrowRight:39,Backspace:8,Delete:46,Enter:13,b:66}[name];
@@ -179,9 +198,11 @@ async function runKeyCases(run,call,screenshot,surface){
  }
  }
  await run(keyPrepare,'soft-break');await key('Enter',8);console.log('PASS_CELL_KEY',JSON.stringify({surface,...await run(keyCheckpoint,'soft-break',true)}));await screenshot('soft-break');
- // Use the existing multiline block and its true native selection to test
- // structural Enter. Do not assume the first child is still the whole text.
- await key('Enter');console.log('PASS_CELL_KEY',JSON.stringify({surface,...await run(keyCheckpoint,'enter',true)}));await screenshot('enter');
+ // Use the existing multiline block and its true native selection to test structural Enter.
+ if(process.env.CEP_CELL_EDIT_KEYS==='enter-trace'){
+   await run(startEnterTrace);let failure=null;await key('Enter');try{const o=await run(keyCheckpoint,'enter',true);console.log('PASS_CELL_KEY',JSON.stringify({surface,...o}));}catch(e){failure=e;console.log('FAIL_ENTER_NATURAL',String(e.message||e));}
+   const trace=await run(finishEnterTrace);console.log('CELL_ENTER_TRACE',JSON.stringify({surface,...trace}));await screenshot('enter-trace');if(failure)throw failure;
+ }else{await key('Enter');console.log('PASS_CELL_KEY',JSON.stringify({surface,...await run(keyCheckpoint,'enter',true)}));await screenshot('enter');}
  console.log('PASS_CELL_KEY_SCOPE',JSON.stringify({surface,candidate:process.env.GITHUB_SHA,provider:'ISOLATED_OFFICIAL_SQLITE'}));
 }
 
@@ -527,7 +548,7 @@ export async function runCellEditCamera({run,call,navigate,seedStructuredPair,no
  if(['edges','resume-trace','quick-overlap'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runEdgeCases({run,call,screenshot,surface,navigate,reset:variant=>run(installEditFixture,noteId,locale,scale,variant==='complex'?false:virtualized,variant)});return;}
  if(['completion','empty-composition'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runCompletionCases({run,call,screenshot,surface,reset:()=>run(installEditFixture,noteId,locale,scale,virtualized)});return;}
  if(process.env.CEP_CELL_EDIT_KEYS==='final-virtual'){const errors=[];try{await runKeyCases(run,call,screenshot,surface);}catch(e){errors.push('keys: '+String(e.message||e));console.log('FAIL_FINAL_VIRTUAL_KEYS',JSON.stringify({surface,error:String(e.message||e)}));}try{await run(installEditFixture,noteId,locale,scale,true);await runQueueRace({run,call,screenshot,surface});}catch(e){errors.push('race: '+String(e.message||e));console.log('FAIL_FINAL_VIRTUAL_RACE',JSON.stringify({surface,error:String(e.message||e)}));}if(errors.length)throw Error('FINAL_VIRTUAL_REMAINS:'+JSON.stringify(errors));return;}
- if(['1','breaks'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runKeyCases(run,call,screenshot,surface);return;}
+ if(['1','breaks','enter-trace'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runKeyCases(run,call,screenshot,surface);return;}
  const camera=await run(prepareCameraOnly);console.log('PASS_CELL_EDIT_CAMERA_ONLY',JSON.stringify({surface,...camera}));await screenshot('camera-only');
  const cases=[['hidden','QZ',false],['comfortable','WX',true],['header','JQ',true],['plain','PZ',false]];
  for(const [kind,marker,stableRequired] of cases){
