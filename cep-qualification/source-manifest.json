@@ -509,8 +509,8 @@
     },
     {
       "path": "dist/foundation/extensions.css",
-      "blob": "c08cdc4da4099c36f163ceab14936f82542c5de3",
-      "size": 117590
+      "blob": "d7f437f88dc4a5ac73b9fc910255e2c6fb9d2582",
+      "size": 117872
     },
     {
       "path": "dist/foundation/global/anchored-overlay.js",
@@ -2874,8 +2874,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/extensions.css",
-      "blob": "c08cdc4da4099c36f163ceab14936f82542c5de3",
-      "size": 117590
+      "blob": "d7f437f88dc4a5ac73b9fc910255e2c6fb9d2582",
+      "size": 117872
     },
     {
       "path": "stack/native-typescript/foundation/global/anchored-overlay.ts",
@@ -4194,8 +4194,8 @@
     },
     {
       "path": "scripts/owner-cell-edit-camera-cdp-proof.mjs",
-      "blob": "c3f2342b2aec5ed4f944296d2dae723cb52c4bad",
-      "size": 13651
+      "blob": "7d1a68dcd0cdf5e267712ae3250c207165ea4ec7",
+      "size": 13794
     }
   ],
   "candidate": {
@@ -4203,6 +4203,7 @@
     "base": "3bd852b21b8bf82c6c402b9b043fd64d7b33e40b",
     "originalWindows": false,
     "sourceBlob": "326ae25d7bec33b97b06046e08e7b95027b9389f",
-    "runtimeBlob": "484d9d71f521ec0ad09c4f7edd49690247ae7c7f"
+    "runtimeBlob": "484d9d71f521ec0ad09c4f7edd49690247ae7c7f",
+    "cssBlob": "d7f437f88dc4a5ac73b9fc910255e2c6fb9d2582"
   }
 }

@@ -704,6 +704,9 @@ body:not([data-focus-mode=true]) .foundation-focus-return{display:none!important
   border-inline-end: 1px solid var(--line);
 }
 .structured-table th { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+/* Keep each cell's insertion gaps and local controls in its own stacking
+   context so scrolling body controls cannot paint over a frozen header. */
+.structured-table > .structured-table-viewport > table > tbody > tr > :is(td,th):not([data-table-frozen-header]) { z-index: 0; }
 .structured-table [data-table-frozen-header] { position: sticky; inset-block-start: 0; z-index: 2; background: var(--panel,#122032); }
 .structured-table [aria-selected=true] { outline: 1px solid var(--accent); outline-offset: -1px; }
 .structured-table [data-table-transfer-preview] {
