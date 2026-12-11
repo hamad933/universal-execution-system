@@ -364,6 +364,26 @@ async function verifyReopened(record,marker){
  if(a.identity().id!==record.documentId||!read.ok||!equal(read.document.blocks,record.blocks)||!equal(a.snapshot().blocks,record.blocks)||!ref?.block?.html?.includes(marker)||performance.timeOrigin===record.origin)throw Error('AUTOSAVE_REOPEN_EXACT:'+JSON.stringify({identity:a.identity(),read:read.ok,model:!!ref,providerEqual:read.ok&&equal(read.document.blocks,record.blocks),workingEqual:equal(a.snapshot().blocks,record.blocks),origin:performance.timeOrigin,old:record.origin}));
  return {documentId:record.documentId,revision:read.revisionId||read.document.revision,exact:true,actualNewBrowserRealm:true,activeBlock:document.activeElement?.closest('[data-structured-block-id]')?.dataset.structuredBlockId||null};
 }
+
+async function beginFreshTrace(){
+ const p=window.__cellEdit,port=p.port(),trace=[],doc=port.ownerDocument,win=doc.defaultView;
+ const sample=(kind,extra={})=>{try{const a=p.observe(),row=doc.activeElement?.closest('tr[data-table-absolute-row]'),b=row?.getBoundingClientRect();trace.push({kind,t:Math.round(performance.now()*10)/10,top:port.scrollTop,outer:a.offsets?.[1]?.top,caret:a.box?.top,caretBottom:a.box?.bottom,visible:a.visible,product:a.product,headerBottom:a.header?.bottom,window:port.dataset.tableWindow,rowTop:b?.top,rowHeight:b?.height,offset:a.offset,id:a.id,epoch:p.policy.viewportIntentEpoch(doc),...extra});if(trace.length>90)trace.shift();}catch(e){trace.push({kind,error:String(e)});}};
+ p.trace=trace;sample('fresh-start');
+ const stop=new AbortController(),sig=stop.signal;
+ for(const name of ['beforeinput','input','keydown','compositionend','wheel'])doc.addEventListener(name,event=>{if(event.target?.closest?.('[data-unified-editor],[data-structured-surface-owner]')){sample('capture-'+name,{trusted:event.isTrusted});if(name==='input'){win.requestAnimationFrame(()=>sample('raf-after-input'));}}},{capture:true,signal:sig});
+ port.addEventListener('input',()=>sample('port-input'),{signal:sig});
+ port.addEventListener('scroll',()=>sample('port-scroll'),{signal:sig});
+ port.addEventListener('structured-table-window-changed',()=>sample('window-changed'),{signal:sig});
+ const descriptor=Object.getOwnPropertyDescriptor(Element.prototype,'scrollTop'),original=port.scrollTo;
+ if(descriptor?.get&&descriptor?.set){
+   Object.defineProperty(port,'scrollTop',{configurable:true,get(){return descriptor.get.call(this)},set(value){sample('scrollTop-set-before',{requested:value,caller:Error().stack.split('\n').slice(2,4).join(' | ')});descriptor.set.call(this,value);sample('scrollTop-set-after');}});
+ }
+ port.scrollTo=function(...args){sample('scrollTo-before',{requested:args,caller:Error().stack.split('\n').slice(2,5).join(' | ')});const result=original.apply(this,args);sample('scrollTo-after');return result;};
+ p.stopTrace=()=>{sample('trace-end');stop.abort();delete port.scrollTop;delete port.scrollTo;return trace;};
+ return trace;
+}
+async function endFreshTrace(){return window.__cellEdit.stopTrace?.()||[];}
+
 async function runEdgeCases({run,call,screenshot,surface,reset,navigate}){
  const failures=[];
  const cases=[
@@ -376,12 +396,12 @@ async function runEdgeCases({run,call,screenshot,surface,reset,navigate}){
    await reset('ordinary');await run(autosavePrepare);await call('Input.insertText',{text:'AUTO_FIRST_ZQ'});const dirty=await run(autosaveDirty,'AUTO_FIRST_ZQ');
    await call('Input.dispatchMouseEvent',{type:'mouseWheel',x:dirty.wheel.x,y:dirty.wheel.y,deltaX:0,deltaY:350});
    const a=await run(awaitAuto,'AUTO_FIRST_ZQ',true);console.log('PASS_CELL_AUTOSAVE_MANUAL_HIDDEN',JSON.stringify({surface,...a,blocks:undefined}));await screenshot('autosave-hidden');
-   await call('Input.insertText',{text:'AUTO_FRESH_ZQ'});const b=await run(awaitAuto,'AUTO_FRESH_ZQ',false);console.log('PASS_CELL_AUTOSAVE_FRESH_INPUT',JSON.stringify({surface,...b,blocks:undefined}));await screenshot('autosave-fresh');
+   let b;await run(beginFreshTrace);try{await call('Input.insertText',{text:'AUTO_FRESH_ZQ'});b=await run(awaitAuto,'AUTO_FRESH_ZQ',false);}finally{console.log('CELL_FRESH_TRACE',JSON.stringify({surface,trace:await run(endFreshTrace)}));}console.log('PASS_CELL_AUTOSAVE_FRESH_INPUT',JSON.stringify({surface,...b,blocks:undefined}));await screenshot('autosave-fresh');
    if(surface==='library'||surface==='learn'){
      await navigate(surface,b.documentId);console.log('PASS_CELL_AUTOSAVE_REOPEN',JSON.stringify({surface,...await run(verifyReopened,b,'AUTO_FRESH_ZQ')}));
    }
  }]];
- for(const [kind,fn] of cases){try{await fn();console.log('PASS_CELL_EDGE_CASE',JSON.stringify({surface,kind}));}catch(error){failures.push({kind,error:String(error.message||error)});console.log('FAIL_CELL_EDGE_CASE',JSON.stringify({surface,kind,error:String(error.message||error)}));try{await screenshot('fail-'+kind);}catch{}}}
+ for(const [kind,fn] of cases){if(process.env.CEP_CELL_EDIT_KEYS==='resume-trace'&&kind!=='autosave-reopen')continue;try{await fn();console.log('PASS_CELL_EDGE_CASE',JSON.stringify({surface,kind}));}catch(error){failures.push({kind,error:String(error.message||error)});console.log('FAIL_CELL_EDGE_CASE',JSON.stringify({surface,kind,error:String(error.message||error)}));try{await screenshot('fail-'+kind);}catch{}}}
  if(failures.length)throw Error('CELL_EDGE_REMAINS:'+JSON.stringify(failures.map(f=>({kind:f.kind,error:f.error.slice(0,500)}))));
  console.log('PASS_CELL_EDGE_SCOPE',JSON.stringify({surface,candidate:process.env.GITHUB_SHA,provider:'ISOLATED_OFFICIAL_SQLITE'}));
 }
@@ -396,7 +416,7 @@ export async function runCellEditCamera({run,call,navigate,seedStructuredPair,no
  const fixture=await run(installEditFixture,noteId,locale,scale,virtualized);console.log('CELL_EDIT_FIXTURE',JSON.stringify({surface,fixture,candidate:process.env.GITHUB_SHA}));
  const evidence=join(process.env.RUNNER_TEMP||'.','cep-cell-edit-evidence');mkdirSync(evidence,{recursive:true});
  const screenshot=async label=>{const {data}=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});writeFileSync(join(evidence,surface+'-'+label+'.png'),Buffer.from(data,'base64'));};
- if(process.env.CEP_CELL_EDIT_KEYS==='edges'){await runEdgeCases({run,call,screenshot,surface,navigate,reset:variant=>run(installEditFixture,noteId,locale,scale,variant==='complex'?false:virtualized,variant)});return;}
+ if(['edges','resume-trace'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runEdgeCases({run,call,screenshot,surface,navigate,reset:variant=>run(installEditFixture,noteId,locale,scale,variant==='complex'?false:virtualized,variant)});return;}
  if(['completion','empty-composition'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runCompletionCases({run,call,screenshot,surface,reset:()=>run(installEditFixture,noteId,locale,scale,virtualized)});return;}
  if(['1','breaks'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runKeyCases(run,call,screenshot,surface);return;}
  const camera=await run(prepareCameraOnly);console.log('PASS_CELL_EDIT_CAMERA_ONLY',JSON.stringify({surface,...camera}));await screenshot('camera-only');
