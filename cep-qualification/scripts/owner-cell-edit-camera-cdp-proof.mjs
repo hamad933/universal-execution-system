@@ -44,20 +44,32 @@ async function installEditFixture(noteId,locale,scale,virtualized){
        else if(node.nodeType===1&&node.tagName==='BR'){const rect=node.getBoundingClientRect();if(rect.height>0)b=rect;}
      }
    }
+   let emptyLine=false;
+   if(b.height<=0&&n===e&&offset===0&&s.isCollapsed&&!e.textContent.trim()&&!e.querySelector('img,br')){
+     // Native DOM range has no ink for an empty editing line. Use the actual
+     // content-box line (not whole block) and require the subsequent real
+     // text input witness to establish the active insertion position.
+     const q=e.getBoundingClientRect(),st=getComputedStyle(e),sx=q.width/(e.offsetWidth||q.width||1),sy=q.height/(e.offsetHeight||q.height||1);
+     const lo=q.left+(e.clientLeft+(parseFloat(st.paddingLeft)||0))*sx,hi=q.left+(e.clientLeft+e.clientWidth-(parseFloat(st.paddingRight)||0))*sx;
+     const t=q.top+(e.clientTop+(parseFloat(st.paddingTop)||0))*sy,h=(parseFloat(st.lineHeight)||parseFloat(st.fontSize)*1.2)*sy;
+     const rtl=st.direction==='rtl',align=st.textAlign,atRight=align==='right'||align==='end'&&!rtl||align==='start'&&rtl;
+     const x=align==='center'?(lo+hi)/2:atRight?hi-1:lo+1;
+     b={left:x,right:x+1,width:1,top:t,bottom:t+h,height:h};emptyLine=true;
+   }
    if(b.height<=0)return null;
-   return {e,s,b};
+   return {e,s,b,emptyLine};
  };
  const scrollOwners=e=>{const out=[];for(let n=e;n;n=n.parentElement){const st=getComputedStyle(n);if(n===document.scrollingElement||/auto|scroll|overlay/.test(st.overflowX+' '+st.overflowY))out.push(n);}return out;};
  const clip=e=>{let left=0,top=0,right=innerWidth,bottom=innerHeight;for(let n=e;n;n=n.parentElement){if(n===document.scrollingElement)continue;const st=getComputedStyle(n),r=n.getBoundingClientRect(),sx=r.width/(n.offsetWidth||r.width||1),sy=r.height/(n.offsetHeight||r.height||1);if(/auto|scroll|overlay|hidden|clip/.test(st.overflowX)){left=Math.max(left,r.left+n.clientLeft*sx);right=Math.min(right,r.left+(n.clientLeft+n.clientWidth)*sx);}if(/auto|scroll|overlay|hidden|clip/.test(st.overflowY)){top=Math.max(top,r.top+n.clientTop*sy);bottom=Math.min(bottom,r.top+(n.clientTop+n.clientHeight)*sy);}}return {left,top,right,bottom};};
  const observe=()=>{
    const c=caret();if(!c)return {visible:false,reason:'NO_NATIVE_CARET',active:document.activeElement?.outerHTML?.slice(0,220)};
-   const {e,s,b}=c,region=clip(e),x=b.left+Math.max(.25,b.width/2);
+   const {e,s,b,emptyLine}=c,region=clip(e),x=b.left+Math.max(.25,b.width/2);
    const hits=[.15,.5,.85].map(f=>document.elementFromPoint(x,b.top+b.height*f));
    const owner=e.closest('[data-table-cell]'),block=e.closest('[data-structured-block-id]');
    const owned=hit=>!!hit&&(e===hit||e.contains(hit)||hit.contains(e)&&(owner?hit.closest('[data-table-cell]')===owner:hit.closest('[data-structured-block-id]')===block));
    const inside=b.top>=region.top-1&&b.bottom<=region.bottom+1&&b.left>=region.left-1&&b.right<=region.right+1;
    const h=header()?.getBoundingClientRect();
-   return {id:block?.dataset.structuredBlockId,cell:owner?.dataset.tableCell,offset:s.focusOffset,collapsed:s.isCollapsed,visible:inside&&hits.every(owned),inside,product:policy.editorCaretVisible(e),box:{left:b.left,right:b.right,top:b.top,bottom:b.bottom},clip:region,header:h?{left:h.left,right:h.right,top:h.top,bottom:h.bottom}:null,hits:hits.map(n=>n?{html:n.outerHTML.slice(0,160),cell:n.closest('[data-table-cell]')?.dataset.tableCell,header:!!n.closest('[data-table-frozen-header]'),stack:getComputedStyle(n).zIndex}:null),frozenHit:hits.some(n=>!!n?.closest('[data-table-frozen-header]')&&!owned(n)),offsets:scrollOwners(e).map(n=>({id:n.id,cls:String(n.className),top:n.scrollTop,left:n.scrollLeft})),tableTop:port()?.scrollTop,window:port()?.dataset.tableWindow,revision:a.workingRevision};
+   return {id:block?.dataset.structuredBlockId,cell:owner?.dataset.tableCell,offset:s.focusOffset,collapsed:s.isCollapsed,emptyLine:!!emptyLine,visible:inside&&hits.every(owned),inside,product:policy.editorCaretVisible(e),box:{left:b.left,right:b.right,top:b.top,bottom:b.bottom},clip:region,header:h?{left:h.left,right:h.right,top:h.top,bottom:h.bottom}:null,hits:hits.map(n=>n?{html:n.outerHTML.slice(0,160),cell:n.closest('[data-table-cell]')?.dataset.tableCell,header:!!n.closest('[data-table-frozen-header]'),stack:getComputedStyle(n).zIndex}:null),frozenHit:hits.some(n=>!!n?.closest('[data-table-frozen-header]')&&!owned(n)),offsets:scrollOwners(e).map(n=>({id:n.id,cls:String(n.className),top:n.scrollTop,left:n.scrollLeft})),tableTop:port()?.scrollTop,window:port()?.dataset.tableWindow,revision:a.workingRevision};
  };
  const stable=(a,b)=>a.offsets?.length===b.offsets?.length&&a.offsets.every((x,i)=>x.id===b.offsets[i].id&&x.cls===b.offsets[i].cls&&Math.abs(x.top-b.offsets[i].top)<=2&&Math.abs(x.left-b.offsets[i].left)<=2);
  const place=async(kind,end=false)=>{
@@ -82,7 +94,7 @@ async function installEditFixture(noteId,locale,scale,virtualized){
    if(o.id!==id||!o.collapsed||kind==='hidden'&&(!o.inside||!o.frozenHit||o.visible)||kind!=='hidden'&&!o.visible)throw Error('CELL_EDIT_SETUP:'+JSON.stringify({kind,id,o}));
    return o;
  };
- window.__cellEdit={f,a,root,port,header,headerId,bodyId,plainId,frame,observe,place,stable,save,read,equal,policy,initial,virtualized};
+ window.__cellEdit={f,a,root,port,header,headerId,bodyId,plainId,frame,observe,place,stable,save,read,equal,policy,initial,virtualized,find,editable,noteId};
  return {noteId,locale,scale,virtualized,tableId:table.id,bodyId,headerId,initial};
 }
 async function prepareCameraOnly(){
@@ -168,6 +180,119 @@ async function runKeyCases(run,call,screenshot,surface){
  console.log('PASS_CELL_KEY_SCOPE',JSON.stringify({surface,candidate:process.env.GITHUB_SHA,provider:'ISOLATED_OFFICIAL_SQLITE'}));
 }
 
+
+async function completionPrepare(kind){
+ const p=window.__cellEdit;await p.place('comfortable',true);
+ const e=document.activeElement,s=getSelection(),n=s.focusNode;
+ if(!n||n.nodeType!==3)throw Error('COMPLETION_TEXT_ENDPOINT_REQUIRED');
+ if(kind==='format'){const r=document.createRange(),mid=Math.floor(n.length/2);r.setStart(n,Math.max(0,mid-4));r.setEnd(n,mid+4);s.removeAllRanges();s.addRange(r);p.policy.revealEditorCaret(p.root());await p.frame();}
+ const before=p.observe(),ref=p.a.findBlockRef(before.id),provider=await p.read();
+ if(!before.visible||!before.product||!ref||!provider.ok)throw Error('COMPLETION_PRECONDITION:'+JSON.stringify(before));
+ p.completion={kind,before,blocks:p.a.snapshot().blocks,html:ref.block.html,text:e.textContent,selected:s.toString(),working:p.a.workingRevision,providerRevision:provider.revisionId||provider.document.revision};
+ return {before,kind,text:p.completion.text,selected:p.completion.selected};
+}
+async function completionEnter(){
+ const p=window.__cellEdit,c=p.completion;await p.frame();const after=p.observe(),ref=p.a.findBlockRef(after.id),old=p.a.findBlockRef(c.before.id);
+ const expectedParent=p.a.findBlockRef(c.before.cell)?.block;
+ if(!after.visible||!after.product||after.id===c.before.id||after.cell!==c.before.cell||!after.collapsed||after.offset!==0||!ref||ref.block.type!=='paragraph'||ref.block.html||old?.block.html!==c.html||!expectedParent?.children?.some(b=>b.id===after.id))throw Error('ENTER_NEW_EMPTY_LINE:'+JSON.stringify({before:c.before,after,old:old?.block,created:ref?.block,actual:document.activeElement?.outerHTML?.slice(0,600)}));
+ await p.frame();const settled=p.observe();if(!settled.visible||!p.stable(after,settled))throw Error('ENTER_EMPTY_REPAINT');
+ p.enter={before:c.before,after,settled,newId:after.id,oldHtml:c.html,working:p.a.workingRevision};
+ return p.enter;
+}
+async function completionEnterText(marker){
+ const p=window.__cellEdit,c=p.enter;await p.frame();const after=p.observe(),ref=p.a.findBlockRef(c.newId);
+ if(!after.visible||!after.product||after.id!==c.newId||after.cell!==c.before.cell||!after.collapsed||document.activeElement.textContent!==marker||!ref?.block?.html?.includes(marker)||p.a.findBlockRef(c.before.id)?.block.html!==c.oldHtml||p.a.workingRevision<=c.working)throw Error('ENTER_NATIVE_INSERTION_EXACT:'+JSON.stringify({after,expected:c,ref:ref?.block}));
+ const provider=await p.save();await p.frame();const final=p.observe();
+ if(!final.visible||!p.stable(after,final))throw Error('ENTER_SAVE_MOVED:'+JSON.stringify({after,final}));
+ return {emptyLine:c.after,typed:after,final,provider,exact:true};
+}
+async function completionFormat(){
+ const p=window.__cellEdit,c=p.completion;await p.frame();const after=p.observe(),ref=p.a.findBlockRef(c.before.id),selected=getSelection()?.toString();
+ if(!after.visible||!after.product||after.id!==c.before.id||after.cell!==c.before.cell||!/<(?:b|strong)(?:\s|>)/i.test(ref?.block?.html||'')||document.activeElement.textContent!==c.text||selected!==c.selected||p.a.workingRevision<=c.working)throw Error('FORMAT_SELECTION_CAMERA_EXACT:'+JSON.stringify({before:c.before,after,html:ref?.block?.html,selected,expected:c.selected,text:document.activeElement.textContent}));
+ const provider=await p.save();await p.frame();const final=p.observe();
+ if(!final.visible||!p.stable(after,final))throw Error('FORMAT_SAVE_MOVED:'+JSON.stringify({after,final}));
+ p.formatted={blocks:p.a.snapshot().blocks,after:final,revision:p.a.workingRevision};return {before:c.before,after,final,provider,selected};
+}
+async function completionHistory(kind){
+ const p=window.__cellEdit,c=p.completion,target=kind==='undo'?c.blocks:p.formatted.blocks;
+ const started=performance.now();
+ while(!p.equal(p.a.snapshot().blocks,target)&&performance.now()-started<7000)await new Promise(r=>setTimeout(r,40));
+ await p.frame();const after=p.observe();
+ if(!p.equal(p.a.snapshot().blocks,target)||!after.visible||!after.product||after.id!==c.before.id||after.cell!==c.before.cell)throw Error('HISTORY_CAMERA_EXACT:'+JSON.stringify({kind,before:c.before,after,modelExact:p.equal(p.a.snapshot().blocks,target),active:document.activeElement?.outerHTML?.slice(0,400)}));
+ const provider=await p.save();await p.frame();const final=p.observe();
+ if(!final.visible||!p.stable(after,final))throw Error('HISTORY_SAVE_MOVED:'+JSON.stringify({kind,after,final}));
+ return {kind,after,final,provider,modelExact:true};
+}
+async function compositionStartWitness(){
+ const p=window.__cellEdit;await p.place('comfortable',true);const e=document.activeElement;
+ p.comp={before:p.observe(),working:p.a.workingRevision,blocks:p.a.snapshot().blocks,events:[]};
+ for(const type of ['compositionstart','compositionupdate','compositionend','beforeinput','input'])e.addEventListener(type,event=>p.comp.events.push({type,trusted:event.isTrusted,data:event.data??null,composing:event.isComposing??null}));
+ return p.comp.before;
+}
+async function compositionCheck(active,marker){
+ const p=window.__cellEdit,c=p.comp;await p.frame();const e=document.activeElement,after=p.observe();
+ if(active){
+   if(e.dataset.composing!=='true'||!c.events.some(x=>x.type==='compositionstart'&&x.trusted)||p.a.workingRevision!==c.working||!p.equal(c.blocks,p.a.snapshot().blocks))throw Error('COMPOSITION_INTERIM_MUTATION:'+JSON.stringify({after,events:c.events,working:p.a.workingRevision,expected:c.working,composing:e.dataset.composing}));
+   return {after,events:c.events,canonicalUnchanged:true};
+ }
+ const ref=p.a.findBlockRef(c.before.id);
+ if(e.dataset.composing==='true'||!after.visible||!after.product||after.id!==c.before.id||!ref?.block?.html?.includes(marker)||!c.events.some(x=>x.type==='compositionend'&&x.trusted)||p.a.workingRevision<=c.working)throw Error('COMPOSITION_SETTLE_EXACT:'+JSON.stringify({before:c.before,after,events:c.events,model:ref?.block}));
+ const provider=await p.save();await p.frame();const final=p.observe();
+ if(!final.visible||!p.stable(after,final))throw Error('COMPOSITION_SAVE_MOVED');
+ return {after,final,events:c.events,provider,physicalWindowsIME:false};
+}
+async function preparePassive(){
+ const p=window.__cellEdit;await p.place('comfortable',true);
+ const before=p.observe(),provider=await p.read(),e=document.activeElement;
+ p.passive={before,revision:provider.revisionId||provider.document.revision,working:p.a.workingRevision,original:e.textContent};
+ return before;
+}
+async function passiveDirty(marker){
+ const p=window.__cellEdit,c=p.passive;await p.frame();const after=p.observe(),ref=p.a.findBlockRef(c.before.id);
+ if(!after.visible||!after.product||after.id!==c.before.id||!ref?.block?.html?.includes(marker)||p.a.workingRevision<=c.working)throw Error('PASSIVE_FIXTURE_NOT_DIRTY');
+ const wheel=await (async()=>{const port=p.port(),b=port.getBoundingClientRect(),h=p.header().getBoundingClientRect(),y=Math.min(after.clip.bottom-10,Math.max(h.bottom+14,b.top+120)),x=(Math.max(b.left,after.clip.left)+Math.min(b.right,after.clip.right))/2;if(!port.contains(document.elementFromPoint(x,y)))throw Error('PASSIVE_WHEEL_HIT');return {x,y};})();
+ return {after,wheel};
+}
+async function passiveSave(marker){
+ const p=window.__cellEdit,c=p.passive;await p.frame();await p.frame();const scrolled=p.observe();if(scrolled.visible||scrolled.tableTop===c.before.tableTop)throw Error('PASSIVE_MANUAL_NOT_HIDDEN:'+JSON.stringify({before:c.before,scrolled}));
+ const provider=await p.save();await p.frame();const final=p.observe();
+ if(final.visible||!p.stable(scrolled,final))throw Error('PASSIVE_SAVE_PULLBACK:'+JSON.stringify({scrolled,final}));
+ const read=await p.read();if(!read.ok||!p.equal(read.document.blocks,p.a.snapshot().blocks))throw Error('PASSIVE_PROVIDER_EXACT');
+ return {scrolled,final,provider,exact:true};
+}
+async function runCompletionCases({run,call,screenshot,surface,reset}){
+ const failures=[];
+ const key=async(name,modifiers=0)=>{
+   const code=['b','z','y'].includes(name)?'Key'+name.toUpperCase():name,vk={Enter:13,b:66,z:90,y:89}[name];
+   await call('Input.dispatchKeyEvent',{type:'keyDown',key:name,code,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk,modifiers});
+   await call('Input.dispatchKeyEvent',{type:'keyUp',key:name,code,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk,modifiers});
+ };
+ const cases=[
+ ['enter',async()=>{
+   await run(completionPrepare,'enter');await key('Enter');const empty=await run(completionEnter);console.log('PASS_CELL_EMPTY_ENTER',JSON.stringify({surface,...empty}));await screenshot('empty-enter');
+   await call('Input.insertText',{text:'EMPTY_LINE_ZQ'});console.log('PASS_CELL_EMPTY_NATIVE_INPUT',JSON.stringify({surface,...await run(completionEnterText,'EMPTY_LINE_ZQ')}));await screenshot('empty-typed');
+ }],
+ ['format-history',async()=>{
+   await run(completionPrepare,'format');await key('b',2);console.log('PASS_CELL_FORMAT',JSON.stringify({surface,...await run(completionFormat)}));await screenshot('format');
+   await key('z',2);console.log('PASS_CELL_HISTORY',JSON.stringify({surface,...await run(completionHistory,'undo')}));
+   await key('y',2);console.log('PASS_CELL_HISTORY',JSON.stringify({surface,...await run(completionHistory,'redo')}));await screenshot('redo');
+ }],
+ ['composition',async()=>{
+   await run(compositionStartWitness);await call('Input.imeSetComposition',{text:'入力',selectionStart:2,selectionEnd:2});console.log('PASS_CELL_CDP_COMPOSITION_INTERIM',JSON.stringify({surface,...await run(compositionCheck,true,'入力')}));
+   await call('Input.insertText',{text:'入力'});console.log('PASS_CELL_CDP_COMPOSITION_COMMIT',JSON.stringify({surface,...await run(compositionCheck,false,'入力')}));await screenshot('composition');
+ }],
+ ['passive',async()=>{
+   await run(preparePassive);await call('Input.insertText',{text:'PASSIVE_ZQ'});const dirty=await run(passiveDirty,'PASSIVE_ZQ');await call('Input.dispatchMouseEvent',{type:'mouseWheel',x:dirty.wheel.x,y:dirty.wheel.y,deltaX:0,deltaY:350});
+   console.log('PASS_CELL_PASSIVE_SAVE',JSON.stringify({surface,...await run(passiveSave,'PASSIVE_ZQ')}));await screenshot('passive-save');
+ }]];
+ for(const [kind,fn] of cases){
+   try{await reset();await fn();console.log('PASS_CELL_COMPLETION_CASE',JSON.stringify({surface,kind}));}
+   catch(error){failures.push({kind,error:String(error.message||error)});console.log('FAIL_CELL_COMPLETION_CASE',JSON.stringify({surface,kind,error:String(error.message||error)}));try{await screenshot('fail-'+kind);}catch{}}
+ }
+ if(failures.length)throw Error('CELL_COMPLETION_REMAINS:'+JSON.stringify(failures.map(f=>({kind:f.kind,error:f.error.slice(0,600)}))));
+ console.log('PASS_CELL_COMPLETION_SCOPE',JSON.stringify({surface,candidate:process.env.GITHUB_SHA,provider:'ISOLATED_OFFICIAL_SQLITE',physicalWindowsIME:false}));
+}
+
 export async function runCellEditCamera({run,call,navigate,seedStructuredPair,noteGutterOpen}){
  const surface=process.env.CEP_OWNER_ACK_SURFACE||'library';
  const config={library:['en',1,1440,1000,true],learn:['ar',1.25,900,800,true],sticky:['en',1,1440,1000,false],manager:['ar',1.25,1440,1000,false],quick:['en',1,900,800,false]}[surface];
@@ -178,6 +303,7 @@ export async function runCellEditCamera({run,call,navigate,seedStructuredPair,no
  const fixture=await run(installEditFixture,noteId,locale,scale,virtualized);console.log('CELL_EDIT_FIXTURE',JSON.stringify({surface,fixture,candidate:process.env.GITHUB_SHA}));
  const evidence=join(process.env.RUNNER_TEMP||'.','cep-cell-edit-evidence');mkdirSync(evidence,{recursive:true});
  const screenshot=async label=>{const {data}=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});writeFileSync(join(evidence,surface+'-'+label+'.png'),Buffer.from(data,'base64'));};
+ if(process.env.CEP_CELL_EDIT_KEYS==='completion'){await runCompletionCases({run,call,screenshot,surface,reset:()=>run(installEditFixture,noteId,locale,scale,virtualized)});return;}
  if(['1','breaks'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runKeyCases(run,call,screenshot,surface);return;}
  const camera=await run(prepareCameraOnly);console.log('PASS_CELL_EDIT_CAMERA_ONLY',JSON.stringify({surface,...camera}));await screenshot('camera-only');
  const cases=[['hidden','QZ',false],['comfortable','WX',true],['header','JQ',true],['plain','PZ',false]];
