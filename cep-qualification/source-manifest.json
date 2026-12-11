@@ -719,8 +719,8 @@
     },
     {
       "path": "dist/foundation/global/viewport-intent.js",
-      "blob": "484d9d71f521ec0ad09c4f7edd49690247ae7c7f",
-      "size": 19343
+      "blob": "9f740511a91f1bedb7f856b939788cafa9da5d92",
+      "size": 20342
     },
     {
       "path": "dist/foundation/global/workspace-host-kernel.js",
@@ -3084,8 +3084,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
-      "blob": "326ae25d7bec33b97b06046e08e7b95027b9389f",
-      "size": 19343
+      "blob": "e0cb4a554f695f6da3d8c2a33568c000aca1d508",
+      "size": 20342
     },
     {
       "path": "stack/native-typescript/foundation/global/workspace-host-kernel.ts",
@@ -4194,16 +4194,16 @@
     },
     {
       "path": "scripts/owner-cell-edit-camera-cdp-proof.mjs",
-      "blob": "eade0fcde0feaa90615e643aadb4609141327e61",
-      "size": 32042
+      "blob": "1d079ecdae96479eca70fd9fbc1c0d71c7691b34",
+      "size": 32529
     }
   ],
   "candidate": {
     "purpose": "ISOLATED_UES_CELL_EDIT_CAMERA_TEST_ONLY",
     "base": "3bd852b21b8bf82c6c402b9b043fd64d7b33e40b",
     "originalWindows": false,
-    "sourceBlob": "326ae25d7bec33b97b06046e08e7b95027b9389f",
-    "runtimeBlob": "484d9d71f521ec0ad09c4f7edd49690247ae7c7f",
+    "sourceBlob": "e0cb4a554f695f6da3d8c2a33568c000aca1d508",
+    "runtimeBlob": "9f740511a91f1bedb7f856b939788cafa9da5d92",
     "cssBlob": "d7f437f88dc4a5ac73b9fc910255e2c6fb9d2582",
     "rowWindowSourceBlob": "b0cbbe68dc177abad0e47c92c540fc4e2b74e3b5",
     "rowWindowRuntimeBlob": "113682a38e9dffe08d7a42fed57dab22b9b5a2e0"

@@ -75,8 +75,21 @@ function caretBox(editable){
    }
  }
  if(!editable.textContent?.trim()){
-   const b=editable.getBoundingClientRect(),rtl=doc.defaultView.getComputedStyle(editable).direction==='rtl',x=rtl?b.right-1:b.left;
-   return {left:x,right:x+1,top:b.top,bottom:Math.min(b.bottom,b.top+Math.max(1,parseFloat(doc.defaultView.getComputedStyle(editable).lineHeight)||20))};
+   // A genuinely empty native caret has no Range ink. Its line belongs
+   // inside the editable content box, not on its border or insertion gap.
+   // Resolve physical alignment and scale without inserting a DOM marker.
+   const b=editable.getBoundingClientRect(),style=doc.defaultView.getComputedStyle(editable);
+   const sx=b.width/(editable.offsetWidth||b.width||1),sy=b.height/(editable.offsetHeight||b.height||1);
+   const left=b.left+(editable.clientLeft+(parseFloat(style.paddingLeft)||0))*sx;
+   const right=b.left+(editable.clientLeft+editable.clientWidth-(parseFloat(style.paddingRight)||0))*sx;
+   const top=b.top+(editable.clientTop+(parseFloat(style.paddingTop)||0))*sy;
+   const limit=b.top+(editable.clientTop+editable.clientHeight-(parseFloat(style.paddingBottom)||0))*sy;
+   const height=(parseFloat(style.lineHeight)||Math.max(1,(parseFloat(style.fontSize)||16)*1.2))*sy;
+   if(right-left<1||limit<=top)return null;
+   const rtl=style.direction==='rtl',align=style.textAlign;
+   const atRight=align==='right'||align==='end'&&!rtl||(align==='start'||align==='justify'||align==='match-parent')&&rtl;
+   const x=align==='center'?Math.max(left,Math.min(right-1,(left+right-1)/2)):atRight?right-1:left;
+   return {left:x,right:x+1,top,bottom:Math.min(limit,top+height)};
  }
  return null;
 }

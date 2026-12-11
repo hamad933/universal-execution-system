@@ -225,7 +225,7 @@ async function completionHistory(kind){
 }
 async function compositionStartWitness(){
  const p=window.__cellEdit;await p.place('comfortable',true);const e=document.activeElement;
- p.comp={before:p.observe(),working:p.a.workingRevision,blocks:p.a.snapshot().blocks,events:[]};
+ p.comp={before:p.observe(),working:p.a.workingRevision,blocks:p.a.snapshot().blocks,original:e.textContent,events:[]};
  for(const type of ['compositionstart','compositionupdate','compositionend','beforeinput','input'])e.addEventListener(type,event=>p.comp.events.push({type,trusted:event.isTrusted,data:event.data??null,composing:event.isComposing??null}));
  return p.comp.before;
 }
@@ -236,10 +236,10 @@ async function compositionCheck(active,marker){
    return {after,events:c.events,canonicalUnchanged:true};
  }
  const ref=p.a.findBlockRef(c.before.id);
- if(e.dataset.composing==='true'||!after.visible||!after.product||after.id!==c.before.id||!ref?.block?.html?.includes(marker)||!c.events.some(x=>x.type==='compositionend'&&x.trusted)||p.a.workingRevision<=c.working)throw Error('COMPOSITION_SETTLE_EXACT:'+JSON.stringify({before:c.before,after,events:c.events,model:ref?.block}));
+ if(e.dataset.composing==='true'||!after.visible||!after.product||after.id!==c.before.id||e.textContent!==c.original+marker||!ref?.block?.html?.includes(marker)||c.events.filter(x=>x.type==='compositionend').length!==1||!c.events.some(x=>x.type==='compositionstart'&&x.trusted)||!c.events.some(x=>x.type==='input'&&x.trusted&&x.composing)||p.a.workingRevision!==c.working+1)throw Error('COMPOSITION_SETTLE_EXACT:'+JSON.stringify({before:c.before,after,events:c.events,model:ref?.block}));
  const provider=await p.save();await p.frame();const final=p.observe();
  if(!final.visible||!p.stable(after,final))throw Error('COMPOSITION_SAVE_MOVED');
- return {after,final,events:c.events,provider,physicalWindowsIME:false};
+ return {after,final,events:c.events,provider,canonicalCommitCount:p.a.workingRevision-c.working,compositionEndTrusted:c.events.find(x=>x.type==='compositionend').trusted,proofRoute:'CDP_COMPOSITION_EVENT_ONLY',physicalWindowsIME:false};
 }
 async function preparePassive(){
  const p=window.__cellEdit;await p.place('comfortable',true);
@@ -286,6 +286,7 @@ async function runCompletionCases({run,call,screenshot,surface,reset}){
    console.log('PASS_CELL_PASSIVE_SAVE',JSON.stringify({surface,...await run(passiveSave,'PASSIVE_ZQ')}));await screenshot('passive-save');
  }]];
  for(const [kind,fn] of cases){
+   if(process.env.CEP_CELL_EDIT_KEYS==='empty-composition'&&!['enter','composition'].includes(kind))continue;
    try{await reset();await fn();console.log('PASS_CELL_COMPLETION_CASE',JSON.stringify({surface,kind}));}
    catch(error){failures.push({kind,error:String(error.message||error)});console.log('FAIL_CELL_COMPLETION_CASE',JSON.stringify({surface,kind,error:String(error.message||error)}));try{await screenshot('fail-'+kind);}catch{}}
  }
@@ -303,7 +304,7 @@ export async function runCellEditCamera({run,call,navigate,seedStructuredPair,no
  const fixture=await run(installEditFixture,noteId,locale,scale,virtualized);console.log('CELL_EDIT_FIXTURE',JSON.stringify({surface,fixture,candidate:process.env.GITHUB_SHA}));
  const evidence=join(process.env.RUNNER_TEMP||'.','cep-cell-edit-evidence');mkdirSync(evidence,{recursive:true});
  const screenshot=async label=>{const {data}=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});writeFileSync(join(evidence,surface+'-'+label+'.png'),Buffer.from(data,'base64'));};
- if(process.env.CEP_CELL_EDIT_KEYS==='completion'){await runCompletionCases({run,call,screenshot,surface,reset:()=>run(installEditFixture,noteId,locale,scale,virtualized)});return;}
+ if(['completion','empty-composition'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runCompletionCases({run,call,screenshot,surface,reset:()=>run(installEditFixture,noteId,locale,scale,virtualized)});return;}
  if(['1','breaks'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runKeyCases(run,call,screenshot,surface);return;}
  const camera=await run(prepareCameraOnly);console.log('PASS_CELL_EDIT_CAMERA_ONLY',JSON.stringify({surface,...camera}));await screenshot('camera-only');
  const cases=[['hidden','QZ',false],['comfortable','WX',true],['header','JQ',true],['plain','PZ',false]];
