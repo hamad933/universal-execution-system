@@ -231,7 +231,10 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
    return box;
  };
  const rtl=win.getComputedStyle(target).direction==='rtl',inner=[];
- const clearance=(r,p,vertical)=>margin===undefined?adaptiveViewportClearance(vertical?p.bottom-p.top:p.right-p.left,vertical?r.bottom-r.top:r.right-r.left,r.bottom-r.top):margin;
+ // For a native caret, one visual line of clearance is sufficient. An
+ // adaptive object-size margin can unnecessarily move an already comfortable
+ // caret merely because the document viewport is large.
+ const clearance=(r,p,vertical)=>margin===undefined?Math.min(useCaret?Math.max(1,r.bottom-r.top):Infinity,adaptiveViewportClearance(vertical?p.bottom-p.top:p.right-p.left,vertical?r.bottom-r.top:r.right-r.left,r.bottom-r.top)):margin;
  for(let element=useCaret?editable:target.parentElement;element;element=element.parentElement){
    const style=win.getComputedStyle(element),page=element===doc.scrollingElement;
    const clipsX=page||/auto|scroll|overlay|hidden|clip/.test(style.overflowX),clipsY=page||/auto|scroll|overlay|hidden|clip/.test(style.overflowY);

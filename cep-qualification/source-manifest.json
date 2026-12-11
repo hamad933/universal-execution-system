@@ -719,8 +719,8 @@
     },
     {
       "path": "dist/foundation/global/viewport-intent.js",
-      "blob": "ec95d74690d1e87c523080323e615cb11cdb46ea",
-      "size": 19082
+      "blob": "484d9d71f521ec0ad09c4f7edd49690247ae7c7f",
+      "size": 19343
     },
     {
       "path": "dist/foundation/global/workspace-host-kernel.js",
@@ -3084,8 +3084,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
-      "blob": "b0863926b5acec7295c704386ca75ab51dce12bc",
-      "size": 19082
+      "blob": "326ae25d7bec33b97b06046e08e7b95027b9389f",
+      "size": 19343
     },
     {
       "path": "stack/native-typescript/foundation/global/workspace-host-kernel.ts",
@@ -4202,7 +4202,7 @@
     "purpose": "ISOLATED_UES_CELL_EDIT_CAMERA_TEST_ONLY",
     "base": "3bd852b21b8bf82c6c402b9b043fd64d7b33e40b",
     "originalWindows": false,
-    "sourceBlob": "b0863926b5acec7295c704386ca75ab51dce12bc",
-    "runtimeBlob": "ec95d74690d1e87c523080323e615cb11cdb46ea"
+    "sourceBlob": "326ae25d7bec33b97b06046e08e7b95027b9389f",
+    "runtimeBlob": "484d9d71f521ec0ad09c4f7edd49690247ae7c7f"
   }
 }
