@@ -92,6 +92,61 @@ async function beginManual(){
 async function checkManual(){
  const p=window.__cellEdit;await p.frame();await p.frame();const manual=p.observe();await p.frame();const stable=p.observe();if(!p.stable(manual,stable))throw Error('MANUAL_SCROLL_CAMERA_PULLBACK:'+JSON.stringify({manual,stable}));p.current={kind:'fresh-after-manual',before:stable,working:p.a.workingRevision};return {manual,stable};
 }
+
+async function keyPrepare(kind){
+ const p=window.__cellEdit;await p.place('comfortable',true);
+ const e=document.activeElement,n=e.firstChild;if(n?.nodeType!==3)throw Error('KEY_FIXTURE_NOT_PLAIN_TEXT');
+ const s=getSelection(),r=document.createRange(),offset=kind==='format'?Math.min(5,n.length):Math.floor(n.length/2);
+ r.setStart(n,kind==='format'?Math.min(1,n.length):offset);r.setEnd(n,offset);
+ s.removeAllRanges();s.addRange(r);p.policy.revealEditorCaret(p.root());await p.frame();
+ const before=p.observe();if(!before.visible||!before.product)throw Error('KEY_FIXTURE_NOT_VISIBLE:'+JSON.stringify(before));
+ const model=p.a.findBlockRef(before.id)?.block;
+ p.keyCurrent={before,html:model?.html,text:n.data,offset:s.focusOffset,working:p.a.workingRevision,blocks:p.a.snapshot().blocks};return before;
+}
+async function keyCheckpoint(kind,save=false){
+ const p=window.__cellEdit,c=p.keyCurrent;await p.frame();let after=p.observe(),ref=p.a.findBlockRef(after.id);
+ const fail=(code,details={})=>{throw Error(code+':'+JSON.stringify({kind,before:c.before,after,html:ref?.block?.html?.slice(0,500),...details}));};
+ if(!after.visible||!after.product||after.cell!==c.before.cell)fail('KEY_CARET_NOT_VISIBLE_OR_WRONG_CELL');
+ if(kind.startsWith('Arrow')){
+   if(after.id!==c.before.id||after.offset===c.before.offset||p.a.workingRevision!==c.working||!p.equal(c.blocks,p.a.snapshot().blocks))fail('KEY_NAVIGATION_EXACT');
+ }else if(kind==='Backspace'||kind==='Delete'){
+   const e=document.activeElement,expected=kind==='Backspace'?c.text.slice(0,c.offset-1)+c.text.slice(c.offset):c.text.slice(0,c.offset)+c.text.slice(c.offset+1);
+   if(after.id!==c.before.id||e.textContent!==expected||p.a.workingRevision<=c.working)fail('KEY_DELETE_EXACT',{expected,actual:e.textContent});
+ }else if(kind==='format'){
+   if(after.id!==c.before.id||!/<(?:b|strong)(?:\s|>)/i.test(ref?.block?.html||'')||p.a.workingRevision<=c.working)fail('KEY_FORMAT_EXACT');
+ }else if(kind==='soft-break'){
+   if(after.id!==c.before.id||!/<br(?:\s|\/|>)/i.test(ref?.block?.html||'')||p.a.workingRevision<=c.working)fail('KEY_SOFT_BREAK_EXACT');
+ }else if(kind==='enter'){
+   if(after.id===c.before.id||!ref||p.a.workingRevision<=c.working)fail('KEY_ENTER_EXACT');
+ }
+ await p.frame();const settled=p.observe();if(!settled.visible||!p.stable(after,settled))fail('KEY_REPAINT_UNSTABLE',{settled});
+ const provider=save?await p.save():null;await p.frame();const final=p.observe();
+ if(save&&(!final.visible||!p.stable(settled,final)))fail('KEY_SAVE_UNSTABLE',{settled,final,provider});
+ const e=document.activeElement,s=getSelection();p.keyCurrent={before:final,html:p.a.findBlockRef(final.id)?.block?.html,text:e.textContent,offset:s.focusOffset,working:p.a.workingRevision,blocks:p.a.snapshot().blocks};
+ return {kind,before:c.before,after,final,provider};
+}
+async function runKeyCases(run,call,screenshot,surface){
+ const key=async(name,modifiers=0)=>{
+  const code=name==='b'?'KeyB':name,virtual={ArrowUp:38,ArrowDown:40,ArrowLeft:37,ArrowRight:39,Backspace:8,Delete:46,Enter:13,b:66}[name];
+  await call('Input.dispatchKeyEvent',{type:'keyDown',key:name,code,windowsVirtualKeyCode:virtual,nativeVirtualKeyCode:virtual,modifiers});
+  await call('Input.dispatchKeyEvent',{type:'keyUp',key:name,code,windowsVirtualKeyCode:virtual,nativeVirtualKeyCode:virtual,modifiers});
+ };
+ await run(editPrepare,'comfortable',true);await call('Input.insertText',{text:' Native keyboard witness '.repeat(10)+'END_KEYS_ZQ'});
+ console.log('PASS_CELL_KEY_FIXTURE',JSON.stringify({surface,...await run(editCheck,'END_KEYS_ZQ',false,true)}));
+ await run(keyPrepare,'arrows');
+ for(const name of ['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight']){
+   await key(name);console.log('PASS_CELL_KEY',JSON.stringify({surface,...await run(keyCheckpoint,name,false)}));
+ }
+ for(const name of ['Backspace','Delete']){
+   await run(keyPrepare,name);await key(name);console.log('PASS_CELL_KEY',JSON.stringify({surface,...await run(keyCheckpoint,name,true)}));
+ }
+ await run(keyPrepare,'soft-break');await key('Enter',8);console.log('PASS_CELL_KEY',JSON.stringify({surface,...await run(keyCheckpoint,'soft-break',true)}));await screenshot('soft-break');
+ // Use the existing multiline block and its true native selection to test
+ // structural Enter. Do not assume the first child is still the whole text.
+ await key('Enter');console.log('PASS_CELL_KEY',JSON.stringify({surface,...await run(keyCheckpoint,'enter',true)}));await screenshot('enter');
+ console.log('PASS_CELL_KEY_SCOPE',JSON.stringify({surface,candidate:process.env.GITHUB_SHA,provider:'ISOLATED_OFFICIAL_SQLITE'}));
+}
+
 export async function runCellEditCamera({run,call,navigate,seedStructuredPair,noteGutterOpen}){
  const surface=process.env.CEP_OWNER_ACK_SURFACE||'library';
  const config={library:['en',1,1440,1000,true],learn:['ar',1.25,900,800,true],sticky:['en',1,1440,1000,false],manager:['ar',1.25,1440,1000,false],quick:['en',1,900,800,false]}[surface];
@@ -102,6 +157,7 @@ export async function runCellEditCamera({run,call,navigate,seedStructuredPair,no
  const fixture=await run(installEditFixture,noteId,locale,scale,virtualized);console.log('CELL_EDIT_FIXTURE',JSON.stringify({surface,fixture,candidate:process.env.GITHUB_SHA}));
  const evidence=join(process.env.RUNNER_TEMP||'.','cep-cell-edit-evidence');mkdirSync(evidence,{recursive:true});
  const screenshot=async label=>{const {data}=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});writeFileSync(join(evidence,surface+'-'+label+'.png'),Buffer.from(data,'base64'));};
+ if(process.env.CEP_CELL_EDIT_KEYS==='1'){await runKeyCases(run,call,screenshot,surface);return;}
  const camera=await run(prepareCameraOnly);console.log('PASS_CELL_EDIT_CAMERA_ONLY',JSON.stringify({surface,...camera}));await screenshot('camera-only');
  const cases=[['hidden','QZ',false],['comfortable','WX',true],['header','JQ',true],['plain','PZ',false]];
  for(const [kind,marker,stableRequired] of cases){
