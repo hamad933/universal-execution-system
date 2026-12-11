@@ -27,7 +27,26 @@ async function installEditFixture(noteId,locale,scale,virtualized){
  const save=async()=>{const r=noteId?await f.notesCatalog.save(noteId):await a.commit();const d=await read();if(!r.persisted||!d.ok||!equal(d.document.blocks,a.snapshot().blocks))throw Error('CELL_EDIT_PROVIDER_EXACT:'+JSON.stringify({save:r.persisted,read:d.ok}));return {revision:d.revisionId||d.document.revision,exact:true};};
  a.transact('Isolated ordinary table-cell camera fixture',doc=>{doc.blocks=[table,{id:plainId,type:'paragraph',html:'Ordinary outside table donor'},...Array.from({length:20},(_,i)=>({id:prefix+'-tail-'+i,type:'paragraph',html:'Fixture tail '+i}))];});
  render();await frame();const initial=await save();await frame();
- const caret=()=>{const e=document.activeElement,s=getSelection();if(!e?.isContentEditable||!s?.focusNode||!e.contains(s.focusNode))return null;const r=document.createRange();r.setStart(s.focusNode,s.focusOffset);r.collapse(true);const b=r.getBoundingClientRect();if(b.height<=0)return null;return {e,s,b};};
+ const caret=()=>{
+   const e=document.activeElement,s=getSelection();
+   if(!e?.isContentEditable||!s?.focusNode||!e.contains(s.focusNode))return null;
+   const n=s.focusNode,offset=s.focusOffset,r=document.createRange();r.setStart(n,offset);r.collapse(true);
+   let b=Array.from(r.getClientRects()).find(q=>q.height>0)||r.getBoundingClientRect();
+   // Chrome may expose a native endpoint at an element boundary after a
+   // line break. Independently measure the first character on its following
+   // line, or the rendered line-break box, without altering the selection.
+   if(b.height<=0&&n.nodeType===1){
+     const following=n.childNodes[offset],preceding=n.childNodes[offset-1],node=following||preceding;
+     if(node){
+       const texts=node.nodeType===3?[node]:Array.from((function*(){const w=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);for(let t=w.nextNode();t;t=w.nextNode())yield t;})()).filter(t=>t.length>0);
+       const text=following?texts[0]:texts.at(-1);
+       if(text?.length){const q=document.createRange();q.setStart(text,following?0:text.length-1);q.setEnd(text,following?1:text.length);const rect=Array.from(q.getClientRects()).find(z=>z.height>0);if(rect){const rtl=getComputedStyle(text.parentElement).direction==='rtl',x=(!!following===rtl)?rect.right:rect.left;b={left:x,right:x,width:0,top:rect.top,bottom:rect.bottom,height:rect.height};}}
+       else if(node.nodeType===1&&node.tagName==='BR'){const rect=node.getBoundingClientRect();if(rect.height>0)b=rect;}
+     }
+   }
+   if(b.height<=0)return null;
+   return {e,s,b};
+ };
  const scrollOwners=e=>{const out=[];for(let n=e;n;n=n.parentElement){const st=getComputedStyle(n);if(n===document.scrollingElement||/auto|scroll|overlay/.test(st.overflowX+' '+st.overflowY))out.push(n);}return out;};
  const clip=e=>{let left=0,top=0,right=innerWidth,bottom=innerHeight;for(let n=e;n;n=n.parentElement){if(n===document.scrollingElement)continue;const st=getComputedStyle(n),r=n.getBoundingClientRect(),sx=r.width/(n.offsetWidth||r.width||1),sy=r.height/(n.offsetHeight||r.height||1);if(/auto|scroll|overlay|hidden|clip/.test(st.overflowX)){left=Math.max(left,r.left+n.clientLeft*sx);right=Math.min(right,r.left+(n.clientLeft+n.clientWidth)*sx);}if(/auto|scroll|overlay|hidden|clip/.test(st.overflowY)){top=Math.max(top,r.top+n.clientTop*sy);bottom=Math.min(bottom,r.top+(n.clientTop+n.clientHeight)*sy);}}return {left,top,right,bottom};};
  const observe=()=>{
@@ -105,7 +124,7 @@ async function keyPrepare(kind){
 }
 async function keyCheckpoint(kind,save=false){
  const p=window.__cellEdit,c=p.keyCurrent;await p.frame();let after=p.observe(),ref=p.a.findBlockRef(after.id);
- const fail=(code,details={})=>{throw Error(code+':'+JSON.stringify({kind,before:c.before,after,html:ref?.block?.html?.slice(0,500),...details}));};
+ const fail=(code,details={})=>{const s=getSelection();throw Error(code+':'+JSON.stringify({kind,before:c.before,after,html:ref?.block?.html?.slice(0,500),native:{focus:s?.focusNode?.nodeName,offset:s?.focusOffset,html:document.activeElement?.innerHTML?.slice(0,500)},...details}));};
  if(!after.visible||!after.product||after.cell!==c.before.cell)fail('KEY_CARET_NOT_VISIBLE_OR_WRONG_CELL');
  if(kind.startsWith('Arrow')){
    if(after.id!==c.before.id||after.offset===c.before.offset||p.a.workingRevision!==c.working||!p.equal(c.blocks,p.a.snapshot().blocks))fail('KEY_NAVIGATION_EXACT');
@@ -133,12 +152,14 @@ async function runKeyCases(run,call,screenshot,surface){
  };
  await run(editPrepare,'comfortable',true);await call('Input.insertText',{text:' Native keyboard witness '.repeat(10)+'END_KEYS_ZQ'});
  console.log('PASS_CELL_KEY_FIXTURE',JSON.stringify({surface,...await run(editCheck,'END_KEYS_ZQ',false,true)}));
+ if(process.env.CEP_CELL_EDIT_KEYS!=='breaks'){
  await run(keyPrepare,'arrows');
  for(const name of ['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight']){
    await key(name);console.log('PASS_CELL_KEY',JSON.stringify({surface,...await run(keyCheckpoint,name,false)}));
  }
  for(const name of ['Backspace','Delete']){
    await run(keyPrepare,name);await key(name);console.log('PASS_CELL_KEY',JSON.stringify({surface,...await run(keyCheckpoint,name,true)}));
+ }
  }
  await run(keyPrepare,'soft-break');await key('Enter',8);console.log('PASS_CELL_KEY',JSON.stringify({surface,...await run(keyCheckpoint,'soft-break',true)}));await screenshot('soft-break');
  // Use the existing multiline block and its true native selection to test
@@ -157,7 +178,7 @@ export async function runCellEditCamera({run,call,navigate,seedStructuredPair,no
  const fixture=await run(installEditFixture,noteId,locale,scale,virtualized);console.log('CELL_EDIT_FIXTURE',JSON.stringify({surface,fixture,candidate:process.env.GITHUB_SHA}));
  const evidence=join(process.env.RUNNER_TEMP||'.','cep-cell-edit-evidence');mkdirSync(evidence,{recursive:true});
  const screenshot=async label=>{const {data}=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});writeFileSync(join(evidence,surface+'-'+label+'.png'),Buffer.from(data,'base64'));};
- if(process.env.CEP_CELL_EDIT_KEYS==='1'){await runKeyCases(run,call,screenshot,surface);return;}
+ if(['1','breaks'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runKeyCases(run,call,screenshot,surface);return;}
  const camera=await run(prepareCameraOnly);console.log('PASS_CELL_EDIT_CAMERA_ONLY',JSON.stringify({surface,...camera}));await screenshot('camera-only');
  const cases=[['hidden','QZ',false],['comfortable','WX',true],['header','JQ',true],['plain','PZ',false]];
  for(const [kind,marker,stableRequired] of cases){
