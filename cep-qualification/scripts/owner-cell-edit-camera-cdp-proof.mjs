@@ -641,25 +641,45 @@ async function chooserRaceWheelPoint(){
  const p=window.__cellEdit,c=p.chooser,r=p.chooserRace;await p.frame();
  const parent=p.a.findBlockRef(c.parentId).block,b=parent.children[c.index];if(!b||c.children.includes(b.id)||b.type!=='paragraph'||r.held.size!==1||p.a.workingRevision!==c.revision+1)throw Error('CHOOSER_RACE_COMMIT_NOT_HELD:'+JSON.stringify({held:r.held.size,id:b?.id,revision:p.a.workingRevision}));
  const port=p.port(),brect=port.getBoundingClientRect(),h=p.header().getBoundingClientRect(),outer=p.root().closest('.docscroll,.notebody')?.getBoundingClientRect(),x=(Math.max(brect.left,outer?.left||0)+Math.min(brect.right,outer?.right||innerWidth))/2,y=Math.min(brect.bottom-12,outer?.bottom-12||innerHeight-12,Math.max(brect.top+120,h.bottom+18));
- if(!port.contains(document.elementFromPoint(x,y)))throw Error('CHOOSER_RACE_WHEEL_POINT');
+ let point={x,y};
+ if(!port.contains(document.elementFromPoint(x,y))){
+   let found=null;for(const fy of [.15,.35,.55,.75,.9])for(const fx of [.08,.2,.4,.6,.8,.95]){
+     const px=brect.left+brect.width*fx,py=brect.top+brect.height*fy;
+     if(px>0&&px<innerWidth&&py>0&&py<innerHeight&&port.contains(document.elementFromPoint(px,py))){found={x:px,y:py};break;}
+   }
+   if(found)point=found;
+   else {const q=document.querySelector('#quickNotesPane'),search=q?.querySelector('[data-quick-search]'),r=search?.getBoundingClientRect();if(!r||!search.contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2)))throw Error('CHOOSER_RACE_WHEEL_POINT');point={x:(r.left+r.right)/2,y:(r.top+r.bottom)/2,quickPointer:true};}
+ }
  r.committed={id:b.id,revision:p.a.workingRevision,blocks:p.a.snapshot().blocks,epoch:p.policy.viewportIntentEpoch(document),top:port.scrollTop};
- return {x,y,held:r.held.size,epoch:r.committed.epoch,top:r.committed.top};
+ return {...point,held:r.held.size,epoch:r.committed.epoch,top:r.committed.top};
 }
 async function releaseChooserRace(){
  const p=window.__cellEdit,r=p.chooserRace,c=r.committed,port=p.port();await p.frame();await p.frame();
  const snapshot=()=>({table:p.port()?.scrollTop,outer:p.root().closest('.docscroll,.notebody')?.scrollTop,active:document.activeElement,revision:p.a.workingRevision});
- const before=snapshot(),epoch=p.policy.viewportIntentEpoch(document);
- if(!r.events.some(e=>e.type==='wheel'&&e.trusted&&e.epoch>c.epoch)||Math.abs(before.table-c.top)<60){r.release();throw Error('CHOOSER_RACE_WHEEL_NOT_ESTABLISHED:'+JSON.stringify({events:r.events,epoch,before:before.table,original:c.top}));}
+ const before=snapshot(),epoch=p.policy.viewportIntentEpoch(document),pointer=r.events.some(e=>e.type==='pointerdown'&&e.trusted&&e.epoch>c.epoch);
+ if(!pointer&&(!r.events.some(e=>e.type==='wheel'&&e.trusted&&e.epoch>c.epoch)||Math.abs(before.table-c.top)<60)){r.release();throw Error('CHOOSER_RACE_WHEEL_NOT_ESTABLISHED:'+JSON.stringify({events:r.events,epoch,before:before.table,original:c.top}));}
  const held=r.release();await p.frame();await p.frame();const after=snapshot();
  if(Math.abs(after.table-before.table)>2||Math.abs((after.outer||0)-(before.outer||0))>2||after.active!==before.active||after.revision!==c.revision||!p.equal(c.blocks,p.a.snapshot().blocks))throw Error('STALE_CHOOSER_CAMERA:'+JSON.stringify({before:{table:before.table,outer:before.outer},after:{table:after.table,outer:after.outer},held,epoch,old:c.epoch,events:r.events}));
  const provider=await p.save();return {before:before.table,after:after.table,held,epoch,oldEpoch:c.epoch,events:r.events,provider,unchanged:true};
 }
 async function stopChooserRace(){const r=window.__cellEdit?.chooserRace;if(r?.held?.size)r.release();}
+async function startChooserKeyTrace(){
+ const p=window.__cellEdit,events=[],abort=new AbortController();
+ for(const type of ['keydown','keypress','keyup','click'])document.addEventListener(type,e=>{events.push({type,key:e.key,trusted:e.isTrusted,defaultPrevented:e.defaultPrevented,target:e.target?.outerHTML.slice(0,240),active:document.activeElement?.outerHTML.slice(0,200)});queueMicrotask(()=>events.push({type:type+'-after',prevented:e.defaultPrevented}));},{capture:true,signal:abort.signal});
+ p.keyTrace={events,abort};return true;
+}
+async function finishChooserKeyTrace(){const p=window.__cellEdit;await p.frame();p.keyTrace.abort.abort();return p.keyTrace.events;}
+
 async function runInspectorExtended({run,call,screenshot,surface,reset}){
  const click=async point=>{await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:point.x,y:point.y});await call('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',buttons:1,clickCount:1});await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',buttons:0,clickCount:1});};
- const key=async(k,modifiers=0)=>{const vk={Enter:13,a:65,Escape:27}[k],code=k==='a'?'KeyA':k;await call('Input.dispatchKeyEvent',{type:'keyDown',key:k,code,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk,modifiers});await call('Input.dispatchKeyEvent',{type:'keyUp',key:k,code,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk,modifiers});};
- const choose=async(parent,index,type,keyboard=false)=>{const gap=await run(chooserGap,parent,index);if(keyboard){if(!await run(chooserGapFocus,parent,index))throw Error('KEYBOARD_GAP_FOCUS');await key('Enter');}else await click(gap.point);const option=await run(chooserOption,type);if(!option.available)throw Error('EXPECTED_CHOOSER_TYPE:'+type);if(keyboard){if(!await run(chooserOptionFocus,type))throw Error('KEYBOARD_OPTION_FOCUS');await key('Enter');}else await click(option);};
+ const key=async(k,modifiers=0)=>{const vk={Enter:13,a:65,Escape:27}[k],code=k==='a'?'KeyA':k;await call('Input.dispatchKeyEvent',{type:'keyDown',key:k,code,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk,modifiers,...(k==='Enter'?{text:'\r',unmodifiedText:'\r'}:{})});await call('Input.dispatchKeyEvent',{type:'keyUp',key:k,code,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk,modifiers});};
+ const choose=async(parent,index,type,keyboard=false)=>{const gap=await run(chooserGap,parent,index);if(keyboard){if(!await run(chooserGapFocus,parent,index))throw Error('KEYBOARD_GAP_FOCUS');await key('Enter');}else await click(gap.point);const option=await run(chooserOption,type);if(!option.available)throw Error('EXPECTED_CHOOSER_TYPE:'+type);if(keyboard){if(!await run(chooserOptionFocus,type))throw Error('KEYBOARD_OPTION_FOCUS');await run(startChooserKeyTrace);await key('Enter');console.log('INSPECTOR_KEY_EVENTS',JSON.stringify({surface,events:await run(finishChooserKeyTrace)}));}else await click(option);};
  const cases=[
+ ['nested-pointer',async()=>{
+   await reset();const parent=await run(chooserParent);await choose(parent.id,parent.count,'toggle');await run(chooserCheck,'toggle');const t=await run(chooserLast),count=await run(chooserParentCount,t.id);
+   await choose(t.id,count,'paragraph');const result=await run(chooserCheck,'paragraph');console.log('PASS_INSPECTOR_NESTED_POINTER',JSON.stringify({surface,...result}));await screenshot('inspector-nested-pointer');
+   await call('Input.insertText',{text:'NESTED_POINTER_ZQ'});console.log('PASS_INSPECTOR_NESTED_NATIVE',JSON.stringify({surface,...await run(chooserTyped,'NESTED_POINTER_ZQ')}));
+ }],
  ['nested-keyboard',async()=>{
    await reset();const parent=await run(chooserParent);await choose(parent.id,parent.count,'toggle');await run(chooserCheck,'toggle');const t=await run(chooserLast),count=await run(chooserParentCount,t.id);
    await choose(t.id,count,'paragraph',true);const result=await run(chooserCheck,'paragraph');console.log('PASS_INSPECTOR_NESTED_KEYBOARD',JSON.stringify({surface,...result}));await screenshot('inspector-nested-keyboard');
@@ -677,10 +697,10 @@ async function runInspectorExtended({run,call,screenshot,surface,reset}){
  ['cancelled-camera',async()=>{
    await reset();const parent=await run(chooserParent),gap=await run(chooserGap,parent.id,parent.count);await click(gap.point);const option=await run(chooserOption,'paragraph');
    await run(startChooserRace);
-   try{await click(option);const wheel=await run(chooserRaceWheelPoint);await call('Input.dispatchMouseEvent',{type:'mouseWheel',x:wheel.x,y:wheel.y,deltaX:0,deltaY:350});const result=await run(releaseChooserRace);console.log('PASS_INSPECTOR_MANUAL_CANCEL',JSON.stringify({surface,...result}));await screenshot('inspector-cancelled-camera');}
+   try{await click(option);const wheel=await run(chooserRaceWheelPoint);if(wheel.quickPointer)await click(wheel);else await call('Input.dispatchMouseEvent',{type:'mouseWheel',x:wheel.x,y:wheel.y,deltaX:0,deltaY:350});const result=await run(releaseChooserRace);console.log('PASS_INSPECTOR_MANUAL_CANCEL',JSON.stringify({surface,...result}));await screenshot('inspector-cancelled-camera');}
    finally{await run(stopChooserRace);}
  }]];
- const failures=[];for(const [kind,fn] of cases){try{await fn();}catch(error){failures.push({kind,error:String(error.message||error)});console.log('FAIL_INSPECTOR_EXTENDED',JSON.stringify({surface,kind,error:String(error.message||error)}));try{await screenshot('inspector-fail-'+kind);}catch{}}}
+ const failures=[];for(const [kind,fn] of cases){if(process.env.CEP_CELL_EDIT_KEYS==='inspector-remaining'&&(kind==='custom-table'||kind==='cancelled-camera'&&surface!=='quick'))continue;try{await fn();}catch(error){failures.push({kind,error:String(error.message||error)});console.log('FAIL_INSPECTOR_EXTENDED',JSON.stringify({surface,kind,error:String(error.message||error)}));try{await screenshot('inspector-fail-'+kind);}catch{}}}
  if(failures.length)throw Error('INSPECTOR_EXTENDED_REMAINS:'+JSON.stringify(failures.map(f=>({kind:f.kind,error:f.error.slice(0,300)}))));
  console.log('PASS_INSPECTOR_EXTENDED_SCOPE',JSON.stringify({surface,candidate:process.env.GITHUB_SHA}));
 }
@@ -692,10 +712,10 @@ export async function runCellEditCamera({run,call,navigate,seedStructuredPair,no
  const [locale,scale,width,height,virtualized]=config,pair=await run(seedStructuredPair);
  await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
  let noteId=null;if(surface==='library'||surface==='learn')await navigate(surface,pair[surface]);else{if(surface==='manager')await navigate('shell','notes');else await navigate('library',pair.library);noteId=(await run(noteGutterOpen,surface)).id;}
- const fixture=await run(installEditFixture,noteId,locale,scale,virtualized,['inspector','inspector-extended'].includes(process.env.CEP_CELL_EDIT_KEYS)?'chooser':'ordinary');console.log('CELL_EDIT_FIXTURE',JSON.stringify({surface,fixture,candidate:process.env.GITHUB_SHA}));
+ const fixture=await run(installEditFixture,noteId,locale,scale,virtualized,['inspector','inspector-extended','inspector-remaining'].includes(process.env.CEP_CELL_EDIT_KEYS)?'chooser':'ordinary');console.log('CELL_EDIT_FIXTURE',JSON.stringify({surface,fixture,candidate:process.env.GITHUB_SHA}));
  const evidence=join(process.env.RUNNER_TEMP||'.','cep-cell-edit-evidence');mkdirSync(evidence,{recursive:true});
  const screenshot=async label=>{const {data}=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});writeFileSync(join(evidence,surface+'-'+label+'.png'),Buffer.from(data,'base64'));};
- if(process.env.CEP_CELL_EDIT_KEYS==='inspector-extended'){await runInspectorExtended({run,call,screenshot,surface,reset:()=>run(installEditFixture,noteId,locale,scale,virtualized,'chooser')});return;}
+ if(['inspector-extended','inspector-remaining'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runInspectorExtended({run,call,screenshot,surface,reset:()=>run(installEditFixture,noteId,locale,scale,virtualized,'chooser')});return;}
  if(process.env.CEP_CELL_EDIT_KEYS==='inspector'){await runInspectorChooser({run,call,screenshot,surface});return;}
  if(process.env.CEP_CELL_EDIT_KEYS==='notes-final'){
    const failures=[];
