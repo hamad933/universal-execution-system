@@ -300,6 +300,29 @@ async function runCompletionCases({run,call,screenshot,surface,reset}){
 }
 
 
+async function quickLayerWitness(){
+ const p=window.__cellEdit,q=document.querySelector('#quickNotesPane'),note=p.editable(p.bodyId)?.closest('.stickynote'),host=document.querySelector('#stickyNoteHost');
+ if(!q||!note||!host||!q.isConnected)throw Error('QUICK_PEER_WINDOW_REQUIRED');
+ const z=()=>({quick:Number(getComputedStyle(q).zIndex),sticky:Number(getComputedStyle(host).zIndex)});
+ const qbox=q.getBoundingClientRect(),nbox=note.getBoundingClientRect(),overlap={left:Math.max(qbox.left,nbox.left),top:Math.max(qbox.top,nbox.top),right:Math.min(qbox.right,nbox.right),bottom:Math.min(qbox.bottom,nbox.bottom)};
+ const search=q.querySelector('[data-quick-search]'),r=search?.getBoundingClientRect(),x=Math.min(r?.right-8,qbox.right-10),y=(r?.top+r?.bottom)/2;
+ if(overlap.right<=overlap.left||overlap.bottom<=overlap.top||!search||!Number.isFinite(x)||!Number.isFinite(y)||!q.contains(document.elementFromPoint(x,y)))throw Error('QUICK_PEER_WITNESS_PRECONDITION:'+JSON.stringify({overlap,x,y,quick:qbox.toJSON(),note:nbox.toJSON()}));
+ return {overlap,quickPoint:{x,y},focusZ:z(),noteGeometry:nbox.toJSON(),quickGeometry:qbox.toJSON(),revision:p.a.workingRevision,blocks:p.a.snapshot().blocks};
+}
+async function quickLayerAfterClick(before){
+ const p=window.__cellEdit,q=document.querySelector('#quickNotesPane'),host=document.querySelector('#stickyNoteHost'),note=p.editable(p.bodyId)?.closest('.stickynote');
+ await p.frame();
+ const z={quick:Number(getComputedStyle(q).zIndex),sticky:Number(getComputedStyle(host).zIndex)},focused=q.contains(document.activeElement),sameGeometry=p.equal(note.getBoundingClientRect().toJSON(),before.noteGeometry)&&p.equal(q.getBoundingClientRect().toJSON(),before.quickGeometry);
+ if(!focused||z.quick<=z.sticky||!sameGeometry||!p.equal(before.blocks,p.a.snapshot().blocks)||before.revision!==p.a.workingRevision)throw Error('QUICK_REFOCUS_ORDER:'+JSON.stringify({focused,z,sameGeometry,active:document.activeElement?.outerHTML.slice(0,200)}));
+ return {focused,z,sameGeometry,contentUnchanged:true,quickOpen:true};
+}
+async function quickLayerAfterEditFocus(before){
+ const p=window.__cellEdit,q=document.querySelector('#quickNotesPane'),host=document.querySelector('#stickyNoteHost'),note=p.editable(p.bodyId)?.closest('.stickynote'),e=p.editable(p.bodyId),s=getSelection();
+ e.focus({preventScroll:true});const w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT),n=w.nextNode(),r=document.createRange();r.setStart(n,n.length);r.collapse(true);s.removeAllRanges();s.addRange(r);await p.frame();
+ const z={quick:Number(getComputedStyle(q).zIndex),sticky:Number(getComputedStyle(host).zIndex)},sameGeometry=p.equal(note.getBoundingClientRect().toJSON(),before.noteGeometry)&&p.equal(q.getBoundingClientRect().toJSON(),before.quickGeometry);
+ if(z.sticky<=z.quick||!sameGeometry||!q.isConnected||!p.equal(before.blocks,p.a.snapshot().blocks)||before.revision!==p.a.workingRevision)throw Error('STICKY_REFOCUS_ORDER:'+JSON.stringify({z,sameGeometry,active:document.activeElement?.outerHTML.slice(0,200)}));
+ return {z,sameGeometry,contentUnchanged:true,quickOpen:true};
+}
 async function complexPrepare(){
  const p=window.__cellEdit,port=p.port(),e=p.editable(p.bodyId),s=getSelection();
  if(!e||!port||port.scrollWidth<=port.clientWidth||p.header())throw Error('COMPLEX_FIXTURE_NOT_WIDE_OR_NONFROZEN:'+JSON.stringify({editable:!!e,port:!!port,width:port?.scrollWidth,client:port?.clientWidth,frozen:!!p.header()}));
@@ -407,6 +430,13 @@ async function runEdgeCases({run,call,screenshot,surface,reset,navigate,noteId=n
    await call('Input.insertText',{text:'NESTED_HORIZONTAL_ZQ'});console.log('PASS_CELL_COMPLEX_HORIZONTAL',JSON.stringify({surface,...await run(complexCheck,'NESTED_HORIZONTAL_ZQ')}));await screenshot('horizontal-after');
     if(process.env.CEP_CELL_EDIT_KEYS==='quick-overlap'){const visual=await call('Page.captureScreenshot',{format:'jpeg',quality:45,captureBeyondViewport:false});console.log('CELL_QUICK_COMPLEX_JPEG '+visual.data);}
    console.log('PASS_CELL_INACTIVE_NEGATIVE',JSON.stringify({surface,...await run(noActiveCaret)}));
+    if(process.env.CEP_CELL_EDIT_KEYS==='quick-overlap'){
+      const before=await run(quickLayerWitness),point=before.quickPoint;
+      await call('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',buttons:1,clickCount:1});
+      await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',buttons:0,clickCount:1});
+      console.log('PASS_QUICK_CATALOG_REFOCUS',JSON.stringify({surface,...await run(quickLayerAfterClick,before)}));
+      console.log('PASS_QUICK_STICKY_REFOCUS',JSON.stringify({surface,...await run(quickLayerAfterEditFocus,before)}));await screenshot('peer-window-focus');
+    }
  }],
  ['autosave-reopen',async()=>{
    await reset('ordinary');await run(autosavePrepare);await call('Input.insertText',{text:'AUTO_FIRST_ZQ'});const dirty=await run(autosaveDirty,'AUTO_FIRST_ZQ');

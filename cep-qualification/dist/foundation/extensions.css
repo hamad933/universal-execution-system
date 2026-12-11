@@ -293,6 +293,12 @@ html[dir="rtl"] [data-notes-projection="LEFT"] [aria-current="page"]{box-shadow:
 /* Quick is a contextual transient: above pane hit targets (214) and Sticky
    content (215), below shell/popovers (220) and modal action surfaces. */
 #quickNotesPane{position:fixed;z-index:216;inset-inline-end:8px;top:calc(var(--overlay-top,105px) + 8px);bottom:calc(var(--bottom-live,39px) + 8px);width:336px;max-width:calc(100vw - 32px);display:flex;flex-direction:column;gap:0;border:1px solid var(--line2);border-radius:8px;background:var(--bg1);color:var(--text);box-shadow:0 16px 48px #0005;overflow:hidden}
+/* The contextual Quick Notes catalog and its opened Sticky editor are peer
+   windows. Preserve the Sticky host's existing layer and its internal window
+   order; the catalog yields only while native focus belongs to a Sticky note.
+   The catalog remains open, movable and immediately usable on refocus. Shell,
+   menus, modals and other transients retain their existing layers. */
+body:has(#stickyNoteHost .stickynote:focus-within) #quickNotesPane{z-index:214}
 #quickNotesPane>header{padding:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line)}
 #quickNotesPane h3{margin:4px 0 0;font-size:17px;font-weight:650}
 .notes-quick-controls{padding:16px;display:flex;flex-direction:column;gap:12px}

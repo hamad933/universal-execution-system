@@ -509,8 +509,8 @@
     },
     {
       "path": "dist/foundation/extensions.css",
-      "blob": "d7f437f88dc4a5ac73b9fc910255e2c6fb9d2582",
-      "size": 117872
+      "blob": "543b425fcf2d14807256a447f296c1281224c476",
+      "size": 118341
     },
     {
       "path": "dist/foundation/global/anchored-overlay.js",
@@ -2874,8 +2874,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/extensions.css",
-      "blob": "d7f437f88dc4a5ac73b9fc910255e2c6fb9d2582",
-      "size": 117872
+      "blob": "543b425fcf2d14807256a447f296c1281224c476",
+      "size": 118341
     },
     {
       "path": "stack/native-typescript/foundation/global/anchored-overlay.ts",
@@ -4194,8 +4194,8 @@
     },
     {
       "path": "scripts/owner-cell-edit-camera-cdp-proof.mjs",
-      "blob": "30cc4d83feec189e41327983ca7383194e2b92ee",
-      "size": 49065
+      "blob": "87a5f470c1ded31c71c3e62f004c83a798fe95eb",
+      "size": 52839
     }
   ],
   "candidate": {
