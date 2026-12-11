@@ -8,7 +8,7 @@ on:
         default: mounted
       residual_case:
         type: choice
-        options: [spatial-ack-recovery, spatial-history-durability, writer-b-context, reference-move, large-transfer, qualified-reference, preferences-ui, inert-hosts, dirty-notes-ui, formula-ui, formula-model, cut-camera-boundary-fallback, cut-camera-sticky-parity, semantic-camera, semantic-camera-notes, semantic-camera-quick, cell-placement, html-transfer]
+        options: [spatial-ack-recovery, spatial-history-durability, writer-b-context, reference-move, large-transfer, qualified-reference, preferences-ui, inert-hosts, dirty-notes-ui, formula-ui, formula-model, cut-camera-boundary-fallback, cut-camera-sticky-parity, semantic-camera, semantic-camera-notes, semantic-camera-quick, cell-placement, html-transfer, cell-edit-camera]
         default: spatial-ack-recovery
 permissions:
   contents: read
@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        surface: ${{ fromJSON(inputs.stage == 'ack-matrix' && '["visualize","scenarios","labs","enterprise"]' || '["all"]') }}
+        surface: ${{ fromJSON(inputs.stage == 'mounted' && inputs.residual_case == 'cell-edit-camera' && '["library","learn","sticky","manager","quick"]' || inputs.stage == 'ack-matrix' && '["visualize","scenarios","labs","enterprise"]' || '["all"]') }}
     steps:
       - name: Preserve exact source bytes on isolated checkout
         shell: pwsh
@@ -52,6 +52,15 @@ jobs:
         run: |
           node --expose-gc cep-qualification/ues-http-proof.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Qualify exact emitted caret policy
+        if: inputs.stage == 'mounted' && inputs.residual_case == 'cell-edit-camera'
+        working-directory: cep-qualification
+        shell: pwsh
+        run: |
+          node tools/build-runtime.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code -- dist/foundation/global/viewport-intent.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run exact mounted CEP residual proof
         if: inputs.stage == 'mounted' || inputs.stage == 'ack-matrix'
         shell: pwsh
@@ -61,6 +70,14 @@ jobs:
         run: |
           node cep-qualification/ues-mounted-proof.mjs $env:CEP_CASE
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Retain isolated cell-edit visual witnesses
+        if: always() && inputs.stage == 'mounted' && inputs.residual_case == 'cell-edit-camera'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cep-cell-edit-camera-${{ matrix.surface }}
+          path: ${{ runner.temp }}/cep-cell-edit-evidence
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Pack exact staged CEP source and proof files
         if: inputs.stage == 'snapshot'
         shell: pwsh

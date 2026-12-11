@@ -4,6 +4,7 @@ import {runWriterBContextUI} from './writer-b-context-ui-cdp-proof.mjs';
 import {formulaModelOracle,runFormulaPlacementUI} from './owner-formula-placement-cdp-proof.mjs';
 import {runPlacement} from './owner-placement-cdp-proof.mjs';
 import {runSemanticCamera,runCutCamera,runCutBoundaryFallback} from './owner-semantic-camera-cdp-proof.mjs';
+import {runCellEditCamera} from './owner-cell-edit-camera-cdp-proof.mjs';
 import {runLabValidation} from './owner-lab-validation-cdp-proof.mjs';
 import {runScenarioSlots} from './owner-scenario-slots-cdp-proof.mjs';
 import {seedOwnerSpatialUI,seedOwnerScenarioUI} from './owner-spatial-ui-cdp-proof.mjs';
@@ -155,6 +156,7 @@ export async function runResidualUI({run,call,target,caseName}){
  }
  if(caseName==='cut-camera-boundary-fallback')return runCutBoundaryFallback({run,call,navigate,chord,seedStructuredPair,noteGutterOpen});
  if(['cut-camera','cut-camera-notes','cut-camera-quick','cut-camera-sticky-parity','cut-camera-sticky-range'].includes(caseName))return runCutCamera({run,call,navigate,chord,click,seedStructuredPair,noteGutterOpen,notesOnly:caseName==='cut-camera-notes',quickOnly:caseName==='cut-camera-quick',stickyParity:caseName==='cut-camera-sticky-parity'||caseName==='cut-camera-sticky-range',stickyRangeOnly:caseName==='cut-camera-sticky-range'});
+ if(caseName==='cell-edit-camera')return runCellEditCamera({run,call,navigate,seedStructuredPair,noteGutterOpen});
  if(['semantic-camera','semantic-camera-notes','semantic-camera-quick'].includes(caseName))return runSemanticCamera({run,call,navigate,chord,seedStructuredPair,noteGutterOpen,notesOnly:caseName==='semantic-camera-notes',quickOnly:caseName==='semantic-camera-quick'});
  if(caseName==='camera'||caseName==='camera-notes')return runResidualCamera({run,call,navigate,click,chord,escape,seedStructuredPair,noteGutterOpen,notesOnly:caseName==='camera-notes'});
  if(['relation-parity','relation-parity-remaining','relation-parity-final'].includes(caseName))return runRelationshipParity({run,navigate,click,drag,seedOwnerSpatialUI,seedOwnerScenarioUI,seedOwnerStructuralRemovalUI,remainingOnly:caseName!=='relation-parity',finalOnly:caseName==='relation-parity-final'});

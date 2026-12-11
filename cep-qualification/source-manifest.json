@@ -719,8 +719,8 @@
     },
     {
       "path": "dist/foundation/global/viewport-intent.js",
-      "blob": "122b22781ab964f11dbda8bbd48d522e5f64463c",
-      "size": 13010
+      "blob": "ec95d74690d1e87c523080323e615cb11cdb46ea",
+      "size": 19082
     },
     {
       "path": "dist/foundation/global/workspace-host-kernel.js",
@@ -1874,8 +1874,8 @@
     },
     {
       "path": "scripts/owner-residual-ui-cdp-proof.mjs",
-      "blob": "e7398a0c3909530c52ff7b572ab62af1fcf854e4",
-      "size": 19342
+      "blob": "0ea5453695dac016b5191b495fff744ccee5d192",
+      "size": 19531
     },
     {
       "path": "scripts/owner-scenario-slots-cdp-proof.mjs",
@@ -3084,8 +3084,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
-      "blob": "402b8c7fcd31c41c432c5b7b16fff251981d6d85",
-      "size": 13010
+      "blob": "b0863926b5acec7295c704386ca75ab51dce12bc",
+      "size": 19082
     },
     {
       "path": "stack/native-typescript/foundation/global/workspace-host-kernel.ts",
@@ -4186,6 +4186,23 @@
       "path": "tsconfig.typecheck.json",
       "blob": "c6e4ac65889df9a7ad60a11145808dac765ac747",
       "size": 522
+    },
+    {
+      "path": "ues-mounted-proof.mjs",
+      "blob": "f0e55e7d1eb87871a669249262c1e9e224704661",
+      "size": 4284
+    },
+    {
+      "path": "scripts/owner-cell-edit-camera-cdp-proof.mjs",
+      "blob": "c3f2342b2aec5ed4f944296d2dae723cb52c4bad",
+      "size": 13651
     }
-  ]
+  ],
+  "candidate": {
+    "purpose": "ISOLATED_UES_CELL_EDIT_CAMERA_TEST_ONLY",
+    "base": "3bd852b21b8bf82c6c402b9b043fd64d7b33e40b",
+    "originalWindows": false,
+    "sourceBlob": "b0863926b5acec7295c704386ca75ab51dce12bc",
+    "runtimeBlob": "ec95d74690d1e87c523080323e615cb11cdb46ea"
+  }
 }
