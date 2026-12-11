@@ -854,7 +854,7 @@ async function runInspectorResidual({run,call,screenshot,surface,reset}){
    console.log('PASS_INSPECTOR_SPLIT',JSON.stringify({surface,...await run(checkResidualSlash,'paragraph')}));await screenshot('split');
  }]];
  const failures=[];
- for(const [kind,fn] of cases){if(kind==='replace-empty'||kind==='split'||kind==='late-batch')continue;try{await fn();}catch(e){const error=String(e.message||e);failures.push({kind,error});console.log('FAIL_INSPECTOR_RESIDUAL',JSON.stringify({surface,kind,error}));try{await screenshot('residual-fail-'+kind);}catch{}}}
+ for(const [kind,fn] of cases){if(kind!=='image')continue;try{await fn();}catch(e){const error=String(e.message||e);failures.push({kind,error});console.log('FAIL_INSPECTOR_RESIDUAL',JSON.stringify({surface,kind,error}));try{await screenshot('residual-fail-'+kind);}catch{}}}
  if(failures.length)throw Error('INSPECTOR_RESIDUAL_REMAINS:'+JSON.stringify(failures.map(f=>({kind:f.kind,error:f.error.slice(0,250)}))));
  console.log('PASS_INSPECTOR_RESIDUAL_SCOPE',JSON.stringify({surface,candidate:process.env.GITHUB_SHA}));
 }

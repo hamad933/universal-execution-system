@@ -1003,12 +1003,18 @@ export function createUnifiedEditorActions({preferences,transientOwner,getEditor
                   // its still-current, bounded insertion intent.
                   const imageFrame=block.type==='image'?inserted.querySelector('.structured-image-frame'):null;
                   if(imageFrame){
-                    revealViewportTarget(imageFrame,{scope:originRoot,imageLead:true});
                     const image=imageFrame.querySelector('img');
                     if(image&&!image.complete&&image!==waitingImage){
                       waitingImage=image;
                       image.addEventListener('load',()=>{if(current()&&waitingImage===image&&image.isConnected){remaining=Math.max(remaining,2);schedule();}},{once:true});
+                      // An explicitly created image must not wait for lazy
+                      // viewport intersection while it has zero geometry.
+                      // Only this new mounted image is promoted to eager.
+                      image.loading='eager';
                     }
+                    const bounds=imageFrame.getBoundingClientRect();
+                    if(bounds.width>0&&bounds.height>0)revealViewportTarget(imageFrame,{scope:originRoot,imageLead:true});
+                    else revealViewportTarget(inserted,{scope:originRoot,blockStart:true});
                   }else revealViewportTarget(inserted,{scope:originRoot,blockStart:true});
                 }
               }

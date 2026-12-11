@@ -1259,8 +1259,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "fb98ec57b8694b9453dbcc44b5e84bf5798e22e5",
-      "size": 146827
+      "blob": "47aea6b3808c8501f67aa0776de772216730f923",
+      "size": 147300
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -3634,8 +3634,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "63f73fff2a99a558aca67b9294896cd839cfa5e0",
-      "size": 148648
+      "blob": "74b95fa7469dc71407ce2f6f1689a47f804eaa1a",
+      "size": 149121
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",
@@ -4194,8 +4194,8 @@
     },
     {
       "path": "scripts/owner-cell-edit-camera-cdp-proof.mjs",
-      "blob": "3c5ff8c552b55f8588d8c835571b77aa97edf90e",
-      "size": 97733
+      "blob": "60af343e396db859ed3ba8bb3b582213b1b0c0b2",
+      "size": 97688
     }
   ],
   "candidate": {
@@ -4233,12 +4233,12 @@
       {
         "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
         "before": "60552e475fc63384a4a3e51f6905d3acfe056957",
-        "after": "63f73fff2a99a558aca67b9294896cd839cfa5e0"
+        "after": "74b95fa7469dc71407ce2f6f1689a47f804eaa1a"
       },
       {
         "path": "dist/foundation/structured/unified-editor.js",
         "before": "d035a8047e923a1046bdf733d583cfdea99dde5f",
-        "after": "fb98ec57b8694b9453dbcc44b5e84bf5798e22e5"
+        "after": "47aea6b3808c8501f67aa0776de772216730f923"
       },
       {
         "path": "stack/native-typescript/foundation/extensions.css",
