@@ -10,15 +10,17 @@ async function installEditFixture(noteId,locale,scale,virtualized,variant='ordin
  f.preferences.setMany({locale,chromeDirection:locale==='ar'?'rtl':'ltr',scale},'global');
  f.preferences.setMany({autosave:false,recoveryEnabled:false},f.workspace.scope||'global');f.workspace.applyPreferences();
  if(!noteId)f.api.setMode('edit');
- const prefix='cell-edit-camera-'+crypto.randomUUID(),complex=variant==='complex',columns=complex?8:2,table=createStructuredTable(prefix+'-table',{rows:virtualized?124:20,columns});
+ const prefix='cell-edit-camera-'+crypto.randomUUID(),complex=['complex','chooser-wide'].includes(variant),columns=complex?8:2,table=createStructuredTable(prefix+'-table',{rows:virtualized?124:20,columns});
  table.table.headerRows=[table.table.rows[0].id];table.table.freezeHeaders=!complex;
  table.table.rows.forEach((row,i)=>row.size=i===0?92:54);
  table.table.columns.forEach(c=>c.size=180);
  table.children.forEach((c,i)=>{c.children[0].html=i<2?'Header text '+i:locale==='ar'?'نص عربي English row '+i:'Ordinary editing row '+i;c.children[0].dir=locale==='ar'?'rtl':'ltr';});
- const bodyIndex=6,headerId=table.children[0].children[0].id,bodyCell=table.children[bodyIndex*columns+(complex?columns-2:0)],bodyId=bodyCell.children[0].id,plainId=prefix+'-plain';
- if(variant==='chooser'){
+ const bodyIndex=variant==='chooser-late'?93:6,headerId=table.children[0].children[0].id,bodyCell=table.children[bodyIndex*columns+(complex?columns-2:0)],bodyId=bodyCell.children[0].id,plainId=prefix+'-plain';
+ if(['chooser','chooser-late','chooser-wide','chooser-split'].includes(variant)){
    bodyCell.children[0].html=(locale==='ar'?'نص عربي English line long ':'Long cell paragraph with several wrapped lines ').repeat(32)+'CHOOSER_TAIL';
  }
+ if(variant==='chooser-empty')bodyCell.children[0].html='';
+ if(variant==='chooser-split')bodyCell.children[0].html='BEFORE SPLIT '+('wrapped text '.repeat(40))+'AFTER_SPLIT_ZQ';
  if(complex){
    const text=bodyCell.children[0];
    bodyCell.children=[{id:prefix+'-toggle',type:'toggle',title:'Nested editing block',titleHtml:'Nested editing block',open:true,children:[text]},{id:prefix+'-sibling',type:'paragraph',html:'Independent sibling content'}];
@@ -102,7 +104,7 @@ async function installEditFixture(noteId,locale,scale,virtualized,variant='ordin
    if(o.id!==id||!o.collapsed||kind==='hidden'&&(!o.inside||!o.frozenHit||o.visible)||kind!=='hidden'&&!o.visible)throw Error('CELL_EDIT_SETUP:'+JSON.stringify({kind,id,o}));
    return o;
  };
- window.__cellEdit={f,a,root,port,header,headerId,bodyId,plainId,frame,observe,place,stable,save,read,equal,policy,initial,virtualized,find,editable,noteId,variant,tableId:table.id,bodyCellId:bodyCell.id};
+ window.__cellEdit={f,a,root,port,header,headerId,bodyId,plainId,frame,observe,place,stable,save,read,equal,policy,initial,virtualized,find,editable,noteId,variant,tableId:table.id,bodyCellId:bodyCell.id,bodyIndex};
  return {noteId,locale,scale,virtualized,tableId:table.id,bodyId,headerId,initial};
 }
 async function prepareCameraOnly(){
@@ -535,7 +537,7 @@ async function runQueueRace({run,call,screenshot,surface}){
 
 async function chooserGap(parentId,index){
  const p=window.__cellEdit,root=p.root(),a=p.a;
- if(!p.find(p.bodyId)){p.port().dispatchEvent(new CustomEvent('structured-table-reveal-row',{detail:{index:6}}));await p.frame();}
+ if(!p.find(p.bodyId)){const {revealStructuredTablePath}=await import('/foundation/structured/table-row-window.js');revealStructuredTablePath(root,a.structurePath(p.bodyId));await p.frame();}
  const parent=a.findBlockRef(parentId)?.block;if(!parent||index<0||index>parent.children.length)throw Error('CHOOSER_PARENT');
  const selector='button[data-structured-insertion-trigger][data-structured-parent-id="'+CSS.escape(parentId)+'"][data-structured-index="'+index+'"]',gap=root.querySelector(selector);
  if(!gap)throw Error('CHOOSER_GAP_NOT_MOUNTED:'+selector);
@@ -564,7 +566,7 @@ async function chooserOption(type){
  if(!button.contains(hit))throw Error('CHOOSER_OPTION_HIT:'+JSON.stringify({type,x,y,hit:hit?.outerHTML.slice(0,240)}));
  return {available:true,offered,x,y};
 }
-async function chooserCheck(type){
+async function chooserCheck(type,persist=true){
  const p=window.__cellEdit,c=p.chooser,started=performance.now();let parent,newBlock;
  do{parent=p.a.findBlockRef(c.parentId)?.block;newBlock=parent?.children[c.index];if(newBlock&&!c.children.includes(newBlock.id)&&p.a.workingRevision>c.revision)break;await new Promise(r=>setTimeout(r,20));}while(performance.now()-started<4000);
  if(!newBlock||newBlock.type!==type||parent.children.length!==c.children.length+1||!p.equal(parent.children.filter(b=>b.id!==newBlock.id).map(b=>b.id),c.children)||p.a.workingRevision!==c.revision+1||p.a.identity().id!==c.documentId)throw Error('CHOOSER_INSERT_MODEL:'+JSON.stringify({type,parentId:c.parentId,index:c.index,newBlock,old:c.children,new:parent?.children.map(b=>b.id),revision:p.a.workingRevision,oldRevision:c.revision}));
@@ -582,7 +584,7 @@ async function chooserCheck(type){
  };
  const lead=leading(),details={id:newBlock.id,type,parentId:c.parentId,index:c.index,cell:p.bodyCellId,caret:obs,leading:lead,editable:!!editable,active:active?.outerHTML.slice(0,200),portTop:ownPort?.scrollTop};
  if(!row||editable&&(!obs.visible||!obs.product||obs.id!==newBlock.id||!obs.collapsed||active!==editable)||!editable&&!lead?.visible)throw Error('CHOOSER_INSERT_CAMERA:'+JSON.stringify(details));
- const provider=await p.save();await p.frame();const settled=p.observe(),finalLead=leading();
+ const provider=persist?await p.save():null;await p.frame();const settled=p.observe(),finalLead=leading();
  if(editable&&(!settled.visible||settled.id!==newBlock.id||!p.stable(obs,settled))||!editable&&!finalLead?.visible)throw Error('CHOOSER_INSERT_SAVE_CAMERA:'+JSON.stringify({details,settled,finalLead}));
  p.lastChooser=newBlock;
  return {...details,provider,settled,finalLead};
@@ -705,6 +707,88 @@ async function runInspectorExtended({run,call,screenshot,surface,reset}){
  console.log('PASS_INSPECTOR_EXTENDED_SCOPE',JSON.stringify({surface,candidate:process.env.GITHUB_SHA}));
 }
 
+
+async function prepareResidualSlash(kind){
+ const p=window.__cellEdit,a=p.a;
+ const {revealStructuredTablePath}=await import('/foundation/structured/table-row-window.js');
+ const {inlinePoint,inlineText}=await import('/foundation/structured/inline-position.js');
+ revealStructuredTablePath(p.root(),a.structurePath(p.bodyId));await p.frame();
+ const e=p.editable(p.bodyId);
+ if(!e)throw Error('SLASH_FIXTURE_EDITABLE_MISSING');
+ e.focus({preventScroll:true});
+ const text=inlineText(e),offset=kind==='empty'?0:text.lastIndexOf('AFTER_SPLIT_ZQ');
+ if(offset<0||kind==='empty'&&text.length!==0||kind==='split'&&text[offset-1]!==' ')throw Error('SLASH_FIXTURE_OFFSET');
+ const point=inlinePoint(e,offset),r=document.createRange();r.setStart(point.node,point.offset);r.collapse(true);getSelection().removeAllRanges();getSelection().addRange(r);
+ p.policy.revealEditorCaret(p.root());await p.frame();
+ const before=p.observe();if(!before.visible||before.id!==p.bodyId)throw Error('SLASH_FIXTURE_CAMERA:'+JSON.stringify(before));
+ const parent=a.findBlockRef(p.bodyCellId).block;
+ p.slash={kind,old:JSON.parse(JSON.stringify(a.snapshot().blocks)),revision:a.workingRevision,oldId:p.bodyId,parent:p.bodyCellId,index:parent.children.findIndex(x=>x.id===p.bodyId),beforeText:text.slice(0,offset),afterText:text.slice(offset)};
+ return {before,kind,offset};
+}
+async function checkResidualSlash(type){
+ const p=window.__cellEdit,a=p.a,c=p.slash;
+ const parent=()=>a.findBlockRef(c.parent).block;
+ const deadline=performance.now()+3000;while(a.workingRevision===c.revision&&performance.now()<deadline)await new Promise(r=>setTimeout(r,20));
+ const blocks=parent().children,inserted=blocks[c.index+(c.kind==='split'?1:0)];
+ if(!inserted||inserted.type!==type||a.workingRevision!==c.revision+1)throw Error('SLASH_MODEL:'+JSON.stringify({kind:c.kind,type,blocks:blocks.map(b=>({id:b.id,type:b.type})),old:c.revision,new:a.workingRevision}));
+ const expected=JSON.parse(JSON.stringify(c.old)),walk=(nodes)=>{for(const b of nodes){if(b.id===c.parent)return b;const found=walk(b.children||[]);if(found)return found;}return null;},prior=walk(expected);
+ const textOf=b=>{const el=document.createElement('div');el.innerHTML=b.html||'';return el.textContent;};
+ if(c.kind==='empty'){
+   if(inserted.id!==c.oldId||prior.children.length!==blocks.length)throw Error('SLASH_REPLACE_IDENTITY');
+   prior.children.splice(c.index,1,inserted);
+ }else{
+   const first=blocks[c.index],tail=blocks[c.index+2];
+   if(first.id!==c.oldId||inserted.id===first.id||!tail||tail.id===first.id||tail.id===inserted.id||textOf(first)!==c.beforeText||textOf(tail)!==c.afterText||blocks.length!==prior.children.length+2)throw Error('SLASH_SPLIT_CONTENT:'+JSON.stringify({first,tail,expectedBefore:c.beforeText,expectedAfter:c.afterText}));
+   prior.children.splice(c.index,1,first,inserted,tail);
+ }
+ if(!p.equal(expected,a.snapshot().blocks))throw Error('SLASH_OTHER_CONTENT_CHANGED');
+ await p.frame();await p.frame();const before=p.observe(),row=p.find(inserted.id);
+ if(!row||before.id!==inserted.id||!before.visible||!before.product||!before.collapsed)throw Error('SLASH_CAMERA:'+JSON.stringify({kind:c.kind,id:inserted.id,obs:before}));
+ const provider=await p.save();await p.frame();const after=p.observe();
+ if(!after.visible||after.id!==inserted.id||!p.stable(before,after))throw Error('SLASH_POST_SAVE_CAMERA:'+JSON.stringify({before,after}));
+ p.lastChooser=inserted;return {kind:c.kind,id:inserted.id,type,before,after,provider};
+}
+async function residualChooserSave(){
+ const p=window.__cellEdit,before=p.observe(),provider=await p.save();await p.frame();const after=p.observe();if(!before.visible||!after.visible||after.id!==before.id||!p.stable(before,after))throw Error('RESIDUAL_BATCH_SAVE:'+JSON.stringify({before,after}));return {before,after,provider};
+}
+async function runInspectorResidual({run,call,screenshot,surface,reset}){
+ const click=async point=>{await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:point.x,y:point.y});await call('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',buttons:1,clickCount:1});await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',buttons:0,clickCount:1});};
+ const choose=async(parent,index,type,persist=true)=>{const gap=await run(chooserGap,parent,index);await click(gap.point);const option=await run(chooserOption,type);if(!option.available)throw Error('RESIDUAL_TYPE_UNAVAILABLE:'+type);await click(option);return run(chooserCheck,type,persist);};
+ const cases=[
+ ['late-batch',async()=>{
+   await reset('chooser-late',true);
+   const parent=await run(chooserParent);
+   for(const [type,position] of [['h2','start'],['paragraph','end'],['quote','middle'],['callout','end'],['bullet','start'],['number','end']]){
+     const count=await run(chooserParentCount,parent.id),index=position==='start'?0:position==='middle'?Math.floor(count/2):count;
+     const result=await choose(parent.id,index,type,false);console.log('PASS_INSPECTOR_LATE_INSERT',JSON.stringify({surface,position,...result}));await screenshot('late-'+type);
+   }
+   console.log('PASS_INSPECTOR_LATE_BATCH_SAVE',JSON.stringify({surface,...await run(residualChooserSave)}));
+ }],
+ ['wide-merged',async()=>{
+   await reset('chooser-wide',false);
+   const parent=await run(chooserParent);
+   for(const [type,index] of [['paragraph',0],['h3',2],['quote',4]]){
+     const result=await choose(parent.id,index,type,true);console.log('PASS_INSPECTOR_WIDE_MERGED',JSON.stringify({surface,...result}));await screenshot('wide-'+type);
+   }
+ }],
+ ['replace-empty',async()=>{
+   await reset('chooser-empty',true);await run(prepareResidualSlash,'empty');
+   await call('Input.dispatchKeyEvent',{type:'keyDown',key:'/',code:'Slash',text:'/',unmodifiedText:'/',windowsVirtualKeyCode:191,nativeVirtualKeyCode:191});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'/',code:'Slash',windowsVirtualKeyCode:191});
+   const option=await run(chooserOption,'h2');if(!option.available)throw Error('SLASH_OPTION');await click(option);
+   console.log('PASS_INSPECTOR_REPLACE_EMPTY',JSON.stringify({surface,...await run(checkResidualSlash,'h2')}));await screenshot('replace-empty');
+ }],
+ ['split',async()=>{
+   await reset('chooser-split',true);await run(prepareResidualSlash,'split');
+   await call('Input.dispatchKeyEvent',{type:'keyDown',key:'/',code:'Slash',text:'/',unmodifiedText:'/',windowsVirtualKeyCode:191,nativeVirtualKeyCode:191});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'/',code:'Slash',windowsVirtualKeyCode:191});
+   const option=await run(chooserOption,'paragraph');if(!option.available)throw Error('SLASH_OPTION');await click(option);
+   console.log('PASS_INSPECTOR_SPLIT',JSON.stringify({surface,...await run(checkResidualSlash,'paragraph')}));await screenshot('split');
+ }]];
+ const failures=[];
+ for(const [kind,fn] of cases){try{await fn();}catch(e){const error=String(e.message||e);failures.push({kind,error});console.log('FAIL_INSPECTOR_RESIDUAL',JSON.stringify({surface,kind,error}));try{await screenshot('residual-fail-'+kind);}catch{}}}
+ if(failures.length)throw Error('INSPECTOR_RESIDUAL_REMAINS:'+JSON.stringify(failures.map(f=>({kind:f.kind,error:f.error.slice(0,250)}))));
+ console.log('PASS_INSPECTOR_RESIDUAL_SCOPE',JSON.stringify({surface,candidate:process.env.GITHUB_SHA}));
+}
+
 export async function runCellEditCamera({run,call,navigate,seedStructuredPair,noteGutterOpen}){
  const surface=process.env.CEP_OWNER_ACK_SURFACE||'library';
  const config={library:['en',1,1440,1000,true],learn:['ar',1.25,900,800,true],sticky:['en',1,1440,1000,false],manager:['ar',1.25,1440,1000,false],quick:['en',1,900,800,false]}[surface];
@@ -715,6 +799,7 @@ export async function runCellEditCamera({run,call,navigate,seedStructuredPair,no
  const fixture=await run(installEditFixture,noteId,locale,scale,virtualized,['inspector','inspector-extended','inspector-remaining'].includes(process.env.CEP_CELL_EDIT_KEYS)?'chooser':'ordinary');console.log('CELL_EDIT_FIXTURE',JSON.stringify({surface,fixture,candidate:process.env.GITHUB_SHA}));
  const evidence=join(process.env.RUNNER_TEMP||'.','cep-cell-edit-evidence');mkdirSync(evidence,{recursive:true});
  const screenshot=async label=>{const {data}=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});writeFileSync(join(evidence,surface+'-'+label+'.png'),Buffer.from(data,'base64'));};
+ if(process.env.CEP_CELL_EDIT_KEYS==='inspector-residual'){await runInspectorResidual({run,call,screenshot,surface,reset:(variant,virt)=>run(installEditFixture,noteId,locale,scale,virt,variant)});return;}
  if(['inspector-extended','inspector-remaining'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runInspectorExtended({run,call,screenshot,surface,reset:()=>run(installEditFixture,noteId,locale,scale,virtualized,'chooser')});return;}
  if(process.env.CEP_CELL_EDIT_KEYS==='inspector'){await runInspectorChooser({run,call,screenshot,surface});return;}
  if(process.env.CEP_CELL_EDIT_KEYS==='notes-final'){
