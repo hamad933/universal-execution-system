@@ -960,8 +960,10 @@ export function createUnifiedEditorActions({preferences,transientOwner,getEditor
             const ownEditable=row=>row&&Array.from(row.querySelectorAll('[contenteditable=true][data-structured-editable],[contenteditable=true][data-editable-block]')).find(e=>e.closest('[data-structured-block-id]')===row);
             const firstTableBlock=block.type==='table'?block.children?.[0]?.children?.[0]?.id:null;
             const focusId=firstTableBlock||block.id,initialFocus=doc.activeElement;
-            let focusTarget=null,remaining=4;
+            let focusTarget=null,waitingImage=null,remaining=4,frame=0;
+            const schedule=()=>{if(!frame&&remaining>0&&current())frame=win.requestAnimationFrame(settle);};
             const settle=()=>{
+              frame=0;
               if(!current())return;
               const active=doc.activeElement,selection=doc.getSelection();
               if(focusTarget?.isConnected){
@@ -995,17 +997,27 @@ export function createUnifiedEditorActions({preferences,transientOwner,getEditor
                 if(editable&&doc.activeElement===editable){
                   if(!editorCaretVisible(editable))revealEditorCaret(originRoot);
                 }else{
-                  // A non-text insertion follows its own structural leading
-                  // region rather than a previously focused native caret.
-                  revealViewportTarget(inserted,{scope:originRoot,blockStart:true});
+                  // A newly inserted image follows its real leading band,
+                  // including frozen headers. Decode can settle after the
+                  // ordinary render frames; only this image's load may wake
+                  // its still-current, bounded insertion intent.
+                  const imageFrame=block.type==='image'?inserted.querySelector('.structured-image-frame'):null;
+                  if(imageFrame){
+                    revealViewportTarget(imageFrame,{scope:originRoot,imageLead:true});
+                    const image=imageFrame.querySelector('img');
+                    if(image&&!image.complete&&image!==waitingImage){
+                      waitingImage=image;
+                      image.addEventListener('load',()=>{if(current()&&waitingImage===image&&image.isConnected){remaining=Math.max(remaining,2);schedule();}},{once:true});
+                    }
+                  }else revealViewportTarget(inserted,{scope:originRoot,blockStart:true});
                 }
               }
               // Row windows and structural renders reconcile asynchronously.
               // Recheck only this committed target, for a bounded number of
               // layout frames; a newer gesture/revision/activation wins.
-              if(--remaining>0&&current())win.requestAnimationFrame(settle);
+              remaining--;schedule();
             };
-            win.requestAnimationFrame(settle);
+            schedule();
             return;
           }
           requestAnimationFrame(()=>{

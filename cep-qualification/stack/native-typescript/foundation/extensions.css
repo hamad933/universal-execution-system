@@ -721,6 +721,10 @@ body:not([data-focus-mode=true]) .foundation-focus-return{display:none!important
 }
 .structured-table [aria-selected=true] > .structured-table-cell-scope { background: color-mix(in srgb, var(--accent) 13%, transparent); }
 .structured-table-cell-scope { min-height: 28px; padding-inline-end: 4px; }
+/* Adjacent retained cell scopes inside one merged cell have distinct insertion
+   owners. Reserve the difference between a 28px hit target and 12px gap
+   so the next scope cannot intercept the previous scope's trailing plus. */
+.structured-table :is(td,th) > .structured-table-cell-scope + .structured-table-cell-scope { padding-block-start: 16px; }
 .structured-table[data-table-density=compact] > .structured-table-viewport { max-height: min(46vh, 460px); }
 .structured-table[data-table-density=expanded] > .structured-table-viewport { max-height: min(82vh, 860px); }
 .structured-table[data-table-density=compact] > .structured-table-viewport > table > tbody > tr > :is(td,th) > .structured-table-cell-scope {

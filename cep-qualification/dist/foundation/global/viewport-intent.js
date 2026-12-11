@@ -214,7 +214,7 @@ function avoidCaretObstruction(element,port,r,editable,movableX,movableY,clearan
 }
 /** Reveal in the actual nested scrollports, inner first. An outer scrollport
  * receives only the part which the inner port can actually display. */
-export function revealViewportTarget(target,{scope=null,caret=false,margin=undefined,blockStart=false}={}){
+export function revealViewportTarget(target,{scope=null,caret=false,margin=undefined,blockStart=false,imageLead=false}={}){
  if(!liveViewportTarget(target,scope))return false;
  const doc         =target.ownerDocument,win=doc.defaultView;
  if(!win)return false;
@@ -222,9 +222,25 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
  const useCaret=editable&&target.contains(editable)&&editable.matches('[contenteditable=true]')&&editable.contains(doc.getSelection()?.focusNode);
  // A structural target need not have a DOM caret. A missing caret geometry
  // must not cancel object reveal or substitute a different editor's selection.
+ const useImageLead=imageLead&&target.matches('.structured-image-frame')&&target.closest('[data-table-cell]');
+ const revealOwner=useCaret?editable:useImageLead?target:null;
  const measure=()=>{
    if(useCaret)return caretBox(editable);
    const box=target.getBoundingClientRect();
+   if(useImageLead){
+     // A tall image cannot fit as a whole. The committed creation target is
+     // its actual leading image band, not any arbitrary visible portion.
+     if(box.width<=0||box.height<=0)return null;
+     let left=0,right=doc.documentElement.clientWidth;
+     for(let node=target.parentElement;node;node=node.parentElement){
+       const style=win.getComputedStyle(node),port=scrollport(node,doc);
+       if(/auto|scroll|overlay|hidden|clip/.test(style.overflowX)){left=Math.max(left,port.left);right=Math.min(right,port.right);}
+     }
+     const lo=Math.max(box.left,left),hi=Math.min(box.right,right);
+     const x=hi-lo>=1?(lo+hi-1)/2:box.right<=left?Math.max(box.left,box.right-2):Math.min(box.right-1,box.left+1);
+     const scale=box.height/(target.offsetHeight||box.height||1),line=(parseFloat(win.getComputedStyle(target).lineHeight)||16)*scale;
+     return {left:x,right:Math.min(box.right,x+1),top:box.top,bottom:Math.min(box.bottom,box.top+Math.max(1,line))};
+   }
    if(!blockStart)return box;
    // Structural insertion follows the inserted content's real leading line
    // or visual object. Do not synthesize a fixed-height caret or cell strip.
@@ -247,7 +263,7 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
  // For a native caret, one visual line of clearance is sufficient. An
  // adaptive object-size margin can unnecessarily move an already comfortable
  // caret merely because the document viewport is large.
- const clearance=(r,p,vertical)=>margin===undefined?Math.min(useCaret?Math.max(1,r.bottom-r.top):Infinity,adaptiveViewportClearance(vertical?p.bottom-p.top:p.right-p.left,vertical?r.bottom-r.top:r.right-r.left,r.bottom-r.top)):margin;
+ const clearance=(r,p,vertical)=>margin===undefined?Math.min(revealOwner?Math.max(1,r.bottom-r.top):Infinity,adaptiveViewportClearance(vertical?p.bottom-p.top:p.right-p.left,vertical?r.bottom-r.top:r.right-r.left,r.bottom-r.top)):margin;
  for(let element=useCaret?editable:target.parentElement;element;element=element.parentElement){
    const style=win.getComputedStyle(element),page=element===doc.scrollingElement;
    const clipsX=page||/auto|scroll|overlay|hidden|clip/.test(style.overflowX),clipsY=page||/auto|scroll|overlay|hidden|clip/.test(style.overflowY);
@@ -268,21 +284,21 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
    const movableX=(page||/auto|scroll|overlay/.test(style.overflowX))&&element.scrollWidth>element.clientWidth;
    const movableY=(page||/auto|scroll|overlay/.test(style.overflowY))&&element.scrollHeight>element.clientHeight;
    if(movableX&&port.sx>0){const shift=minimalViewportShift(r.left,r.right,port.left,port.right,r.left,r.right,clearance(r,port,false),rtl);if(Math.abs(shift)>0.5)writeViewportScroll(element,element.scrollLeft-shift/port.sx,element.scrollTop);}
-   const pinnedOwnCaret=useCaret&&ownsPinnedHeader(element,doc,port,editable);
+   const pinnedOwnCaret=revealOwner&&ownsPinnedHeader(element,doc,port,revealOwner);
    if(movableY&&port.sy>0&&!pinnedOwnCaret){
      const next=visible();if(!next)return false;
-     const verticalPort=useCaret?frozenCaretPort(element,doc,port,next,editable):port;
-     if(!useCaret||verticalPort.bottom-verticalPort.top>=next.bottom-next.top){
+     const verticalPort=revealOwner?frozenCaretPort(element,doc,port,next,revealOwner):port;
+     if(!revealOwner||verticalPort.bottom-verticalPort.top>=next.bottom-next.top){
        const shift=minimalViewportShift(next.top,next.bottom,verticalPort.top,verticalPort.bottom,next.top,next.bottom,clearance(next,verticalPort,true));
        if(Math.abs(shift)>0.5)writeViewportScroll(element,element.scrollLeft,element.scrollTop-shift/port.sy);
      }
    }
-   if(useCaret){const current=visible();if(!current)return false;avoidCaretObstruction(element,frozenCaretPort(element,doc,port,current,editable),current,editable,movableX,movableY&&!pinnedOwnCaret,clearance,win.getComputedStyle(element).direction==='rtl');}
+   if(revealOwner){const current=visible();if(!current)return false;avoidCaretObstruction(element,frozenCaretPort(element,doc,port,current,revealOwner),current,revealOwner,movableX,movableY&&!pinnedOwnCaret,clearance,win.getComputedStyle(element).direction==='rtl');}
    inner.push({element,x:clipsX,y:clipsY});
  }
  // A real caret reveal succeeds only if the final native geometry is visible;
  // keep structural insertion/selection semantics independent of this oracle.
- return !useCaret||caretGeometryVisible(editable,caretBox(editable));
+ return !revealOwner||caretGeometryVisible(revealOwner,measure());
 }
 export function revealEditorCaret(root){
  const active=root?.ownerDocument.activeElement;

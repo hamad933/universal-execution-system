@@ -509,8 +509,8 @@
     },
     {
       "path": "dist/foundation/extensions.css",
-      "blob": "543b425fcf2d14807256a447f296c1281224c476",
-      "size": 118341
+      "blob": "980f746f8a366cc4f245470a37f94c420fa87f49",
+      "size": 118697
     },
     {
       "path": "dist/foundation/global/anchored-overlay.js",
@@ -719,8 +719,8 @@
     },
     {
       "path": "dist/foundation/global/viewport-intent.js",
-      "blob": "f2298dc4dc116bfc11f8e7aca8b58ecf534439c4",
-      "size": 22010
+      "blob": "1af43258c402671f139cc50fab66495bb7049aa4",
+      "size": 23222
     },
     {
       "path": "dist/foundation/global/workspace-host-kernel.js",
@@ -1259,8 +1259,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "d035a8047e923a1046bdf733d583cfdea99dde5f",
-      "size": 145967
+      "blob": "fb98ec57b8694b9453dbcc44b5e84bf5798e22e5",
+      "size": 146827
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -2874,8 +2874,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/extensions.css",
-      "blob": "543b425fcf2d14807256a447f296c1281224c476",
-      "size": 118341
+      "blob": "980f746f8a366cc4f245470a37f94c420fa87f49",
+      "size": 118697
     },
     {
       "path": "stack/native-typescript/foundation/global/anchored-overlay.ts",
@@ -3084,8 +3084,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
-      "blob": "84b57e8040aa522328be150b55067c4a627603e8",
-      "size": 22010
+      "blob": "605db7eaf1c1eca4f2911966459fe52aac8bc535",
+      "size": 23222
     },
     {
       "path": "stack/native-typescript/foundation/global/workspace-host-kernel.ts",
@@ -3634,8 +3634,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "60552e475fc63384a4a3e51f6905d3acfe056957",
-      "size": 147788
+      "blob": "63f73fff2a99a558aca67b9294896cd839cfa5e0",
+      "size": 148648
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",
@@ -4194,8 +4194,8 @@
     },
     {
       "path": "scripts/owner-cell-edit-camera-cdp-proof.mjs",
-      "blob": "862b1f97e2ede11f5b515edfedbf4984c98c4765",
-      "size": 97378
+      "blob": "3c5ff8c552b55f8588d8c835571b77aa97edf90e",
+      "size": 97733
     }
   ],
   "candidate": {
@@ -4214,5 +4214,42 @@
     "sourceBlob": "60552e475fc63384a4a3e51f6905d3acfe056957",
     "runtimeBlob": "d035a8047e923a1046bdf733d583cfdea99dde5f",
     "originalWindows": false
+  },
+  "inspectorResidualQualification": {
+    "base": "45f0e9be8155c422e7e142f91683201ad2f77f3a",
+    "scope": "MERGED_SCOPE_INSERTION_HIT_AND_IMAGE_LEADING_BAND",
+    "originalWindows": false,
+    "changed": [
+      {
+        "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
+        "before": "84b57e8040aa522328be150b55067c4a627603e8",
+        "after": "605db7eaf1c1eca4f2911966459fe52aac8bc535"
+      },
+      {
+        "path": "dist/foundation/global/viewport-intent.js",
+        "before": "f2298dc4dc116bfc11f8e7aca8b58ecf534439c4",
+        "after": "1af43258c402671f139cc50fab66495bb7049aa4"
+      },
+      {
+        "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
+        "before": "60552e475fc63384a4a3e51f6905d3acfe056957",
+        "after": "63f73fff2a99a558aca67b9294896cd839cfa5e0"
+      },
+      {
+        "path": "dist/foundation/structured/unified-editor.js",
+        "before": "d035a8047e923a1046bdf733d583cfdea99dde5f",
+        "after": "fb98ec57b8694b9453dbcc44b5e84bf5798e22e5"
+      },
+      {
+        "path": "stack/native-typescript/foundation/extensions.css",
+        "before": "543b425fcf2d14807256a447f296c1281224c476",
+        "after": "980f746f8a366cc4f245470a37f94c420fa87f49"
+      },
+      {
+        "path": "dist/foundation/extensions.css",
+        "before": "543b425fcf2d14807256a447f296c1281224c476",
+        "after": "980f746f8a366cc4f245470a37f94c420fa87f49"
+      }
+    ]
   }
 }
