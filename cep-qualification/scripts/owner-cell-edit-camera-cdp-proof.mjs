@@ -16,6 +16,9 @@ async function installEditFixture(noteId,locale,scale,virtualized,variant='ordin
  table.table.columns.forEach(c=>c.size=180);
  table.children.forEach((c,i)=>{c.children[0].html=i<2?'Header text '+i:locale==='ar'?'نص عربي English row '+i:'Ordinary editing row '+i;c.children[0].dir=locale==='ar'?'rtl':'ltr';});
  const bodyIndex=6,headerId=table.children[0].children[0].id,bodyCell=table.children[bodyIndex*columns+(complex?columns-2:0)],bodyId=bodyCell.children[0].id,plainId=prefix+'-plain';
+ if(variant==='chooser'){
+   bodyCell.children[0].html=(locale==='ar'?'نص عربي English line long ':'Long cell paragraph with several wrapped lines ').repeat(32)+'CHOOSER_TAIL';
+ }
  if(complex){
    const text=bodyCell.children[0];
    bodyCell.children=[{id:prefix+'-toggle',type:'toggle',title:'Nested editing block',titleHtml:'Nested editing block',open:true,children:[text]},{id:prefix+'-sibling',type:'paragraph',html:'Independent sibling content'}];
@@ -529,6 +532,83 @@ async function runQueueRace({run,call,screenshot,surface}){
  }finally{await run(abortQueueRace);}
 }
 
+
+async function chooserGap(parentId,index){
+ const p=window.__cellEdit,root=p.root(),a=p.a;
+ if(!p.find(p.bodyId)){p.port().dispatchEvent(new CustomEvent('structured-table-reveal-row',{detail:{index:6}}));await p.frame();}
+ const parent=a.findBlockRef(parentId)?.block;if(!parent||index<0||index>parent.children.length)throw Error('CHOOSER_PARENT');
+ const selector='button[data-structured-insertion-trigger][data-structured-parent-id="'+CSS.escape(parentId)+'"][data-structured-index="'+index+'"]',gap=root.querySelector(selector);
+ if(!gap)throw Error('CHOOSER_GAP_NOT_MOUNTED:'+selector);
+ gap.scrollIntoView({block:'nearest',inline:'nearest'});await p.frame();
+ const point=element=>{const b=element.getBoundingClientRect();return {x:(b.left+b.right)/2,y:(b.top+b.bottom)/2,rect:b.toJSON()};};
+ let pt=point(gap),hit=document.elementFromPoint(pt.x,pt.y);
+ if(!gap.contains(hit)){
+   // Position the real gap within the visible lower part of the scrollport,
+   // never call the Product reveal function to pass the insertion test.
+   const b=p.port().getBoundingClientRect(),h=p.header()?.getBoundingClientRect(),bottom=Math.min(b.bottom,innerHeight,root.closest('.docscroll,.notebody')?.getBoundingClientRect().bottom??innerHeight);
+   p.port().scrollTop+=(pt.y-Math.max((h?.bottom??b.top)+20,bottom-35))/(b.height/(p.port().offsetHeight||b.height));await p.frame();pt=point(gap);hit=document.elementFromPoint(pt.x,pt.y);
+ }
+ if(!gap.contains(hit))throw Error('CHOOSER_GAP_HIT:'+JSON.stringify({pt,hit:hit?.outerHTML.slice(0,240),cell:parentId,index}));
+ p.chooser={parentId,index,blocks:a.snapshot().blocks,children:parent.children.map(b=>b.id),revision:a.workingRevision,documentId:a.identity().id,point:pt};
+ return {point:pt,parentId,index,children:p.chooser.children};
+}
+async function chooserOption(type){
+ const p=window.__cellEdit,palette=document.querySelector('#insertionPalette'),grid=document.querySelector('#insertGrid');
+ await p.frame();
+ if(palette?.hidden||palette?.dataset.canonicalInsertionBinding!=='StructuredInsertionTargetOwner')throw Error('CHOOSER_NOT_CANONICAL:'+JSON.stringify({hidden:palette?.hidden,binding:palette?.dataset.canonicalInsertionBinding,active:document.activeElement?.outerHTML.slice(0,180)}));
+ const button=grid.querySelector('[data-canonical-insert-type="'+type+'"]');
+ const offered=[...grid.querySelectorAll('[data-canonical-insert-type]')].map(e=>e.dataset.canonicalInsertType);
+ if(!button)return {available:false,offered};
+ button.scrollIntoView({block:'nearest',inline:'nearest'});await p.frame();
+ const b=button.getBoundingClientRect(),x=(b.left+b.right)/2,y=(b.top+b.bottom)/2,hit=document.elementFromPoint(x,y);
+ if(!button.contains(hit))throw Error('CHOOSER_OPTION_HIT:'+JSON.stringify({type,x,y,hit:hit?.outerHTML.slice(0,240)}));
+ return {available:true,offered,x,y};
+}
+async function chooserCheck(type){
+ const p=window.__cellEdit,c=p.chooser,started=performance.now();let parent,newBlock;
+ do{parent=p.a.findBlockRef(c.parentId)?.block;newBlock=parent?.children[c.index];if(newBlock&&!c.children.includes(newBlock.id)&&p.a.workingRevision>c.revision)break;await new Promise(r=>setTimeout(r,20));}while(performance.now()-started<4000);
+ if(!newBlock||newBlock.type!==type||parent.children.length!==c.children.length+1||!p.equal(parent.children.filter(b=>b.id!==newBlock.id).map(b=>b.id),c.children)||p.a.workingRevision!==c.revision+1||p.a.identity().id!==c.documentId)throw Error('CHOOSER_INSERT_MODEL:'+JSON.stringify({type,parentId:c.parentId,index:c.index,newBlock,old:c.children,new:parent?.children.map(b=>b.id),revision:p.a.workingRevision,oldRevision:c.revision}));
+ const beforeModel=JSON.parse(JSON.stringify(c.blocks)),walk=items=>{for(const b of items){if(b.id===c.parentId)return b;const result=walk(b.children||[]);if(result)return result;}return null;};
+ walk(beforeModel).children.splice(c.index,0,newBlock);
+ if(!p.equal(beforeModel,p.a.snapshot().blocks))throw Error('CHOOSER_UNRELATED_CONTENT_CHANGED');
+ await p.frame();await p.frame();const row=p.find(newBlock.id),editable=p.editable(newBlock.id),obs=p.observe(),active=document.activeElement;
+ const ownPort=row?.closest('.structured-table-viewport'),leading=()=>{
+   if(!row)return null;
+   const target=row.querySelector(':scope > .structured-block-main')||row,b=target.getBoundingClientRect();
+   let top=0,left=0,right=innerWidth,bottom=innerHeight;
+   for(let n=target;n;n=n.parentElement){let st=getComputedStyle(n),r=n.getBoundingClientRect(),sx=r.width/(n.offsetWidth||r.width||1),sy=r.height/(n.offsetHeight||r.height||1);if(/auto|scroll|overlay|hidden|clip/.test(st.overflowX)){left=Math.max(left,r.left+n.clientLeft*sx);right=Math.min(right,r.left+(n.clientLeft+n.clientWidth)*sx);}if(/auto|scroll|overlay|hidden|clip/.test(st.overflowY)){top=Math.max(top,r.top+n.clientTop*sy);bottom=Math.min(bottom,r.top+(n.clientTop+n.clientHeight)*sy);}}
+   const x=(Math.max(left,b.left)+Math.min(right,b.right))/2,y=b.top+Math.min(12,b.height/2),hit=document.elementFromPoint(x,y);
+   return {rect:b.toJSON(),clip:{left,top,right,bottom},hit:hit?.outerHTML.slice(0,150),visible:b.top>=top-1&&y<bottom&&x>=left&&x<right&&row.contains(hit)};
+ };
+ const lead=leading(),details={id:newBlock.id,type,parentId:c.parentId,index:c.index,cell:p.bodyCellId,caret:obs,leading:lead,editable:!!editable,active:active?.outerHTML.slice(0,200),portTop:ownPort?.scrollTop};
+ if(!row||editable&&(!obs.visible||!obs.product||obs.id!==newBlock.id||!obs.collapsed||active!==editable)||!editable&&!lead?.visible)throw Error('CHOOSER_INSERT_CAMERA:'+JSON.stringify(details));
+ const provider=await p.save();await p.frame();const settled=p.observe(),finalLead=leading();
+ if(editable&&(!settled.visible||settled.id!==newBlock.id||!p.stable(obs,settled))||!editable&&!finalLead?.visible)throw Error('CHOOSER_INSERT_SAVE_CAMERA:'+JSON.stringify({details,settled,finalLead}));
+ p.lastChooser=newBlock;
+ return {...details,provider,settled,finalLead};
+}
+async function chooserParent(){const p=window.__cellEdit;return {id:p.bodyCellId,count:p.a.findBlockRef(p.bodyCellId).block.children.length};}
+async function chooserTyped(marker){
+ const p=window.__cellEdit,id=p.lastChooser.id,ref=p.a.findBlockRef(id),o=p.observe();
+ if(!o.visible||o.id!==id||!JSON.stringify(ref.block).includes(marker))throw Error('CHOOSER_NATIVE_EDIT:'+JSON.stringify({o,id}));
+ return {id,provider:await p.save(),visible:true};
+}
+async function runInspectorChooser({run,call,screenshot,surface}){
+ const click=async point=>{await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:point.x,y:point.y});await call('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',buttons:1,clickCount:1});await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',buttons:0,clickCount:1});};
+ const failures=[];
+ for(const type of ['paragraph','toggle','code','table']){
+   try{
+     const parent=await run(chooserParent),gap=await run(chooserGap,parent.id,parent.count);
+     await click(gap.point);const option=await run(chooserOption,type);
+     if(!option.available){console.log('CHOOSER_TYPE_NOT_OFFERED',JSON.stringify({surface,type,offered:option.offered}));await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});continue;}
+     await click(option);const result=await run(chooserCheck,type);console.log('PASS_INSPECTOR_CELL_INSERT',JSON.stringify({surface,...result}));await screenshot('inspector-'+type);
+     if(type==='paragraph'){await call('Input.insertText',{text:'CHOOSER_NATIVE_ZQ'});console.log('PASS_INSPECTOR_CELL_NATIVE_EDIT',JSON.stringify({surface,...await run(chooserTyped,'CHOOSER_NATIVE_ZQ')}));}
+   }catch(error){failures.push({type,error:String(error.message||error)});console.log('FAIL_INSPECTOR_CELL_INSERT',JSON.stringify({surface,type,error:String(error.message||error)}));try{await screenshot('inspector-fail-'+type);}catch{}}
+ }
+ if(failures.length)throw Error('INSPECTOR_CELL_REMAINS:'+JSON.stringify(failures.map(f=>({type:f.type,error:f.error.slice(0,300)}))));
+ console.log('PASS_INSPECTOR_CELL_SCOPE',JSON.stringify({surface,candidate:process.env.GITHUB_SHA,actualChooser:true,originalWindows:false}));
+}
+
 export async function runCellEditCamera({run,call,navigate,seedStructuredPair,noteGutterOpen}){
  const surface=process.env.CEP_OWNER_ACK_SURFACE||'library';
  const config={library:['en',1,1440,1000,true],learn:['ar',1.25,900,800,true],sticky:['en',1,1440,1000,false],manager:['ar',1.25,1440,1000,false],quick:['en',1,900,800,false]}[surface];
@@ -536,9 +616,10 @@ export async function runCellEditCamera({run,call,navigate,seedStructuredPair,no
  const [locale,scale,width,height,virtualized]=config,pair=await run(seedStructuredPair);
  await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
  let noteId=null;if(surface==='library'||surface==='learn')await navigate(surface,pair[surface]);else{if(surface==='manager')await navigate('shell','notes');else await navigate('library',pair.library);noteId=(await run(noteGutterOpen,surface)).id;}
- const fixture=await run(installEditFixture,noteId,locale,scale,virtualized);console.log('CELL_EDIT_FIXTURE',JSON.stringify({surface,fixture,candidate:process.env.GITHUB_SHA}));
+ const fixture=await run(installEditFixture,noteId,locale,scale,virtualized,process.env.CEP_CELL_EDIT_KEYS==='inspector'?'chooser':'ordinary');console.log('CELL_EDIT_FIXTURE',JSON.stringify({surface,fixture,candidate:process.env.GITHUB_SHA}));
  const evidence=join(process.env.RUNNER_TEMP||'.','cep-cell-edit-evidence');mkdirSync(evidence,{recursive:true});
  const screenshot=async label=>{const {data}=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});writeFileSync(join(evidence,surface+'-'+label+'.png'),Buffer.from(data,'base64'));};
+ if(process.env.CEP_CELL_EDIT_KEYS==='inspector'){await runInspectorChooser({run,call,screenshot,surface});return;}
  if(process.env.CEP_CELL_EDIT_KEYS==='notes-final'){
    const failures=[];
    if(surface!=='sticky')try{await runCompletionCases({run,call,screenshot,surface,reset:()=>run(installEditFixture,noteId,locale,scale,false)});}catch(e){failures.push(String(e.message||e));}

@@ -4194,8 +4194,8 @@
     },
     {
       "path": "scripts/owner-cell-edit-camera-cdp-proof.mjs",
-      "blob": "ffb723db911c06963cdc853a35b7a9ee920bee57",
-      "size": 61767
+      "blob": "dcbcf81bc50ca862fcde3c5c159a1857ea8773da",
+      "size": 70468
     }
   ],
   "candidate": {
@@ -4207,5 +4207,10 @@
     "cssBlob": "543b425fcf2d14807256a447f296c1281224c476",
     "rowWindowSourceBlob": "0d549fd9427595884c6b9c6dc4386e69a688d698",
     "rowWindowRuntimeBlob": "2fdd5ce6892aef936a6ef304939e8fbd22ac5581"
+  },
+  "inspectorQualification": {
+    "base": "ab8e0702cf372fa5bc78eca7b954f2409ccf6b5a",
+    "scope": "ISOLATED_UES_ACTUAL_CHOOSER_CELL_CAMERA",
+    "originalWindows": false
   }
 }
