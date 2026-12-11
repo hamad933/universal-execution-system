@@ -1259,8 +1259,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "42b6e894571edb22ddcb5d83136f02cfa5c789fe",
-      "size": 141799
+      "blob": "d035a8047e923a1046bdf733d583cfdea99dde5f",
+      "size": 145967
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -3634,8 +3634,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "03e4f620f958a1262317ebaf2badb21740f5efd3",
-      "size": 143620
+      "blob": "60552e475fc63384a4a3e51f6905d3acfe056957",
+      "size": 147788
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",
@@ -4211,6 +4211,8 @@
   "inspectorQualification": {
     "base": "ab8e0702cf372fa5bc78eca7b954f2409ccf6b5a",
     "scope": "ISOLATED_UES_ACTUAL_CHOOSER_CELL_CAMERA",
+    "sourceBlob": "60552e475fc63384a4a3e51f6905d3acfe056957",
+    "runtimeBlob": "d035a8047e923a1046bdf733d583cfdea99dde5f",
     "originalWindows": false
   }
 }

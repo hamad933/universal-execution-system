@@ -1,4 +1,4 @@
-import {bindEditorCaretFollow,revealEditorCaret,revealViewportTarget,viewportIntentEpoch} from '../global/viewport-intent.js';
+import {bindEditorCaretFollow,editorCaretVisible,revealEditorCaret,revealViewportTarget,viewportIntentEpoch} from '../global/viewport-intent.js';
 import type {ContentPaneRequest,ContentPaneHandle} from './content-pane.js';
 import {bindStructuredImages,chooseStructuredImage,confirmClipboardAssets,isStructuredImageFile,loadStructuredImageFile,renderStructuredImage,resolvePortableClipboardImages,structuredImageImportMessage} from './image.js';
 import type {StructuredBlock} from '../structured.js';
@@ -949,6 +949,65 @@ export function createUnifiedEditorActions({preferences,transientOwner,getEditor
         if(result?.changed){
           const cameraEpoch=viewportIntentEpoch(originRoot.ownerDocument);
           closeStructuredInsertionChooser({restore:false,reason:'inserted'});renderEditors();
+          const insertedPath=host.adapter.structurePath(block.id),cellInsertion=insertedPath.some(part=>part.type==='table-cell');
+          if(cellInsertion){
+            // A canonical cell insertion is a fresh structural camera intent,
+            // not a passive table-scroll restoration. Its row may have been
+            // unmounted by the render and its true height may settle later.
+            const doc=originRoot.ownerDocument,win=doc.defaultView,cameraRevision=host.adapter.workingRevision;
+            const current=()=>activationCurrent()&&viewportIntentEpoch(doc)===cameraEpoch&&host.adapter.workingRevision===cameraRevision;
+            const findRow=id=>Array.from(originRoot.querySelectorAll('[data-structured-block-id="'+CSS.escape(id)+'"]')).find(row=>(row.closest('[data-unified-editor],[data-structured-surface-owner]')||originRoot)===originRoot);
+            const ownEditable=row=>row&&Array.from(row.querySelectorAll('[contenteditable=true][data-structured-editable],[contenteditable=true][data-editable-block]')).find(e=>e.closest('[data-structured-block-id]')===row);
+            const firstTableBlock=block.type==='table'?block.children?.[0]?.children?.[0]?.id:null;
+            const focusId=firstTableBlock||block.id,initialFocus=doc.activeElement;
+            let focusTarget=null,remaining=4;
+            const settle=()=>{
+              if(!current())return;
+              const active=doc.activeElement,selection=doc.getSelection();
+              if(focusTarget?.isConnected){
+                if(active!==focusTarget)return;
+                if(focusTarget.isContentEditable&&(!selection?.isCollapsed||!focusTarget.contains(selection.focusNode)||inlineOffset(focusTarget,selection.focusNode,selection.focusOffset)!==0))return;
+              }else if(focusTarget?active!==doc.body:active!==initialFocus&&active!==doc.body)return;
+              let inserted=findRow(block.id);
+              if(!inserted){
+                revealStructuredTablePath(originRoot,host.adapter.structurePath(block.id));
+                inserted=findRow(block.id);
+              }
+              if(inserted&&current()){
+                let focusRow=focusId===block.id?inserted:findRow(focusId);
+                if(!focusRow&&firstTableBlock){
+                  revealStructuredTablePath(originRoot,host.adapter.structurePath(focusId));
+                  focusRow=findRow(focusId);
+                }
+                const editable=ownEditable(focusRow);
+                // Keep the existing first-cell editing destination for a new
+                // nested table, never an unrelated descendant or editor.
+                if(!focusTarget?.isConnected){
+                  focusTarget=editable||inserted.querySelector('[data-structured-object-trigger=image]')||originRoot;
+                  focusTarget.focus({preventScroll:true});
+                  if(editable&&doc.activeElement===editable){
+                    ensureInlineCaret(editable);
+                    const point=inlinePoint(editable,0),range=doc.createRange();
+                    range.setStart(point.node,point.offset);range.collapse(true);
+                    const native=doc.getSelection();native?.removeAllRanges();native?.addRange(range);
+                  }
+                }
+                if(editable&&doc.activeElement===editable){
+                  if(!editorCaretVisible(editable))revealEditorCaret(originRoot);
+                }else{
+                  // A non-text insertion follows its own structural leading
+                  // region rather than a previously focused native caret.
+                  revealViewportTarget(inserted,{scope:originRoot,blockStart:true});
+                }
+              }
+              // Row windows and structural renders reconcile asynchronously.
+              // Recheck only this committed target, for a bounded number of
+              // layout frames; a newer gesture/revision/activation wins.
+              if(--remaining>0&&current())win.requestAnimationFrame(settle);
+            };
+            win.requestAnimationFrame(settle);
+            return;
+          }
           requestAnimationFrame(()=>{
             if(!originRoot.isConnected||originRoot.closest('[hidden],[inert]')||owner.activeDocumentGeneration!==activation||host.adapter.identity().id!==identity.id||viewportIntentEpoch(originRoot.ownerDocument)!==cameraEpoch)return;
             const inserted=originRoot.querySelector(`[data-structured-block-id="${CSS.escape(block.id)}"]`);
