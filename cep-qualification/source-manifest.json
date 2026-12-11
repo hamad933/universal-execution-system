@@ -1234,8 +1234,8 @@
     },
     {
       "path": "dist/foundation/structured/table-row-window.js",
-      "blob": "936eab532fe758efdda2d9b86d9df2d10ab4502e",
-      "size": 9083
+      "blob": "113682a38e9dffe08d7a42fed57dab22b9b5a2e0",
+      "size": 10521
     },
     {
       "path": "dist/foundation/structured/table-search.js",
@@ -3609,8 +3609,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-row-window.ts",
-      "blob": "f05b5987447fd62121ccf10c0209f0243e312103",
-      "size": 9378
+      "blob": "b0cbbe68dc177abad0e47c92c540fc4e2b74e3b5",
+      "size": 10816
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-search.ts",
@@ -4204,6 +4204,8 @@
     "originalWindows": false,
     "sourceBlob": "326ae25d7bec33b97b06046e08e7b95027b9389f",
     "runtimeBlob": "484d9d71f521ec0ad09c4f7edd49690247ae7c7f",
-    "cssBlob": "d7f437f88dc4a5ac73b9fc910255e2c6fb9d2582"
+    "cssBlob": "d7f437f88dc4a5ac73b9fc910255e2c6fb9d2582",
+    "rowWindowSourceBlob": "b0cbbe68dc177abad0e47c92c540fc4e2b74e3b5",
+    "rowWindowRuntimeBlob": "113682a38e9dffe08d7a42fed57dab22b9b5a2e0"
   }
 }

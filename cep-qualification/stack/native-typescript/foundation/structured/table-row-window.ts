@@ -1,6 +1,7 @@
 import {connectedTableWindowSpans,orderTableWindow,tableOwnedAncestor,tableWindowIndices,type TableWindowSpan} from './table-window-spans.js';
 import type {StructuredBlock} from '../structured.js';
 import {tableLayoutScale} from './table-column-window.js';
+import {editorCaretVisible,revealEditorCaret} from '../global/viewport-intent.js';
 
 /** A row window retains logical table and cell identities. Measurements come
  * from actual mounted rows and are carried into their offscreen spacers. */
@@ -34,18 +35,21 @@ export function mountTableRowWindow(viewport:HTMLElement,body:HTMLTableSectionEl
   const repaint=(requestedRow?:number,adjustScroll=true)=>{
     pending=false;
     if(viewport.dataset.tableResizeActive)return;
-    let changed=false;const oldAnchor=offsets.length?firstAt(viewport.scrollTop):0;
+    // A native edit may grow a mounted row before this frame and Chrome may
+    // already have scrolled to the new caret. Old estimated offsets are then
+    // not a real scroll anchor; compensating by their delta double-scrolls.
+    const portTop=viewport.getBoundingClientRect().top+viewport.clientTop*tableLayoutScale(viewport);
+    let changed=false,anchor=null;
     for(const [index,row] of rows){
-      const height=row.getBoundingClientRect().height/tableLayoutScale(row);
+      const rect=row.getBoundingClientRect(),height=rect.height/tableLayoutScale(row);
+      if(adjustScroll&&viewport.isConnected&&rect.bottom>portTop&&rect.top<=portTop+1&&(!anchor||rect.top>anchor.top))anchor={index,top:rect.top};
       if(height>0){
         if(row.dataset.tableRow)measuredRows.set(row.dataset.tableRow,{height,initial:initialHeights[index]});
         if(Math.abs(height-heights[index])>.5){heights[index]=height;changed=true;}
       }
     }
-    if(changed||!offsets.length){
-      const oldTop=offsets[oldAnchor]||0;calculateOffsets();
-      if(adjustScroll&&viewport.isConnected&&oldTop)viewport.scrollTop+=offsets[oldAnchor]-oldTop;
-    }
+    if(changed||!offsets.length)calculateOffsets();
+    const active=doc.activeElement,keepCaret=changed&&adjustScroll&&active&&viewport.contains(active)&&editorCaretVisible(active);
     const first=Math.max(0,firstAt(viewport.scrollTop)-overscan);
     const end=Math.min(rowCount,firstAt(viewport.scrollTop+Math.max(360,viewport.clientHeight))+1+overscan);
     const retained=[...pinnedRows],table=body.closest('table')!;
@@ -53,6 +57,7 @@ export function mountTableRowWindow(viewport:HTMLElement,body:HTMLTableSectionEl
       const active=tableOwnedAncestor(node,'tr[data-table-absolute-row]',table),pinned=Number(active?.dataset.tableAbsoluteRow);
       if(active?.parentElement===body&&Number.isSafeInteger(pinned)&&pinned>=0&&pinned<rowCount)retained.push(pinned);
     }
+    if(changed&&anchor)retained.push(anchor.index);
     if(requestedRow!==undefined)retained.push(requestedRow);
     let cursor=0;
     const desired:HTMLTableRowElement[]=[];
@@ -69,11 +74,25 @@ export function mountTableRowWindow(viewport:HTMLElement,body:HTMLTableSectionEl
     for(const [key,row] of spacers)if(!wanted.has(row))spacers.delete(key);
     orderTableWindow(body,desired);
     onRowsChanged?.();
+    // Correct only a displacement caused by replacing actual rows with
+    // spacers (or vice versa), not the height the DOM has already applied.
+    if(changed&&anchor&&adjustScroll&&viewport.isConnected){
+      const row=rows.get(anchor.index);
+      if(row){const delta=(row.getBoundingClientRect().top-anchor.top)/tableLayoutScale(viewport);if(Math.abs(delta)>.5)viewport.scrollTop+=delta;}
+    }
+    // Preserve a caret that was visible before reconciliation. A manually
+    // scrolled-away caret remains away until a new deliberate edit.
+    if(keepCaret&&doc.activeElement===active&&!editorCaretVisible(active)){
+      const root=active.closest('[data-unified-editor],[data-structured-surface-owner]');
+      if(root)revealEditorCaret(root);
+    }
     viewport.dataset.tableWindow=String(first)+'-'+end;
     viewport.dispatchEvent(new CustomEvent('structured-table-window-changed',{bubbles:true}));
   };
   const request=()=>{if(pending)return;pending=true;requestAnimationFrame(()=>repaint());};
   viewport.addEventListener('scroll',request,{passive:true});
+  viewport.addEventListener('input',request);
+  viewport.addEventListener('compositionend',request);
   viewport.addEventListener('structured-table-layout-changed',request);
   viewport.addEventListener('structured-table-resize-finished',request);
   viewport.addEventListener('structured-table-scroll-snapshot',event=>{(event as CustomEvent).detail.measured=[...measuredRows];});
