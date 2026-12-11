@@ -397,6 +397,11 @@ async function runEdgeCases({run,call,screenshot,surface,reset,navigate}){
    await call('Input.dispatchMouseEvent',{type:'mouseWheel',x:dirty.wheel.x,y:dirty.wheel.y,deltaX:0,deltaY:350});
    const a=await run(awaitAuto,'AUTO_FIRST_ZQ',true);console.log('PASS_CELL_AUTOSAVE_MANUAL_HIDDEN',JSON.stringify({surface,...a,blocks:undefined}));await screenshot('autosave-hidden');
    let b;await run(beginFreshTrace);try{await call('Input.insertText',{text:'AUTO_FRESH_ZQ'});b=await run(awaitAuto,'AUTO_FRESH_ZQ',false);}finally{console.log('CELL_FRESH_TRACE',JSON.stringify({surface,trace:await run(endFreshTrace)}));}console.log('PASS_CELL_AUTOSAVE_FRESH_INPUT',JSON.stringify({surface,...b,blocks:undefined}));await screenshot('autosave-fresh');
+   if(process.env.CEP_CELL_EDIT_KEYS==='resume-trace'){
+     const v=b.final.clip,clip={x:Math.max(0,v.left),y:Math.max(0,v.top),width:Math.max(1,v.right-v.left),height:Math.max(1,v.bottom-v.top),scale:.65};
+     const visual=await call('Page.captureScreenshot',{format:'jpeg',quality:45,clip,captureBeyondViewport:false});
+     console.log('CELL_FRESH_VISUAL_JPEG '+visual.data);
+   }
    if(surface==='library'||surface==='learn'){
      await navigate(surface,b.documentId);console.log('PASS_CELL_AUTOSAVE_REOPEN',JSON.stringify({surface,...await run(verifyReopened,b,'AUTO_FRESH_ZQ')}));
    }

@@ -1,7 +1,7 @@
 import {connectedTableWindowSpans,orderTableWindow,tableOwnedAncestor,tableWindowIndices,                    } from './table-window-spans.js';
 
 import {tableLayoutScale} from './table-column-window.js';
-import {editorCaretVisible,revealEditorCaret} from '../global/viewport-intent.js';
+import {editorCaretVisible,revealEditorCaret,viewportIntentEpoch} from '../global/viewport-intent.js';
 
 /** A row window retains logical table and cell identities. Measurements come
  * from actual mounted rows and are carried into their offscreen spacers. */
@@ -15,6 +15,9 @@ export function mountTableRowWindow(viewport            ,body                   
   const overscan=6,spacers=new Map                            ();
   const connectedSpans=connectedTableWindowSpans(rowSpans);
   let pending=false,offsets         =[];
+  // A bounded intent belongs to this mounted viewport and native editor.
+  // A later wheel/pointer/key/focus transition cancels it through the shared epoch.
+  let editFollow=null;
   const calculateOffsets=()=>{
     offsets=new Array(rowCount+1);offsets[0]=0;
     for(let index=0;index<rowCount;index++)offsets[index+1]=offsets[index]+heights[index];
@@ -49,7 +52,10 @@ export function mountTableRowWindow(viewport            ,body                   
       }
     }
     if(changed||!offsets.length)calculateOffsets();
-    const active=doc.activeElement,keepCaret=changed&&adjustScroll&&active&&viewport.contains(active)&&editorCaretVisible(active);
+    const active=doc.activeElement;
+    const currentEdit=adjustScroll&&editFollow&&editFollow.active===active&&viewport.contains(active)&&editFollow.epoch===viewportIntentEpoch(doc)&&active.dataset.composing!=='true'&&active.contains(doc.getSelection()?.focusNode)?editFollow:null;
+    if(adjustScroll&&editFollow&&!currentEdit)editFollow=null;
+    const keepCaret=changed&&adjustScroll&&active&&viewport.contains(active)&&editorCaretVisible(active);
     const first=Math.max(0,firstAt(viewport.scrollTop)-overscan);
     const end=Math.min(rowCount,firstAt(viewport.scrollTop+Math.max(360,viewport.clientHeight))+1+overscan);
     const retained=[...pinnedRows],table=body.closest('table') ;
@@ -68,6 +74,7 @@ export function mountTableRowWindow(viewport            ,body                   
       desired.push(row);cursor=index+1;
     }
     if(cursor<rowCount)desired.push(spacer(cursor,rowCount));
+    const membershipChanged=desired.length!==body.rows.length||desired.some((row,index)=>body.rows[index]!==row);
     const wanted=new Set(desired);
     for(const row of Array.from(body.rows))if(!wanted.has(row))row.remove();
     for(const [index,row] of rows)if(!wanted.has(row))rows.delete(index);
@@ -76,23 +83,43 @@ export function mountTableRowWindow(viewport            ,body                   
     onRowsChanged?.();
     // Correct only a displacement caused by replacing actual rows with
     // spacers (or vice versa), not the height the DOM has already applied.
-    if(changed&&anchor&&adjustScroll&&viewport.isConnected){
+    // The active edit owns the camera during reconciliation. A temporary
+    // mounted-row/spacer displacement is not an additional scroll request.
+    if(changed&&anchor&&adjustScroll&&viewport.isConnected&&!currentEdit){
       const row=rows.get(anchor.index);
       if(row){const delta=(row.getBoundingClientRect().top-anchor.top)/tableLayoutScale(viewport);if(Math.abs(delta)>.5)viewport.scrollTop+=delta;}
     }
     // Preserve a caret that was visible before reconciliation. A manually
     // scrolled-away caret remains away until a new deliberate edit.
-    if(keepCaret&&doc.activeElement===active&&!editorCaretVisible(active)){
+    if((currentEdit||keepCaret)&&doc.activeElement===active&&!editorCaretVisible(active)){
       const root=active.closest('[data-unified-editor],[data-structured-surface-owner]');
       if(root)revealEditorCaret(root);
     }
     viewport.dataset.tableWindow=String(first)+'-'+end;
     viewport.dispatchEvent(new CustomEvent('structured-table-window-changed',{bubbles:true}));
+    // A changed window can settle its new row heights only in the following
+    // frame. Reconcile that real layout at most twice more for the same
+    // current edit. Stable typing schedules no extra work; a newer user
+    // gesture or focus/selection change prevents a delayed camera pullback.
+    if(currentEdit&&editFollow===currentEdit){
+      if((changed||membershipChanged)&&--currentEdit.remaining>0&&currentEdit.epoch===viewportIntentEpoch(doc)&&doc.activeElement===active)request();
+      else editFollow=null;
+    }
   };
   const request=()=>{if(pending)return;pending=true;requestAnimationFrame(()=>repaint());};
   viewport.addEventListener('scroll',request,{passive:true});
-  viewport.addEventListener('input',request);
-  viewport.addEventListener('compositionend',request);
+  const requestEdit=event=>{
+    const active=doc.activeElement;
+    const navigation=event.type==='keydown';
+    if(navigation&&(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown','Enter','Backspace','Delete','Tab'].includes(event.key)||event.altKey))return;
+    if(!event.isComposing&&active?.matches('[contenteditable=true][data-structured-editable],[contenteditable=true][data-editable-block]')&&viewport.contains(active)&&active.contains(event.target)&&active.dataset.composing!=='true'&&active.contains(doc.getSelection()?.focusNode)){
+      editFollow={active,epoch:viewportIntentEpoch(doc),remaining:3};
+    }
+    request();
+  };
+  viewport.addEventListener('keydown',requestEdit);
+  viewport.addEventListener('input',requestEdit);
+  viewport.addEventListener('compositionend',requestEdit);
   viewport.addEventListener('structured-table-layout-changed',request);
   viewport.addEventListener('structured-table-resize-finished',request);
   viewport.addEventListener('structured-table-scroll-snapshot',event=>{(event               ).detail.measured=[...measuredRows];});
