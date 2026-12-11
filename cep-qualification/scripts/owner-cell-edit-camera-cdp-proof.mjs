@@ -609,6 +609,82 @@ async function runInspectorChooser({run,call,screenshot,surface}){
  console.log('PASS_INSPECTOR_CELL_SCOPE',JSON.stringify({surface,candidate:process.env.GITHUB_SHA,actualChooser:true,originalWindows:false}));
 }
 
+
+async function chooserGapFocus(parentId,index){
+ const p=window.__cellEdit,button=p.root().querySelector('button[data-structured-insertion-trigger][data-structured-parent-id="'+CSS.escape(parentId)+'"][data-structured-index="'+index+'"]');button.focus({preventScroll:true});return document.activeElement===button;
+}
+async function chooserOptionFocus(type){
+ const button=document.querySelector('#insertGrid [data-canonical-insert-type="'+type+'"]');button.focus({preventScroll:true});return document.activeElement===button;
+}
+async function chooserCustomFields(){
+ const palette=document.querySelector('#insertionPalette'),rows=palette.querySelector('[data-table-size=rows]'),columns=palette.querySelector('[data-table-size=columns]'),button=palette.querySelector('[data-canonical-insert-type=table]');
+ if(!rows||!columns||!button||palette.hidden)throw Error('CUSTOM_TABLE_FIELDS');
+ const point=e=>{e.scrollIntoView({block:'nearest',inline:'nearest'});const b=e.getBoundingClientRect();return {x:(b.left+b.right)/2,y:(b.top+b.bottom)/2};};
+ return {rows:point(rows),columns:point(columns),button:point(button)};
+}
+async function chooserLast(){return window.__cellEdit.lastChooser;}
+async function chooserParentCount(id){return window.__cellEdit.a.findBlockRef(id).block.children.length;}
+async function chooserTableWitness(rows,columns){
+ const p=window.__cellEdit,b=p.lastChooser,o=p.observe(),first=b.children[0]?.children[0]?.id,ref=p.a.findBlockRef(b.id)?.block;
+ if(ref?.table.rows.length!==rows||ref?.table.columns.length!==columns||o.id!==first||!o.visible||!o.product)throw Error('CUSTOM_TABLE_NATIVE_FIRST:'+JSON.stringify({id:b.id,first,o,rows:ref?.table.rows.length,columns:ref?.table.columns.length}));
+ return {id:b.id,first,o,rows,columns};
+}
+async function startChooserRace(){
+ const p=window.__cellEdit,c=p.chooser,win=window,original=win.requestAnimationFrame,cancel=win.cancelAnimationFrame,held=new Map(),events=[],abort=new AbortController();let seq=-3000;
+ win.requestAnimationFrame=function(callback){const stack=Error().stack||'';if(callback.name==='settle'&&stack.includes('/foundation/structured/unified-editor.js')){const id=seq--;held.set(id,callback);return id;}return original.call(win,callback);};
+ win.cancelAnimationFrame=function(id){if(held.delete(id))return;return cancel.call(win,id);};
+ for(const type of ['pointerdown','wheel'])document.addEventListener(type,e=>events.push({type,trusted:e.isTrusted,epoch:p.policy.viewportIntentEpoch(document)}),{capture:true,signal:abort.signal});
+ p.chooserRace={held,events,release:()=>{win.requestAnimationFrame=original;win.cancelAnimationFrame=cancel;abort.abort();const a=[...held.values()];held.clear();for(const callback of a)original.call(win,callback);return a.length;}};
+ return true;
+}
+async function chooserRaceWheelPoint(){
+ const p=window.__cellEdit,c=p.chooser,r=p.chooserRace;await p.frame();
+ const parent=p.a.findBlockRef(c.parentId).block,b=parent.children[c.index];if(!b||c.children.includes(b.id)||b.type!=='paragraph'||r.held.size!==1||p.a.workingRevision!==c.revision+1)throw Error('CHOOSER_RACE_COMMIT_NOT_HELD:'+JSON.stringify({held:r.held.size,id:b?.id,revision:p.a.workingRevision}));
+ const port=p.port(),brect=port.getBoundingClientRect(),h=p.header().getBoundingClientRect(),outer=p.root().closest('.docscroll,.notebody')?.getBoundingClientRect(),x=(Math.max(brect.left,outer?.left||0)+Math.min(brect.right,outer?.right||innerWidth))/2,y=Math.min(brect.bottom-12,outer?.bottom-12||innerHeight-12,Math.max(brect.top+120,h.bottom+18));
+ if(!port.contains(document.elementFromPoint(x,y)))throw Error('CHOOSER_RACE_WHEEL_POINT');
+ r.committed={id:b.id,revision:p.a.workingRevision,blocks:p.a.snapshot().blocks,epoch:p.policy.viewportIntentEpoch(document),top:port.scrollTop};
+ return {x,y,held:r.held.size,epoch:r.committed.epoch,top:r.committed.top};
+}
+async function releaseChooserRace(){
+ const p=window.__cellEdit,r=p.chooserRace,c=r.committed,port=p.port();await p.frame();await p.frame();
+ const snapshot=()=>({table:p.port()?.scrollTop,outer:p.root().closest('.docscroll,.notebody')?.scrollTop,active:document.activeElement,revision:p.a.workingRevision});
+ const before=snapshot(),epoch=p.policy.viewportIntentEpoch(document);
+ if(!r.events.some(e=>e.type==='wheel'&&e.trusted&&e.epoch>c.epoch)||Math.abs(before.table-c.top)<60){r.release();throw Error('CHOOSER_RACE_WHEEL_NOT_ESTABLISHED:'+JSON.stringify({events:r.events,epoch,before:before.table,original:c.top}));}
+ const held=r.release();await p.frame();await p.frame();const after=snapshot();
+ if(Math.abs(after.table-before.table)>2||Math.abs((after.outer||0)-(before.outer||0))>2||after.active!==before.active||after.revision!==c.revision||!p.equal(c.blocks,p.a.snapshot().blocks))throw Error('STALE_CHOOSER_CAMERA:'+JSON.stringify({before:{table:before.table,outer:before.outer},after:{table:after.table,outer:after.outer},held,epoch,old:c.epoch,events:r.events}));
+ const provider=await p.save();return {before:before.table,after:after.table,held,epoch,oldEpoch:c.epoch,events:r.events,provider,unchanged:true};
+}
+async function stopChooserRace(){const r=window.__cellEdit?.chooserRace;if(r?.held?.size)r.release();}
+async function runInspectorExtended({run,call,screenshot,surface,reset}){
+ const click=async point=>{await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:point.x,y:point.y});await call('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',buttons:1,clickCount:1});await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',buttons:0,clickCount:1});};
+ const key=async(k,modifiers=0)=>{const vk={Enter:13,a:65,Escape:27}[k],code=k==='a'?'KeyA':k;await call('Input.dispatchKeyEvent',{type:'keyDown',key:k,code,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk,modifiers});await call('Input.dispatchKeyEvent',{type:'keyUp',key:k,code,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk,modifiers});};
+ const choose=async(parent,index,type,keyboard=false)=>{const gap=await run(chooserGap,parent,index);if(keyboard){if(!await run(chooserGapFocus,parent,index))throw Error('KEYBOARD_GAP_FOCUS');await key('Enter');}else await click(gap.point);const option=await run(chooserOption,type);if(!option.available)throw Error('EXPECTED_CHOOSER_TYPE:'+type);if(keyboard){if(!await run(chooserOptionFocus,type))throw Error('KEYBOARD_OPTION_FOCUS');await key('Enter');}else await click(option);};
+ const cases=[
+ ['nested-keyboard',async()=>{
+   await reset();const parent=await run(chooserParent);await choose(parent.id,parent.count,'toggle');await run(chooserCheck,'toggle');const t=await run(chooserLast),count=await run(chooserParentCount,t.id);
+   await choose(t.id,count,'paragraph',true);const result=await run(chooserCheck,'paragraph');console.log('PASS_INSPECTOR_NESTED_KEYBOARD',JSON.stringify({surface,...result}));await screenshot('inspector-nested-keyboard');
+   await call('Input.insertText',{text:'NESTED_INSPECTOR_ZQ'});console.log('PASS_INSPECTOR_NESTED_NATIVE',JSON.stringify({surface,...await run(chooserTyped,'NESTED_INSPECTOR_ZQ')}));
+ }],
+ ['custom-table',async()=>{
+   await reset();const parent=await run(chooserParent);await choose(parent.id,parent.count,'table-size');let fields=await run(chooserCustomFields);
+   await click(fields.rows);await key('a',2);await call('Input.insertText',{text:'12'});
+   fields=await run(chooserCustomFields);await click(fields.columns);await key('a',2);await call('Input.insertText',{text:'3'});
+   fields=await run(chooserCustomFields);await click(fields.button);
+   const result=await run(chooserCheck,'table'),witness=await run(chooserTableWitness,12,3);console.log('PASS_INSPECTOR_CUSTOM_TABLE',JSON.stringify({surface,...result,witness}));await screenshot('inspector-custom-table');
+   const v=result.leading.clip,clip={x:Math.max(0,v.left),y:Math.max(0,v.top),width:Math.max(1,v.right-v.left),height:Math.max(1,v.bottom-v.top),scale:.55};
+   const visual=await call('Page.captureScreenshot',{format:'jpeg',quality:43,clip,captureBeyondViewport:false});console.log('INSPECTOR_VISUAL_JPEG '+visual.data);
+ }],
+ ['cancelled-camera',async()=>{
+   await reset();const parent=await run(chooserParent),gap=await run(chooserGap,parent.id,parent.count);await click(gap.point);const option=await run(chooserOption,'paragraph');
+   await run(startChooserRace);
+   try{await click(option);const wheel=await run(chooserRaceWheelPoint);await call('Input.dispatchMouseEvent',{type:'mouseWheel',x:wheel.x,y:wheel.y,deltaX:0,deltaY:350});const result=await run(releaseChooserRace);console.log('PASS_INSPECTOR_MANUAL_CANCEL',JSON.stringify({surface,...result}));await screenshot('inspector-cancelled-camera');}
+   finally{await run(stopChooserRace);}
+ }]];
+ const failures=[];for(const [kind,fn] of cases){try{await fn();}catch(error){failures.push({kind,error:String(error.message||error)});console.log('FAIL_INSPECTOR_EXTENDED',JSON.stringify({surface,kind,error:String(error.message||error)}));try{await screenshot('inspector-fail-'+kind);}catch{}}}
+ if(failures.length)throw Error('INSPECTOR_EXTENDED_REMAINS:'+JSON.stringify(failures.map(f=>({kind:f.kind,error:f.error.slice(0,300)}))));
+ console.log('PASS_INSPECTOR_EXTENDED_SCOPE',JSON.stringify({surface,candidate:process.env.GITHUB_SHA}));
+}
+
 export async function runCellEditCamera({run,call,navigate,seedStructuredPair,noteGutterOpen}){
  const surface=process.env.CEP_OWNER_ACK_SURFACE||'library';
  const config={library:['en',1,1440,1000,true],learn:['ar',1.25,900,800,true],sticky:['en',1,1440,1000,false],manager:['ar',1.25,1440,1000,false],quick:['en',1,900,800,false]}[surface];
@@ -616,9 +692,10 @@ export async function runCellEditCamera({run,call,navigate,seedStructuredPair,no
  const [locale,scale,width,height,virtualized]=config,pair=await run(seedStructuredPair);
  await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
  let noteId=null;if(surface==='library'||surface==='learn')await navigate(surface,pair[surface]);else{if(surface==='manager')await navigate('shell','notes');else await navigate('library',pair.library);noteId=(await run(noteGutterOpen,surface)).id;}
- const fixture=await run(installEditFixture,noteId,locale,scale,virtualized,process.env.CEP_CELL_EDIT_KEYS==='inspector'?'chooser':'ordinary');console.log('CELL_EDIT_FIXTURE',JSON.stringify({surface,fixture,candidate:process.env.GITHUB_SHA}));
+ const fixture=await run(installEditFixture,noteId,locale,scale,virtualized,['inspector','inspector-extended'].includes(process.env.CEP_CELL_EDIT_KEYS)?'chooser':'ordinary');console.log('CELL_EDIT_FIXTURE',JSON.stringify({surface,fixture,candidate:process.env.GITHUB_SHA}));
  const evidence=join(process.env.RUNNER_TEMP||'.','cep-cell-edit-evidence');mkdirSync(evidence,{recursive:true});
  const screenshot=async label=>{const {data}=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});writeFileSync(join(evidence,surface+'-'+label+'.png'),Buffer.from(data,'base64'));};
+ if(process.env.CEP_CELL_EDIT_KEYS==='inspector-extended'){await runInspectorExtended({run,call,screenshot,surface,reset:()=>run(installEditFixture,noteId,locale,scale,virtualized,'chooser')});return;}
  if(process.env.CEP_CELL_EDIT_KEYS==='inspector'){await runInspectorChooser({run,call,screenshot,surface});return;}
  if(process.env.CEP_CELL_EDIT_KEYS==='notes-final'){
    const failures=[];
