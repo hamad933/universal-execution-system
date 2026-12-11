@@ -719,8 +719,8 @@
     },
     {
       "path": "dist/foundation/global/viewport-intent.js",
-      "blob": "9f740511a91f1bedb7f856b939788cafa9da5d92",
-      "size": 20342
+      "blob": "f2298dc4dc116bfc11f8e7aca8b58ecf534439c4",
+      "size": 22010
     },
     {
       "path": "dist/foundation/global/workspace-host-kernel.js",
@@ -3084,8 +3084,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
-      "blob": "e0cb4a554f695f6da3d8c2a33568c000aca1d508",
-      "size": 20342
+      "blob": "84b57e8040aa522328be150b55067c4a627603e8",
+      "size": 22010
     },
     {
       "path": "stack/native-typescript/foundation/global/workspace-host-kernel.ts",
@@ -4202,8 +4202,8 @@
     "purpose": "ISOLATED_UES_CELL_EDIT_CAMERA_TEST_ONLY",
     "base": "3bd852b21b8bf82c6c402b9b043fd64d7b33e40b",
     "originalWindows": false,
-    "sourceBlob": "e0cb4a554f695f6da3d8c2a33568c000aca1d508",
-    "runtimeBlob": "9f740511a91f1bedb7f856b939788cafa9da5d92",
+    "sourceBlob": "84b57e8040aa522328be150b55067c4a627603e8",
+    "runtimeBlob": "f2298dc4dc116bfc11f8e7aca8b58ecf534439c4",
     "cssBlob": "543b425fcf2d14807256a447f296c1281224c476",
     "rowWindowSourceBlob": "0d549fd9427595884c6b9c6dc4386e69a688d698",
     "rowWindowRuntimeBlob": "2fdd5ce6892aef936a6ef304939e8fbd22ac5581"

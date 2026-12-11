@@ -294,14 +294,39 @@ export function revealEditorCaret(root){
  * No selectionchange/scroll/save observer which could pull a manually moved camera back. */
 export function bindEditorCaretFollow(root,signal){
  const doc=root.ownerDocument,win=doc.defaultView;
- let frame=0,epoch=viewportIntentEpoch(doc);
+ let frame=0,settleFrame=0,epoch=viewportIntentEpoch(doc),origin=null;
+ const selector='[contenteditable=true][data-structured-editable],[contenteditable=true][data-editable-block]';
  const schedule=event=>{
-   if(event.isComposing||!event.target?.closest?.('[contenteditable=true][data-structured-editable],[contenteditable=true][data-editable-block]'))return;
+   const source=event.target?.closest?.(selector);
+   if(event.isComposing||!source)return;
    if(event.type==='keydown'&&(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown','Enter','Backspace','Delete','Tab'].includes(event.key)||event.altKey))return;
-   epoch=viewportIntentEpoch(doc);
+   if(settleFrame){win.cancelAnimationFrame(settleFrame);settleFrame=0;}
+   epoch=viewportIntentEpoch(doc);origin=source;
    if(frame)return;
-   frame=win.requestAnimationFrame(()=>{frame=0;if(!signal.aborted&&epoch===viewportIntentEpoch(doc)&&liveViewportTarget(root,root))revealEditorCaret(root);});
+   frame=win.requestAnimationFrame(()=>{
+     frame=0;
+     const intent=epoch,source=origin,active=doc.activeElement;
+     if(signal.aborted||intent!==viewportIntentEpoch(doc)||!liveViewportTarget(root,root))return;
+     revealEditorCaret(root);
+     // Structural keyboard editing can replace the native editable during
+     // the same gesture. The new virtual table row may still be settling
+     // after focus and the first reveal, even when that first caret fits.
+     // Only the new, still-current native selection gets a bounded check.
+     // Ordinary typing retains the single-frame path.
+     if(source===active||!active?.matches(selector)||!active.closest('.structured-table-viewport')||!root.contains(active)||(active.closest('[data-unified-editor],[data-structured-surface-owner]')||root)!==root)return;
+     const selection=doc.getSelection(),node=selection?.focusNode,offset=selection?.focusOffset,anchor=selection?.anchorNode,anchorOffset=selection?.anchorOffset;
+     if(!node||!active.contains(node))return;
+     let remaining=2;
+     const settle=()=>{
+       settleFrame=0;
+       const live=doc.getSelection();
+       if(signal.aborted||intent!==viewportIntentEpoch(doc)||doc.activeElement!==active||!liveViewportTarget(active,root)||active.dataset.composing==='true'||live?.focusNode!==node||live.focusOffset!==offset||live.anchorNode!==anchor||live.anchorOffset!==anchorOffset)return;
+       if(!editorCaretVisible(active))revealEditorCaret(root);
+       if(--remaining>0)settleFrame=win.requestAnimationFrame(settle);
+     };
+     settleFrame=win.requestAnimationFrame(settle);
+   });
  };
  for(const type of ['keydown','input','compositionend'])root.addEventListener(type,schedule,{capture:true,signal});
- signal.addEventListener('abort',()=>{if(frame)win.cancelAnimationFrame(frame);},{once:true});
+ signal.addEventListener('abort',()=>{if(frame)win.cancelAnimationFrame(frame);if(settleFrame)win.cancelAnimationFrame(settleFrame);},{once:true});
 }
