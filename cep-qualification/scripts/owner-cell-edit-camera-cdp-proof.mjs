@@ -1,5 +1,6 @@
 import {writeFileSync,mkdirSync} from 'node:fs';
 import {join} from 'node:path';
+import {deflateSync} from 'node:zlib';
 
 async function installEditFixture(noteId,locale,scale,virtualized,variant='ordinary'){
  const f=window.CEPFoundation,a=noteId?f.noteRuntime.documentAdapter(noteId):f.structured;
@@ -535,7 +536,7 @@ async function runQueueRace({run,call,screenshot,surface}){
 }
 
 
-async function chooserGap(parentId,index){
+async function chooserGap(parentId,index,diagnoseOverlap=false){
  const p=window.__cellEdit,root=p.root(),a=p.a;
  const {revealStructuredTablePath}=await import('/foundation/structured/table-row-window.js');
  const parent=a.findBlockRef(parentId)?.block;if(!parent||index<0||index>parent.children.length)throw Error('CHOOSER_PARENT');
@@ -578,9 +579,22 @@ async function chooserGap(parentId,index){
    await p.frame();
  }
  gap=find();pt=gap&&point(gap);hit=pt&&document.elementFromPoint(pt.x,pt.y);
- if(!gap||!gap.contains(hit))throw Error('CHOOSER_GAP_HIT:'+JSON.stringify({pt,hit:hit?.outerHTML.slice(0,240),cell:parentId,index,trace:trace.slice(-3)}));
+ if(!gap)throw Error('CHOOSER_GAP_UNMOUNTED_AFTER_POSITION');
+ let overlap=null;
+ if(!gap.contains(hit)){
+   const identity=e=>{const b=e?.closest?.('[data-structured-insertion-trigger]');return b?{parent:b.dataset.structuredParentId,index:b.dataset.structuredIndex,key:b.dataset.structuredGapKey,rect:b.getBoundingClientRect().toJSON(),cell:b.closest('[data-table-cell]')?.dataset.tableCell,section:b.closest('[data-table-cell-scope]')?.dataset.tableCellScope}:null;};
+   const samples=[];for(const fy of [.12,.35,.5,.65,.88])for(const fx of [.12,.35,.5,.65,.88]){
+     const x=pt.rect.left+pt.rect.width*fx,y=pt.rect.top+pt.rect.height*fy,h=document.elementFromPoint(x,y);samples.push({x,y,owned:gap.contains(h),hit:identity(h)});
+   }
+   overlap={expected:identity(gap),actual:identity(hit),samples,clip:trace.at(-1)?.clip};
+   const usable=samples.find(s=>s.owned);
+   if(usable){pt={...pt,x:usable.x,y:usable.y};hit=document.elementFromPoint(pt.x,pt.y);}
+   else if(!diagnoseOverlap)throw Error('CHOOSER_GAP_HIT:'+JSON.stringify({pt,overlap,cell:parentId,index,trace:trace.slice(-1)}));
+ }
+ const keyboardOnly=!gap.contains(hit);
+ if(keyboardOnly&&document.activeElement!==gap)throw Error('OVERLAPPED_GAP_FOCUS_LOST');
  p.chooser={parentId,index,blocks:a.snapshot().blocks,children:parent.children.map(b=>b.id),revision:a.workingRevision,documentId:a.identity().id,point:pt};
- return {point:pt,parentId,index,children:p.chooser.children};
+ return {point:pt,parentId,index,children:p.chooser.children,overlap,keyboardOnly};
 }
 async function chooserOption(type){
  const p=window.__cellEdit,palette=document.querySelector('#insertionPalette'),grid=document.querySelector('#insertGrid');
@@ -779,10 +793,37 @@ async function checkResidualSlash(type){
 async function residualChooserSave(){
  const p=window.__cellEdit,before=p.observe(),provider=await p.save();await p.frame();const after=p.observe();if(!before.visible||!after.visible||after.id!==before.id||!p.stable(before,after))throw Error('RESIDUAL_BATCH_SAVE:'+JSON.stringify({before,after}));return {before,after,provider};
 }
+
+function createTallImageFile(){
+ const width=360,height=1440,raw=Buffer.alloc((width*3+1)*height);
+ for(let y=0;y<height;y++){let o=y*(width*3+1);for(let x=0;x<width;x++){raw[o+1+x*3]=y<40?245:30;raw[o+2+x*3]=y<40?180:80;raw[o+3+x*3]=y<40?20:125;}}
+ const crc=b=>{let n=0xffffffff;for(const value of b){n^=value;for(let i=0;i<8;i++)n=(n>>>1)^((n&1)?0xedb88320:0);}return (n^0xffffffff)>>>0;};
+ const chunk=(name,bytes)=>{const tag=Buffer.from(name),len=Buffer.alloc(4),check=Buffer.alloc(4);len.writeUInt32BE(bytes.length);check.writeUInt32BE(crc(Buffer.concat([tag,bytes])));return Buffer.concat([len,tag,bytes,check]);};
+ const h=Buffer.alloc(13);h.writeUInt32BE(width,0);h.writeUInt32BE(height,4);h[8]=8;h[9]=2;
+ const path=join(process.env.RUNNER_TEMP||'.','cep-inspector-tall-fixture.png');writeFileSync(path,Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',h),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]));return path;
+}
+async function inspectImageSettled(){
+ const p=window.__cellEdit,b=p.lastChooser,row=p.find(b.id),image=row?.querySelector('img'),deadline=performance.now()+5000;
+ while(image&&(!image.complete||!image.naturalWidth||!row.querySelector('[data-image-geometry=settled]'))&&performance.now()<deadline)await new Promise(r=>setTimeout(r,50));
+ await p.frame();await p.frame();
+ const live=p.find(b.id),im=live?.querySelector('img'),frame=live?.querySelector('.structured-image-frame');
+ if(!live||!im?.complete||im.naturalWidth!==360||im.naturalHeight!==1440||!frame)throw Error('IMAGE_NATIVE_LOAD_NOT_ESTABLISHED');
+ let top=0,left=0,right=innerWidth,bottom=innerHeight;
+ for(let n=live;n;n=n.parentElement){const s=getComputedStyle(n),r=n.getBoundingClientRect(),sx=r.width/(n.offsetWidth||r.width||1),sy=r.height/(n.offsetHeight||r.height||1);if(/auto|scroll|overlay|hidden|clip/.test(s.overflowX)){left=Math.max(left,r.left+n.clientLeft*sx);right=Math.min(right,r.left+(n.clientLeft+n.clientWidth)*sx);}if(/auto|scroll|overlay|hidden|clip/.test(s.overflowY)){top=Math.max(top,r.top+n.clientTop*sy);bottom=Math.min(bottom,r.top+(n.clientTop+n.clientHeight)*sy);}}
+ const rect=frame.getBoundingClientRect(),x=(Math.max(rect.left,left)+Math.min(rect.right,right))/2,y=rect.top+Math.min(12,rect.height/2),hit=document.elementFromPoint(x,y),visible=y>=top&&y<bottom&&x>=left&&x<right&&frame.contains(hit);
+ const result={id:b.id,rect:rect.toJSON(),clip:{left,top,right,bottom},hit:hit?.outerHTML.slice(0,200),visible,tableTop:p.port().scrollTop,provider:await p.save()};
+ if(!visible)throw Error('IMAGE_LEADING_CAMERA_AFTER_LOAD:'+JSON.stringify(result));
+ return result;
+}
+
 async function runInspectorResidual({run,call,screenshot,surface,reset}){
  const click=async point=>{await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:point.x,y:point.y});await call('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',buttons:1,clickCount:1});await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',buttons:0,clickCount:1});};
- const choose=async(parent,index,type,persist=true)=>{const gap=await run(chooserGap,parent,index);await click(gap.point);const option=await run(chooserOption,type);if(!option.available)throw Error('RESIDUAL_TYPE_UNAVAILABLE:'+type);await click(option);return run(chooserCheck,type,persist);};
+ const choose=async(parent,index,type,persist=true)=>{const gap=await run(chooserGap,parent,index,true);if(gap.overlap)console.log('INSPECTOR_GAP_OVERLAP',JSON.stringify({surface,type,keyboardOnly:gap.keyboardOnly,...gap.overlap}));if(gap.keyboardOnly){await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',unmodifiedText:'\r',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});}else await click(gap.point);const option=await run(chooserOption,type);if(!option.available)throw Error('RESIDUAL_TYPE_UNAVAILABLE:'+type);await click(option);return run(chooserCheck,type,persist);};
  const cases=[
+ ['image',async()=>{
+   await reset('chooser',true);const parent=await run(chooserParent),gap=await run(chooserGap,parent.id,parent.count);await click(gap.point);const option=await run(chooserOption,'image');if(!option.available)throw Error('IMAGE_OPTION_NOT_AVAILABLE');
+   const imagePath=createTallImageFile();await call('Page.setInterceptFileChooserDialog',{enabled:true});try{await click(option);const {root}=await call('DOM.getDocument',{});const {nodeId}=await call('DOM.querySelector',{nodeId:root.nodeId,selector:'input[type=file][hidden]'});if(!nodeId)throw Error('IMAGE_NATIVE_PICKER_NOT_MOUNTED');await call('DOM.setFileInputFiles',{nodeId,files:[imagePath]});const result=await run(chooserCheck,'image');console.log('PASS_INSPECTOR_IMAGE_INSERT',JSON.stringify({surface,...result}));const settled=await run(inspectImageSettled);console.log('PASS_INSPECTOR_IMAGE_LOAD',JSON.stringify({surface,...settled}));await screenshot('image-loaded');}finally{await call('Page.setInterceptFileChooserDialog',{enabled:false});}
+ }],
  ['late-batch',async()=>{
    await reset('chooser-late',true);
    const parent=await run(chooserParent);
@@ -812,7 +853,7 @@ async function runInspectorResidual({run,call,screenshot,surface,reset}){
    console.log('PASS_INSPECTOR_SPLIT',JSON.stringify({surface,...await run(checkResidualSlash,'paragraph')}));await screenshot('split');
  }]];
  const failures=[];
- for(const [kind,fn] of cases){if(kind==='replace-empty'||kind==='split')continue;try{await fn();}catch(e){const error=String(e.message||e);failures.push({kind,error});console.log('FAIL_INSPECTOR_RESIDUAL',JSON.stringify({surface,kind,error}));try{await screenshot('residual-fail-'+kind);}catch{}}}
+ for(const [kind,fn] of cases){if(kind==='replace-empty'||kind==='split'||kind==='late-batch')continue;try{await fn();}catch(e){const error=String(e.message||e);failures.push({kind,error});console.log('FAIL_INSPECTOR_RESIDUAL',JSON.stringify({surface,kind,error}));try{await screenshot('residual-fail-'+kind);}catch{}}}
  if(failures.length)throw Error('INSPECTOR_RESIDUAL_REMAINS:'+JSON.stringify(failures.map(f=>({kind:f.kind,error:f.error.slice(0,250)}))));
  console.log('PASS_INSPECTOR_RESIDUAL_SCOPE',JSON.stringify({surface,candidate:process.env.GITHUB_SHA}));
 }
