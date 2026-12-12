@@ -918,7 +918,88 @@ async function outsideGapPrepare(){
  p.creation={id:p.plainId,revision:p.a.workingRevision,blocks:blocks.map(b=>b.id)};
  return {x,y};
 }
+
+/** Structural movement witness: independent of the production reveal result.
+ * Capture connected scrollports, synchronous writes, native scroll and frames.
+ * Zero travel is asserted only when the resulting caret fits the pre-gesture
+ * unobscured port with clearance, after undoing observed camera displacement. */
+async function beginStructuralTravel(){
+ const p=window.__cellEdit,doc=p.root().ownerDocument,win=doc.defaultView;
+ const target=p.editable(p.bodyId),ports=[];
+ for(let n=target;n;n=n.parentElement){
+   const s=getComputedStyle(n);
+   if(n===doc.scrollingElement||/auto|scroll|overlay/.test(s.overflowX+' '+s.overflowY)){
+     const table=n.matches('.structured-table-viewport')?n.parentElement?.dataset.structuredTable:null;
+     ports.push({node:n,table,top:n.scrollTop,left:n.scrollLeft,sy:n.getBoundingClientRect().height/(n.offsetHeight||1)||1,sx:n.getBoundingClientRect().width/(n.offsetWidth||1)||1});
+   }
+ }
+ const resolve=o=>o.table?p.root().querySelector('[data-structured-table="'+CSS.escape(o.table)+'"] > .structured-table-viewport'):o.node;
+ const snapshot=()=>ports.map(o=>{const n=resolve(o);return n?.isConnected?{top:n.scrollTop,left:n.scrollLeft,maxTop:Math.max(0,n.scrollHeight-n.clientHeight),maxLeft:Math.max(0,n.scrollWidth-n.clientWidth),key:o.table||n.id||String(n.className)}:null});
+ const before=snapshot(),origin=p.observe(),trace=[],abort=new AbortController(),restores=[];
+ let frame=0,sequence=0;
+ const capture=(kind,extra={})=>{const offsets=snapshot();if(kind==='frame'&&JSON.stringify(offsets)===JSON.stringify(trace.at(-1)?.offsets))return;trace.push({sequence:++sequence,time:performance.now(),kind,offsets,...extra});};
+ const matching=n=>ports.some(o=>resolve(o)===n&&n.isConnected);
+ for(const key of ['scrollTop','scrollLeft']){
+   const d=Object.getOwnPropertyDescriptor(Element.prototype,key);if(!d?.set)continue;
+   Object.defineProperty(Element.prototype,key,{...d,set:function(value){const match=matching(this),previous=d.get.call(this);d.set.call(this,value);if(match)capture(key,{previous,requested:value,applied:d.get.call(this),writer:Error().stack.split('\n').slice(2,5)});}});
+   restores.push(()=>Object.defineProperty(Element.prototype,key,d));
+ }
+ for(const key of ['scrollTo','scrollBy','scrollIntoView']){
+   const old=Element.prototype[key];
+   Element.prototype[key]=function(...args){const match=matching(this)||key==='scrollIntoView'&&p.root().contains(this);const result=old.apply(this,args);if(match)capture(key,{args,writer:Error().stack.split('\n').slice(2,5)});return result;};
+   restores.push(()=>{Element.prototype[key]=old;});
+ }
+ doc.addEventListener('scroll',e=>{if(e.target===doc||matching(e.target))capture('native-scroll');},{capture:true,signal:abort.signal});
+ doc.addEventListener('focusin',()=>capture('focusin'),{capture:true,signal:abort.signal});
+ const tick=()=>{capture('frame');frame=win.requestAnimationFrame(tick);};frame=win.requestAnimationFrame(tick);
+ p.structuralTravel={ports,before,origin,snapshot,trace,stop:()=>{abort.abort();win.cancelAnimationFrame(frame);restores.reverse().forEach(fn=>fn());}};
+ return {before,origin};
+}
+async function finishStructuralTravel(kind,expectedId){
+ const p=window.__cellEdit,t=p.structuralTravel;
+ try{
+   await p.frame();await new Promise(r=>setTimeout(r,1850));await p.frame();
+   const after=p.observe(),final=t.snapshot();
+   const target=p.editable(expectedId),row=p.find(expectedId);
+   if(!row||!target||after.id!==expectedId||!after.visible||!after.collapsed)throw Error('STRUCTURAL_TARGET_NOT_VISIBLE:'+JSON.stringify({kind,expectedId,after}));
+   const delta=t.ports.reduce((a,o,i)=>{const f=final[i],b=t.before[i];if(f&&b){a.x+=(f.left-b.left)*o.sx;a.y+=(f.top-b.top)*o.sy;}return a;},{x:0,y:0});
+   const initialBox={left:after.box.left+delta.x,right:after.box.right+delta.x,top:after.box.top+delta.y,bottom:after.box.bottom+delta.y};
+   // Fixture starts at a real native caret. Use its actual clip and frozen
+   // header, independently of production adaptive-reveal calculations.
+   const c=t.origin.clip,h=t.origin.header,top=Math.max(c?.top??Infinity,h?.bottom??-Infinity);
+   const clearance=12;
+   const comfortable=!!c&&initialBox.left>=c.left-1&&initialBox.right<=c.right+1&&initialBox.top>=top+clearance&&initialBox.bottom<=c.bottom-clearance;
+   const movement=t.before.map((b,i)=>{const f=final[i];if(!b||!f)return {missing:true};const values=t.trace.map(r=>r.offsets[i]).filter(Boolean);let last=b,totalY=0,totalX=0,maxY=0,maxX=0;
+     for(const v of [...values,f]){totalY+=Math.abs(v.top-last.top);totalX+=Math.abs(v.left-last.left);maxY=Math.max(maxY,Math.abs(v.top-b.top));maxX=Math.max(maxX,Math.abs(v.left-b.left));last=v;}
+     return {key:b.key,topBefore:b.top,topAfter:f.top,leftBefore:b.left,leftAfter:f.left,maxY,maxX,totalY,totalX,clamp:b.top>f.maxTop};});
+   return {kind,expectedId,initialBox,comfortable,before:t.before,after,movement,trace:t.trace};
+ }finally{t.stop();}
+}
+async function runStructuralTravel({run,call,screenshot,surface,reset}){
+ const failures=[];
+ const key=async()=>{await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});};
+ for(const virtual of [false,true]){
+  let measured;
+  try{
+   await reset('ordinary',virtual);
+   await run(completionPrepare,'enter');
+   await run(beginStructuralTravel);
+   await key();
+   const inserted=await run(completionEnter);
+   measured=await run(finishStructuralTravel,'enter',inserted.newId);
+   console.log('STRUCTURAL_TRAVEL_WITNESS',JSON.stringify({surface,virtual,...measured,trace:measured.trace.filter(r=>r.kind!=='frame').slice(0,80)}));
+   if(!measured.comfortable)throw Error('STRUCTURAL_ZERO_TRAVEL_PRECONDITION');
+   if(measured.movement.some(x=>x.missing||!x.clamp&&(x.maxY>2||x.maxX>2)))throw Error('STRUCTURAL_EXCESS_TRAVEL:'+JSON.stringify(measured.movement));
+   await call('Input.insertText',{text:'STRUCTURAL_TRAVEL_ZQ'});
+   console.log('PASS_STRUCTURAL_TRAVEL_ENTER',JSON.stringify({surface,virtual,provider:await run(completionEnterText,'STRUCTURAL_TRAVEL_ZQ'),movement:measured.movement}));
+   await screenshot('structural-travel-enter-'+virtual);
+  }catch(e){failures.push({virtual,error:String(e.message||e)});console.log('FAIL_STRUCTURAL_TRAVEL_ENTER',JSON.stringify({surface,virtual,error:String(e.message||e)}));try{await screenshot('structural-travel-enter-fail-'+virtual);}catch{}}
+ }
+ if(failures.length)throw Error('STRUCTURAL_TRAVEL_REMAINS:'+JSON.stringify(failures));
+}
+
 async function runCreationCamera({run,call,screenshot,surface,reset}){
+ await runStructuralTravel({run,call,screenshot,surface,reset});
  const click=async p=>{await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:p.x,y:p.y});await call('Input.dispatchMouseEvent',{type:'mousePressed',x:p.x,y:p.y,button:'left',buttons:1,clickCount:1});await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:p.x,y:p.y,button:'left',buttons:0,clickCount:1});};
  const key=async(key,code,vk,text)=>{await call('Input.dispatchKeyEvent',{type:'keyDown',key,code,text,unmodifiedText:text,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk});await call('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:vk});};
  await reset('ordinary',true);await run(outsideCreationPrepare);await key('Enter','Enter',13,'\r');
