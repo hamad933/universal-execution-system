@@ -1342,7 +1342,7 @@ export async function runCellEditCamera({run,call,navigate,seedStructuredPair,no
  const fixture=await run(installEditFixture,noteId,locale,scale,virtualized,['inspector','inspector-extended','inspector-remaining'].includes(process.env.CEP_CELL_EDIT_KEYS)?'chooser':'ordinary');console.log('CELL_EDIT_FIXTURE',JSON.stringify({surface,fixture,candidate:process.env.GITHUB_SHA}));
  const evidence=join(process.env.RUNNER_TEMP||'.','cep-cell-edit-evidence');mkdirSync(evidence,{recursive:true});
  const screenshot=async label=>{const {data}=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});writeFileSync(join(evidence,surface+'-'+label+'.png'),Buffer.from(data,'base64'));};
- if(process.env.CEP_CELL_EDIT_KEYS==='supplemental-structural-drag')await runSupplementalStructuralDrag({run,call,screenshot,surface,reset});
+ if(process.env.CEP_CELL_EDIT_KEYS==='supplemental-structural-drag'){await runSupplementalStructuralDrag({run,call,screenshot,surface,reset:(variant,virt)=>run(installEditFixture,noteId,locale,scale,virt,variant)});return;}
  else if(process.env.CEP_CELL_EDIT_KEYS==='creation-camera'){await runCreationCamera({run,call,screenshot,surface,reset:(variant,virt)=>run(installEditFixture,noteId,locale,scale,virt,variant)});return;}
  if(process.env.CEP_CELL_EDIT_KEYS==='inspector-residual'){await runInspectorResidual({run,call,screenshot,surface,reset:(variant,virt)=>run(installEditFixture,noteId,locale,scale,virt,variant)});return;}
  if(['inspector-extended','inspector-remaining'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runInspectorExtended({run,call,screenshot,surface,reset:()=>run(installEditFixture,noteId,locale,scale,virtualized,'chooser')});return;}
