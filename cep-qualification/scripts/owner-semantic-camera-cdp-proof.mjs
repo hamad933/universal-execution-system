@@ -391,7 +391,7 @@ export async function runCutCamera({run,call,navigate,chord,click,seedStructured
  for(const [surface,id,locale,scale,width,height,operations] of cases){
   await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
   let noteId=null;if(id)await navigate(surface,id);else{if(surface==='sticky'||surface==='quick')await navigate('library',pair.library);if(surface==='manager')await navigate('shell','notes');noteId=(await run(noteGutterOpen,surface)).id;}
-  await run(installFixture,noteId,locale,scale,stickyParity);
+  await run(installFixture,noteId,locale,scale,true);
   const witnesses=new Map();
   // Reuse the independent successful native range witness from the unchanged
   // Product runtime (48452540912 / 148832154707), without replaying that case.
