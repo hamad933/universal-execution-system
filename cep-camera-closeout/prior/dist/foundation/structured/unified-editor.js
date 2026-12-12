@@ -1,4 +1,4 @@
-import {beginStructuralViewportMutation,commitStructuralViewportMutation,finishStructuralViewportMutation,activeStructuralViewportMutation,bindEditorCaretFollow,editorCaretVisible,revealEditorCaret,revealViewportTarget,viewportIntentEpoch} from '../global/viewport-intent.js';
+import {beginStructuralViewportMutation,commitStructuralViewportMutation,finishStructuralViewportMutation,activeStructuralViewportMutation,resumeStructuralViewportMutation,bindEditorCaretFollow,editorCaretVisible,revealEditorCaret,revealViewportTarget,viewportIntentEpoch} from '../global/viewport-intent.js';
 
 import {bindStructuredImages,chooseStructuredImage,confirmClipboardAssets,isStructuredImageFile,loadStructuredImageFile,renderStructuredImage,resolvePortableClipboardImages,structuredImageImportMessage} from './image.js';
 
@@ -40,7 +40,8 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
   const findRow=id=>Array.from(root.querySelectorAll('[data-structured-block-id="'+CSS.escape(id)+'"]')).find(row=>(row.closest('[data-unified-editor],[data-structured-surface-owner]')||root)===root);
   const ownEditable=row=>row&&Array.from(row.querySelectorAll('[contenteditable=true][data-structured-editable],[contenteditable=true][data-editable-block]')).find(e=>e.closest('[data-structured-block-id]')===row);
   let focusTarget=null,waitingImage=null,stopWatch=null,needsGeometryFrame=false,pass=0;
-  const activeCurrent=()=>{
+  let operation=activeStructuralViewportMutation(root);
+  const logicalCurrent=()=>{
     if(!current())return false;
     const active=doc.activeElement,selection=doc.getSelection();
     if(focusTarget?.isConnected){
@@ -48,6 +49,7 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
     }
     return focusTarget?active===doc.body:active===initialFocus||active===doc.body;
   };
+  const activeCurrent=()=>logicalCurrent()&&(!operation||activeStructuralViewportMutation(root)===operation);
   // Compare the target with each actual scrollport, not the changing
   // dimensions of unrelated ancestors or the whole virtualized table.
   // Far-offscreen content inside a table can be realized immediately;
@@ -81,7 +83,12 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       // Keep the stability gate, but do not require its enclosing extent
       // to return to the old value before the necessary reveal.
       const clippedSourceCreation=mutation?.kind==='create'&&mutation.beforeSourceClipped;
-      if(!far&&!clippedSourceCreation&&sameTable&&Math.abs(sameTable.clientHeight-oldTable.height)<=1&&Math.abs(sameTable.clientWidth-oldTable.width)<=1){
+      // Enter retains the same capped table and its source row. A changing exterior
+      // extent is a provisional projection, even when the source was clipped or
+      // the target's temporary rectangle is far away. Other insertion routes can
+      // genuinely introduce a new offscreen structure and retain direct reveal.
+      const keyboardCreation=mutation?.inputRoute==='enter';
+      if((keyboardCreation||!far&&!clippedSourceCreation)&&sameTable&&Math.abs(sameTable.clientHeight-oldTable.height)<=1&&Math.abs(sameTable.clientWidth-oldTable.width)<=1){
         for(const [outer,snapshot] of mutation.beforePorts){
           if(!outer.isConnected||!outer.contains(sameTable)||outer===sameTable||outer.matches('.structured-table-viewport'))continue;
           if(outer.clientHeight===snapshot.clientHeight&&outer.clientWidth===snapshot.clientWidth&&(Math.abs(outer.scrollHeight-snapshot.height)>1||Math.abs(outer.scrollWidth-snapshot.width)>1)){needsGeometryFrame=true;return false;}
@@ -91,7 +98,7 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       const key=values.map(v=>Math.round(v*2)/2).join(':');
       const prior=samples.get(owner),stable=prior?.key===key&&prior.pass!==pass;
       samples.set(owner,{key,pass});
-      if(stable||far)return true;
+      if(stable||far&&!keyboardCreation)return true;
       needsGeometryFrame=true;return false;
     }});
   };
@@ -128,7 +135,13 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       const image=imageFrame.querySelector('img');
       if(image&&!image.complete&&image!==waitingImage){
         waitingImage=image;
-        image.addEventListener('load',()=>{if(activeCurrent()&&waitingImage===image&&image.isConnected)watch();},{once:true});
+        image.addEventListener('load',()=>{
+          if(!logicalCurrent()||waitingImage!==image||!image.isConnected)return;
+          if(operation&&activeStructuralViewportMutation(root)!==operation){
+            const resumed=resumeStructuralViewportMutation(operation);if(!resumed)return;operation=resumed;
+          }
+          if(activeCurrent())watch();
+        },{once:true});
         // Only the explicitly created image is allowed to escape lazy loading.
         image.loading='eager';
       }
@@ -186,7 +199,7 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
     for(const type of ['load','transitionend','animationend'])root.addEventListener(type,schedule,options);
     win.addEventListener('resize',schedule,options);
     // A bounded lifecycle, not a fixed frame-count assumption. Late image
-    // decode may rearm only the same still-current, explicitly created image.
+    // decode may rearm only with a current operation or one fresh, owned late lease.
     timer=win.setTimeout(stop,1800);
     schedule();
   };
@@ -588,6 +601,7 @@ export class UnifiedEditor {
         return;
       }
       const cameraMutation=event.key==='Enter'&&!event.isComposing&&!(event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey)?beginStructuralViewportMutation(root,this.adapter,'create',blockId):null;
+      if(cameraMutation)cameraMutation.inputRoute='enter';
       const routed=host.routeKeydown(event,{...(editable?this._caretContext(editable,blockId):{blockId,offset:0,anchorOffset:0,focusOffset:0,beforeText:'',afterText:'',atStart:true,atEnd:true,target:root}),mode:this.state.surface.mode,target:editable||root});
       const result=routed?.result;
       if(cameraMutation&&!(result?.handled&&result.command==='block.insert'&&result.result?.changed))finishStructuralViewportMutation(cameraMutation);

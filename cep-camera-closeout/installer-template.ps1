@@ -41,7 +41,7 @@ function Read-Entry([string]$name){
  try{$s.CopyTo($ms);return ,($ms.ToArray())}finally{$s.Dispose();$ms.Dispose()}
 }
 function Safe-Path([string]$rel){
- if($rel -notmatch '^(stack/native-typescript|dist)/foundation/((global|structured)/[A-Za-z0-9-]+\.(ts|js)|extensions\.css)$'){throw ('UNAUTHORIZED_PATH: '+$rel)}
+ if($rel -notmatch '^(stack/native-typescript|dist)/foundation/((global|structured|structured/action-surfaces)/[A-Za-z0-9-]+\.(ts|js)|extensions\.css)$'){throw ('UNAUTHORIZED_PATH: '+$rel)}
  $path=[IO.Path]::GetFullPath([IO.Path]::Combine($rootFull,$rel.Replace('/','\')))
  if(-not $path.StartsWith($rootFull+'\',[StringComparison]::OrdinalIgnoreCase)){throw ('PATH_ESCAPE: '+$rel)}
  $item=Get-Item -LiteralPath $path -Force
@@ -91,7 +91,7 @@ try{
  $stream=[IO.MemoryStream]::new($compressed);$zip=[IO.Compression.ZipArchive]::new($stream,[IO.Compression.ZipArchiveMode]::Read,$true)
  $m=$utf8.GetString((Read-Entry 'manifest.json'))|ConvertFrom-Json
  if($m.base -cne $receipt.baselineMain -or $m.prior -cne $receipt.priorPublished -or $m.target -cne $receipt.releaseMain -or $m.light -cne $receipt.releaseLight){throw 'MANIFEST_IDENTITY_MISMATCH'}
- $owners=@('global/viewport-intent','structured/unified-editor','structured/table-row-window','structured/table-column-window','structured/surface-host','structured/drag-drop','structured/viewport-anchor','structured/presentation-bridge','structured/table-presentation')
+ $owners=@('global/viewport-intent','structured/viewport-anchor','structured/clipboard-intent','structured/presentation-bridge','structured/surface-host','structured/unified-editor','structured/action-surfaces/canonical-block-menu','structured/table-presentation')
  $expected=@(foreach($owner in $owners){'stack/native-typescript/foundation/'+$owner+'.ts';'dist/foundation/'+$owner+'.js'})+@('stack/native-typescript/foundation/extensions.css','dist/foundation/extensions.css')
  if(@($m.files).Count -ne $expected.Count -or $zip.Entries.Count -ne (1+3*$expected.Count)){throw 'MANIFEST_SCOPE_MISMATCH'}
  foreach($rel in $expected){

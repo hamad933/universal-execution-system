@@ -2,6 +2,7 @@ import {renderStructuredImage,structuredImageUrl} from './image.js';
 import {tableGrid} from './table.js';
 import {renderStructuredTable} from './table-presentation.js';
 import {captureStructuredTableScroll,restoreStructuredTableScroll} from './table-row-window.js';
+import {activeStructuralViewportMutation} from '../global/viewport-intent.js';
 import {STRUCTURED_TREE_KERNEL} from '../structured.js';
 
 import {toggleTitleMarkup} from './rich-content.js';
@@ -272,7 +273,14 @@ export class StructuredPresentationBridge{
       const lang=row.querySelector             (':scope>.blockcontent>.codebar [data-code-language]');if(lang)lang.dataset.structuredCodeLanguage=block.id;
       const copy=row.querySelector             (':scope>.blockcontent>.codebar [data-code-copy]');if(copy)copy.dataset.structuredCopyCode='true';
     };
+    const tableScroll=root.dataset.structuredPresentationDocument===projection.documentId?captureStructuredTableScroll(root):[];
+    const structural=activeStructuralViewportMutation(root);
+    const seeds=new Map(tableScroll.map(state=>[state.id,state]));
     const presenter=createAcceptedRuntimeStructuredPresentationOwner({
+      tableProjectionState:id=>{
+        if(!structural||activeStructuralViewportMutation(root)!==structural)return null;
+        const state=seeds.get(id);return state?{...state,placement:structural.realizations?.get(id)}:null;
+      },
       document:doc,escape:escapeAttribute,svg:id=>id==='i-grip'?gripIcon:`<svg class="icon" aria-hidden="true"><use href="#${id}"></use></svg>`,
       typeLabel:type=>type,selectedBlock:()=>selectedId,decorateRow,tableViewDocumentId:projection.documentId,
       editableForSurface:()=>projection.mode==='edit',resolvedDirection:block=>nodes.get(block.id)?.direction||'auto',
@@ -287,7 +295,6 @@ export class StructuredPresentationBridge{
     root.classList.add('structured-surface');root.dataset.presentationOwner=presenter.owner;root.dataset.editorCore='UnifiedEditorCore';root.dataset.structuredMode=projection.mode;
     const flatDeepText=flatNodes.some(node=>node.depth>32)&&!flatNodes.some(node=>node.isToggle||node.tableBlock||node.imageBlock);
     const surfaceKey=root.dataset.editorSurface||'main';
-    const tableScroll=root.dataset.structuredPresentationDocument===projection.documentId?captureStructuredTableScroll(root):[];
     root.replaceChildren(flatDeepText?presenter.renderDeepTextOutline(blocks,surfaceKey):presenter.renderBlockArray(blocks,surfaceKey,null,0));
     this.toggleProjections.set(root,(block,open)=>{
       const node=nodes.get(block.id),row=root.querySelector             (`[data-structured-block-id="${CSS.escape(block.id)}"]`);
@@ -417,7 +424,7 @@ export function createAcceptedRuntimeStructuredPresentationOwner(environment    
       if(block.type==='image'){
         content.append(renderStructuredImage(doc,block,editable));
       }else if(block.type==='table'){
-        content.append(renderStructuredTable(doc,block,editable,cell=>renderChildren(cell.children||[],cell.id,depth+2),tableViewDocumentId));
+        content.append(renderStructuredTable(doc,block,editable,cell=>renderChildren(cell.children||[],cell.id,depth+2),tableViewDocumentId,typeof environment.tableProjectionState==='function'?environment.tableProjectionState(block.id):null));
       }else if(block.type==='toggle'){
         const childCount=block.children?.length||0;
         content.innerHTML=`<div class="blockbody toggle-shell" data-align="${esc(block.align||'start')}" data-dir="${esc(block.dir||'auto')}" data-resolved-dir="${direction}" style="direction:${direction}"><div class="toggle-head"><button class="toggle-trigger" data-toggle-block="${esc(block.id)}" aria-expanded="${block.open!==false}" aria-controls="toggle-children-${esc(block.id)}" aria-label="${block.open!==false?T('طي القسم','Collapse section',doc):T('توسيع القسم','Expand section',doc)}">${svg('i-chev')}</button><div class="toggle-title" role="textbox" aria-multiline="true" data-structured-editable="true" aria-label="${T('عنوان القسم القابل للطي','Collapsible section title',doc)}" data-editable-block="${esc(block.id)}" data-editability="${editable?'editable':'read-only'}" data-authority="user-content" data-align="${esc(block.align||'start')}" data-dir="${esc(block.dir||'auto')}" data-resolved-dir="${direction}" data-empty="${String(!blockText(block).trim())}" data-placeholder="${esc(placeholder('toggle'))}" dir="${direction}" style="direction:${direction}" contenteditable="${editable}" spellcheck="false">${toggleTitleMarkup(block)}</div>${childCount?`<span class="toggle-count" aria-label="${childCount} ${T('عناصر داخلية','child blocks',doc)}">${childCount}</span>`:''}</div><div class="toggle-children" id="toggle-children-${esc(block.id)}" data-toggle-children="${esc(block.id)}"></div></div>`;

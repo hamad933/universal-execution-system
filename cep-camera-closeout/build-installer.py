@@ -4,7 +4,7 @@ d=json.loads((root/'delta-manifest.json').read_text(encoding='utf-8'))
 m={'base':d['base'],'prior':d['priorPublished'],'target':d['target'],'light':d['targetLight'],'files':[]}
 def sha(b):return hashlib.sha256(b).hexdigest()
 def blob(b):return hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()
-assert len(d['files'])==20
+assert len(d['files'])==18
 buf=io.BytesIO()
 with zipfile.ZipFile(buf,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
  for f in d['files']:
@@ -17,7 +17,7 @@ with zipfile.ZipFile(buf,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) a
    info=zipfile.ZipInfo(prefix+path);info.compress_type=zipfile.ZIP_DEFLATED;z.writestr(info,raw,compresslevel=9)
  info=zipfile.ZipInfo('manifest.json');info.compress_type=zipfile.ZIP_DEFLATED
  z.writestr(info,json.dumps(m,separators=(',',':')).encode(),compresslevel=9)
-data=buf.getvalue();name='CEP_LOCAL_STRUCTURAL_MUTATION_CAMERA_FIX_'+d['target'][:8]
+data=buf.getvalue();name='CEP_LOCAL_CLIPBOARD_CAMERA_FIX_'+d['target'][:8]
 template=(root/'installer-template.ps1').read_text(encoding='utf-8')
 for key,value in {'__INSTALLER_ID__':name,'__BASE__':d['base'],'__PRIOR__':d['priorPublished'],'__MAIN__':d['target'],'__LIGHT__':d['targetLight'],'__PAYLOAD_SHA256__':sha(data),'__PAYLOAD_B64__':'\n'.join(textwrap.wrap(base64.b64encode(data).decode(),120))}.items():
  assert template.count(key)==1,key

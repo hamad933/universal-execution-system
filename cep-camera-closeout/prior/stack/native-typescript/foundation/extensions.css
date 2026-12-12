@@ -584,8 +584,12 @@ body[data-focus-mode="true"] .foundation-shell,body[data-focus-mode="true"] #top
 
 .spatial-membership-feedback{position:absolute;inset-inline-start:16px;bottom:34px;z-index:5;max-width:calc(100% - 32px);padding:7px 12px;border:1px solid var(--accent);border-radius:8px;background:var(--bg1);color:var(--text);font:13px var(--ui);pointer-events:none;overflow-wrap:anywhere}.spatial-membership-feedback[data-state=ambiguous]{border-color:var(--warn);color:var(--warn)}
 
-/* Keep every authored block in DOM/model; let the browser defer offscreen paint. */
-[data-structured-viewport-paint="auto"] .block[data-structured-block-id]{content-visibility:auto;contain-intrinsic-block-size:auto 100px}
+/* Keep every authored block in DOM/model; let the browser defer offscreen paint.
+ * A structured table already owns its row/column window and measured geometry.
+ * Never add a second estimated intrinsic size to a mounted cell, its table,
+ * or a containing block: a structural remount must not shrink a long source
+ * to a placeholder when focus moves to its new sibling. */
+[data-structured-viewport-paint="auto"] .block[data-structured-block-id]:not([data-type="table"],.structured-table-cell-scope *,:has(.structured-table-viewport)){content-visibility:auto;contain-intrinsic-block-size:auto 100px}
 [data-structured-viewport-paint="auto"] .block[data-structured-block-id]:focus-within{content-visibility:visible}
 /* The donor's medium-width right-collapse rule restores the left track even
  * when LEFT is also collapsed. Project the actual pane-owner state instead. */

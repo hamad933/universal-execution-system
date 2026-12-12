@@ -1,4 +1,4 @@
-import {bindEditorCaretFollow,editorCaretVisible,revealEditorCaret,revealViewportTarget,viewportIntentEpoch} from '../global/viewport-intent.js';
+import {beginStructuralViewportMutation,commitStructuralViewportMutation,finishStructuralViewportMutation,activeStructuralViewportMutation,resumeStructuralViewportMutation,bindEditorCaretFollow,editorCaretVisible,revealEditorCaret,revealViewportTarget,viewportIntentEpoch} from '../global/viewport-intent.js';
 import type {ContentPaneRequest,ContentPaneHandle} from './content-pane.js';
 import {bindStructuredImages,chooseStructuredImage,confirmClipboardAssets,isStructuredImageFile,loadStructuredImageFile,renderStructuredImage,resolvePortableClipboardImages,structuredImageImportMessage} from './image.js';
 import type {StructuredBlock} from '../structured.js';
@@ -8,7 +8,7 @@ import {potentialClipboardMarkdown,clipboardHTMLIsSourceWrapper,readAutomaticMar
 import {structuredPasteMode,dispatchStructuredPaste,readStructuredSystemPaste,settleStructuredPaste,settleClipboardPresentation,watchStructuredPaste,isStructuredPasteGesture} from './clipboard-intent.js';
 import {bindStructuredTables} from './table-presentation.js';
 import {CollectionMarqueeInteractionBridge,structuredBlockSideGutter} from '../collection/collection-marquee-bridge.js';
-import {revealStructuredTablePath} from './table-row-window.js';
+import {revealStructuredTablePath,resolveStructuredTablePath} from './table-row-window.js';
 import {setLegacyBlocks} from './legacy-document-projection.js';
 import {executeStructuredSelectionAction} from './action-surfaces/selection-action.js';
 import {inlineText,inlineOffset,inlinePoint,ensureInlineCaret} from './inline-position.js';
@@ -35,12 +35,13 @@ function escapeAttribute(value){return String(value??'').replace(/[&<>"]/g,char=
 /** Follow one committed creation, across actual layout settlement. This is
  * deliberately not a permanent scroll follower: newer input, selection,
  * activation, revision or focus cancels it, and all observers are bounded. */
-function settleStructuredCreationCamera(root,adapter,block,{current,focusId=block.type==='table'?block.children?.[0]?.children?.[0]?.id||block.id:block.id,focusOffset=0,immediate=false}){
+function settleStructuredCreationCamera(root,adapter,block,{current,focusId=block.type==='table'?block.children?.[0]?.children?.[0]?.id||block.id:block.id,focusOffset=0,immediate=false,focus=true}){
   const doc=root.ownerDocument,win=doc.defaultView,initialFocus=doc.activeElement;
   const findRow=id=>Array.from(root.querySelectorAll('[data-structured-block-id="'+CSS.escape(id)+'"]')).find(row=>(row.closest('[data-unified-editor],[data-structured-surface-owner]')||root)===root);
   const ownEditable=row=>row&&Array.from(row.querySelectorAll('[contenteditable=true][data-structured-editable],[contenteditable=true][data-editable-block]')).find(e=>e.closest('[data-structured-block-id]')===row);
-  let focusTarget=null,waitingImage=null,stopWatch=null;
-  const activeCurrent=()=>{
+  let focusTarget=null,waitingImage=null,stopWatch=null,needsGeometryFrame=false,pass=0;
+  let operation=activeStructuralViewportMutation(root);
+  const logicalCurrent=()=>{
     if(!current())return false;
     const active=doc.activeElement,selection=doc.getSelection();
     if(focusTarget?.isConnected){
@@ -48,15 +49,74 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
     }
     return focusTarget?active===doc.body:active===initialFocus||active===doc.body;
   };
+  const activeCurrent=()=>logicalCurrent()&&(!operation||activeStructuralViewportMutation(root)===operation);
+  // Compare the target with each actual scrollport, not the changing
+  // dimensions of unrelated ancestors or the whole virtualized table.
+  // Far-offscreen content inside a table can be realized immediately;
+  // the containing document must not chase provisional row measurements.
+  const samples=new WeakMap();
+  const reveal=(target,options)=>{
+    const table=target.closest('.structured-table-viewport');
+    let virtual=false;
+    for(let n=table;n&&root.contains(n);n=n.parentElement)if(n.matches('.structured-table-viewport')&&(n.dataset.tableWindow!==undefined||n.dataset.tableColumnWindow!==undefined)){virtual=true;break;}
+    if(!virtual)return revealViewportTarget(target,{scope:root,...options});
+    return revealViewportTarget(target,{scope:root,...options,margin:0,settleOwner:(owner,r,port)=>{
+      const mutation=activeStructuralViewportMutation(root),before=mutation?.beforePorts.get(owner);
+      // The outer extent of an existing, capped virtual table must not be
+      // inferred from its provisional remount. A change within that table
+      // does not itself grow the surrounding document's scrollable extent.
+      const oldTable=mutation?.beforeTable;
+      let sameTable=null;
+      for(let n=table;n&&root.contains(n);n=n.parentElement)if(n.matches('.structured-table-viewport')&&n.parentElement?.dataset.structuredTable===oldTable?.id){sameTable=n;break;}
+      // An existing virtual table can expose a distant provisional row or
+      // a temporary exterior extent while its column and row windows remount.
+      // A far provisional box in that same table is not proof of a far target.
+      const combined=sameTable?.dataset.tableWindow!==undefined&&sameTable?.dataset.tableColumnWindow!==undefined;
+      const far=!combined&&mutation?.kind!=='move'&&owner.matches('.structured-table-viewport')&&(r.top-port.bottom>=port.bottom-port.top||port.top-r.bottom>=port.bottom-port.top||r.left-port.right>=port.right-port.left||port.left-r.right>=port.right-port.left);
+      // For a capped existing table, a changed exterior extent at unchanged
+      // client dimensions is provisional overflow from projection, not a
+      // semantic change of the enclosing document. Do not let that state
+      // authorize inner or outer movement. A genuinely distant new line
+      // retains its direct reveal; a hit-tested drop never uses that bypass.
+      // A source already clipped at capture can legitimately produce an
+      // offscreen new sibling (e.g. Enter after a long cell paragraph).
+      // Keep the stability gate, but do not require its enclosing extent
+      // to return to the old value before the necessary reveal.
+      const clippedSourceCreation=mutation?.kind==='create'&&mutation.beforeSourceClipped;
+      // Enter retains the same capped table and its source row. A changing exterior
+      // extent is a provisional projection, even when the source was clipped or
+      // the target's temporary rectangle is far away. Other insertion routes can
+      // genuinely introduce a new offscreen structure and retain direct reveal.
+      const keyboardCreation=mutation?.inputRoute==='enter';
+      if((keyboardCreation||!far&&!clippedSourceCreation)&&sameTable&&Math.abs(sameTable.clientHeight-oldTable.height)<=1&&Math.abs(sameTable.clientWidth-oldTable.width)<=1){
+        for(const [outer,snapshot] of mutation.beforePorts){
+          if(!outer.isConnected||!outer.contains(sameTable)||outer===sameTable||outer.matches('.structured-table-viewport'))continue;
+          if(outer.clientHeight===snapshot.clientHeight&&outer.clientWidth===snapshot.clientWidth&&(Math.abs(outer.scrollHeight-snapshot.height)>1||Math.abs(outer.scrollWidth-snapshot.width)>1)){needsGeometryFrame=true;return false;}
+        }
+      }
+      const values=[r.top-port.top,r.bottom-port.top,r.left-port.left,r.right-port.left,port.bottom-port.top,port.right-port.left,owner.scrollTop,owner.scrollLeft,owner.scrollHeight,owner.scrollWidth];
+      const key=values.map(v=>Math.round(v*2)/2).join(':');
+      const prior=samples.get(owner),stable=prior?.key===key&&prior.pass!==pass;
+      samples.set(owner,{key,pass});
+      if(stable||far&&!keyboardCreation)return true;
+      needsGeometryFrame=true;return false;
+    }});
+  };
   const settle=()=>{
+    pass++;needsGeometryFrame=false;
     if(!activeCurrent())return null;
+    const realize=id=>{
+      const state=resolveStructuredTablePath(root,adapter.structurePath(id));
+      if(state.status==='pending')needsGeometryFrame=true;
+      return state.status==='mounted'?findRow(id):null;
+    };
     let inserted=findRow(block.id);
-    if(!inserted){revealStructuredTablePath(root,adapter.structurePath(block.id));inserted=findRow(block.id);}
+    if(!inserted)inserted=realize(block.id);
     if(!inserted||!activeCurrent())return null;
     let focusRow=focusId===block.id?inserted:findRow(focusId);
-    if(!focusRow&&focusId!==block.id){revealStructuredTablePath(root,adapter.structurePath(focusId));focusRow=findRow(focusId);}
+    if(!focusRow&&focusId!==block.id)focusRow=realize(focusId);
     const editable=ownEditable(focusRow);
-    if(!focusTarget?.isConnected){
+    if(focus&&(!focusTarget?.isConnected||editable&&focusTarget!==editable)){
       focusTarget=editable||inserted.querySelector('[data-structured-object-trigger=image]')||root;
       focusTarget.focus({preventScroll:true});
       if(editable&&doc.activeElement===editable){
@@ -66,8 +126,8 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
         const native=doc.getSelection();native?.removeAllRanges();native?.addRange(range);
       }
     }
-    if(editable&&doc.activeElement===editable){
-      if(!editorCaretVisible(editable))revealEditorCaret(root);
+    if(focus&&editable&&doc.activeElement===editable){
+      if(!editorCaretVisible(editable))reveal(editable,{caret:true});
       return editable;
     }
     const imageFrame=block.type==='image'?inserted.querySelector('.structured-image-frame'):null;
@@ -75,16 +135,22 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       const image=imageFrame.querySelector('img');
       if(image&&!image.complete&&image!==waitingImage){
         waitingImage=image;
-        image.addEventListener('load',()=>{if(activeCurrent()&&waitingImage===image&&image.isConnected)watch();},{once:true});
+        image.addEventListener('load',()=>{
+          if(!logicalCurrent()||waitingImage!==image||!image.isConnected)return;
+          if(operation&&activeStructuralViewportMutation(root)!==operation){
+            const resumed=resumeStructuralViewportMutation(operation);if(!resumed)return;operation=resumed;
+          }
+          if(activeCurrent())watch();
+        },{once:true});
         // Only the explicitly created image is allowed to escape lazy loading.
         image.loading='eager';
       }
       const bounds=imageFrame.getBoundingClientRect();
-      if(bounds.width>0&&bounds.height>0)revealViewportTarget(imageFrame,{scope:root,imageLead:true});
-      else revealViewportTarget(inserted,{scope:root,blockStart:true});
+      if(bounds.width>0&&bounds.height>0)reveal(imageFrame,{imageLead:true});
+      else reveal(inserted,{blockStart:true});
       return imageFrame;
     }
-    revealViewportTarget(inserted,{scope:root,blockStart:true});
+    reveal(inserted,{blockStart:true,margin:0});
     return inserted;
   };
   const watch=()=>{
@@ -118,7 +184,7 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       const target=settle();
       if(!activeCurrent()){stop();return;}
       observe(target);
-      if(followUp>0){followUp--;schedule();}
+      if(followUp>0||needsGeometryFrame){if(followUp>0)followUp--;schedule();}
     };
     resize=new win.ResizeObserver(schedule);observe(null);
     mutation=new win.MutationObserver(schedule);
@@ -133,7 +199,7 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
     for(const type of ['load','transitionend','animationend'])root.addEventListener(type,schedule,options);
     win.addEventListener('resize',schedule,options);
     // A bounded lifecycle, not a fixed frame-count assumption. Late image
-    // decode may rearm only the same still-current, explicitly created image.
+    // decode may rearm only with a current operation or one fresh, owned late lease.
     timer=win.setTimeout(stop,1800);
     schedule();
   };
@@ -534,14 +600,18 @@ export class UnifiedEditor {
         }
         return;
       }
+      const cameraMutation=event.key==='Enter'&&!event.isComposing&&!(event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey)?beginStructuralViewportMutation(root,this.adapter,'create',blockId):null;
+      if(cameraMutation)cameraMutation.inputRoute='enter';
       const routed=host.routeKeydown(event,{...(editable?this._caretContext(editable,blockId):{blockId,offset:0,anchorOffset:0,focusOffset:0,beforeText:'',afterText:'',atStart:true,atEnd:true,target:root}),mode:this.state.surface.mode,target:editable||root});
       const result=routed?.result;
+      if(cameraMutation&&!(result?.handled&&result.command==='block.insert'&&result.result?.changed))finishStructuralViewportMutation(cameraMutation);
       if(result?.handled&&!/^history\./.test(String(result.command||''))){
         this.suppressContentCommit=true;
         try{
           const next=result.target?.blockId||result.result?.meta?.focusId||blockId,offset=result.target?.offset??result.result?.meta?.focusOffset??0;
           const created=result.command==='block.insert'&&result.result?.changed&&next!==blockId?this.adapter.findBlockRef(next)?.block:null;
           const doc=root.ownerDocument,epoch=viewportIntentEpoch(doc),identity=this.adapter.identity().id,activation=this.adapter.transactionOwner.activeDocumentGeneration,revision=this.adapter.workingRevision;
+          if(created)commitStructuralViewportMutation(cameraMutation,next);else finishStructuralViewportMutation(cameraMutation);
           this._syncState(blockId);this.render();
           if(created){
             const current=()=>this.root===root&&root.isConnected&&!root.closest('[hidden],[inert]')&&this.state.surface.mode==='edit'&&!this.adapter.readOnly&&this.adapter.identity().id===identity&&this.adapter.transactionOwner.activeDocumentGeneration===activation&&this.adapter.workingRevision===revision&&viewportIntentEpoch(doc)===epoch;
@@ -855,7 +925,17 @@ export class UnifiedEditor {
     for(const type of ['focusin','keyup','click','input'])registerRoot(type,syncCodeFocusLine);registerRoot('focusout',event=>{const row=targetElement(event.target)?.closest('[data-type=code]');if(row)clearStructuredCodeFocusLine(row);});
     registerRoot('click',async event=>{const button=targetElement(event.target)?.closest<HTMLElement>('[data-structured-copy-code]');if(!button)return;const blockId=button.closest<HTMLElement>('[data-block-id]')?.dataset.blockId,prefs=this.preferences?.()||{},selection=globalThis.getSelection?.(),descriptor=this.adapter.selectionDescriptorFromDOM(selection,{surfaceRoot:root});try{const projection=this.adapter.projectSystemClipboard({explicitTarget:{blockId,wholeBlock:true},clipboardMode:prefs.clipboardMode,preferences:prefs,document:root.ownerDocument});await writeStructuredClipboardCopy(root,projection);}catch{root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_UNAVAILABLE';}});
     registerRoot('click',event=>{if(event.defaultPrevented)return;const selected=this.adapter.selectedFragmentIdentity();if(selected.count>1)this.openActionSurface?.({host,blockId:selected.focusBlockId,invoker:event.target,root,multi:true});});
-    registerRoot('structured-document-change',event=>{if(!event.detail?.result?.changed)return;this._syncState(event.detail.result.meta?.focusId);this.render();event.preventDefault();event.stopPropagation();});
+    registerRoot('structured-document-change',event=>{
+      if(!event.detail?.result?.changed)return;
+      const operation=event.detail.cameraMutation,block=operation&&this.adapter.findBlockRef(operation.targetId)?.block;
+      this._syncState(event.detail.result.meta?.focusId);this.render();
+      if(block&&operation===activeStructuralViewportMutation(root)){
+        const current=()=>this.root===root&&activeStructuralViewportMutation(root)===operation;
+        if(operation.kind==='move')root.focus({preventScroll:true});
+        settleStructuredCreationCamera(root,this.adapter,block,{current,immediate:true,focus:operation.kind==='create'});
+      }
+      event.preventDefault();event.stopPropagation();
+    });
     registerRoot('structured-focus-request',event=>{const id=event.detail?.blockId;if(!id||!this._blockRef(id))return;this._syncState(id);this.projectedDocumentToken=JSON.stringify(this.adapter.transactionDescriptor());this._restoreClipboardCaret(id,Number(event.detail?.offset)||0);event.preventDefault();event.stopPropagation();});
     registerRoot('structured-action-surface-request',event=>{
       const blockId=event.detail?.blockId;if(blockId)this.state.editor.selectedBlock=blockId;this.openActionSurface?.({host,blockId,multi:event.detail?.multi===true,invoker:event.detail?.invoker||event.target,root});
@@ -871,9 +951,9 @@ export class UnifiedEditor {
 
   render(){
     const host=this.contentRoot||uiQuery('#blockList'),title=this.titleRoot||uiQuery('#documentTitle');if(!host||!title)return;
-    const previousMode=host.dataset.structuredMode;
+    const previousMode=host.dataset.structuredMode,structuralMutation=activeStructuralViewportMutation(host);
     if(previousMode&&previousMode!==this.state.surface.mode)host.ownerDocument.dispatchEvent(new CustomEvent('structured-editor-dismiss-actions',{detail:{documentId:this.adapter.identity().id}}));
-    const selection=globalThis.getSelection?.(),activeElement=document.activeElement,active=host.contains(activeElement),sameProjection=this.boundRoot===host&&this.projectedDocumentActivation===this.adapter.transactionOwner.activeDocumentGeneration&&this.projectedDocumentToken&&JSON.parse(this.projectedDocumentToken)[0]===this.adapter.identity().id&&previousMode===this.state.surface.mode,bookmark=active&&sameProjection?this.adapter.selectionDescriptorFromDOM(selection,{surfaceRoot:host}):null,backward=bookmark&&selection?.rangeCount&&selection.anchorNode===selection.getRangeAt(0).endContainer&&selection.anchorOffset===selection.getRangeAt(0).endOffset;this.root=host;const canonical=this._canonical();
+    const selection=globalThis.getSelection?.(),activeElement=document.activeElement,active=host.contains(activeElement),sameProjection=this.boundRoot===host&&this.projectedDocumentActivation===this.adapter.transactionOwner.activeDocumentGeneration&&this.projectedDocumentToken&&JSON.parse(this.projectedDocumentToken)[0]===this.adapter.identity().id&&previousMode===this.state.surface.mode,bookmark=!structuralMutation&&active&&sameProjection?this.adapter.selectionDescriptorFromDOM(selection,{surfaceRoot:host}):null,backward=bookmark&&selection?.rangeCount&&selection.anchorNode===selection.getRangeAt(0).endContainer&&selection.anchorOffset===selection.getRangeAt(0).endOffset;this.root=host;const canonical=this._canonical();
     if(!canonical){this._bootstrapRender(host,title);return;}
     if(canonical.mode!==this.state.surface.mode)canonical.setMode(this.state.surface.mode);
     const tx=this.adapter.transactionDescriptor(),prefs=this.preferences?.()||{};
@@ -882,13 +962,13 @@ export class UnifiedEditor {
     const presentationKey=JSON.stringify([tx.workingRevision,chromeKey]);
     const documentIdentity=this.adapter.transactionOwner.readonlySnapshot();
     if(this.boundRoot===host&&this.renderedPresentationKey===presentationKey&&this.renderedDocumentIdentity===documentIdentity&&host.firstElementChild){const text=this.titlePresentation?.()?.value??this.adapter.transactionOwner.readonlySnapshot().title;if(document.activeElement!==title&&title.textContent!==text)title.textContent=text;this.adapter.withProjectionRead(()=>canonical._syncSelectionPresentation(host));return;}
-    const viewport=active&&activeElement instanceof HTMLElement&&sameProjection?captureEditorViewport(activeElement):null;
-    const renderViewport=sameProjection?(viewport?.semantic&&viewport.editorHost===host?viewport:captureEditorRenderViewport(host,activeElement)):null;
+    const viewport=!structuralMutation&&active&&activeElement instanceof HTMLElement&&sameProjection?captureEditorViewport(activeElement):null;
+    const renderViewport=!structuralMutation&&sameProjection?(viewport?.semantic&&viewport.editorHost===host?viewport:captureEditorRenderViewport(host,activeElement)):null;
     let restoredActiveViewport=false;
     // Structural cell focus has no inline caret bookmark. Preserve only the
     // real focused cell in the same mounted document activation and mode.
     const activation=this.adapter.transactionOwner.activeDocumentGeneration;
-    const cellFocus=activeElement instanceof HTMLElement&&activeElement.matches('[data-table-cell]')&&!activeElement.isContentEditable&&active&&this.boundRoot===host&&this.projectedDocumentActivation===activation&&this.projectedDocumentToken&&JSON.parse(this.projectedDocumentToken)[0]===tx.documentId&&previousMode===this.state.surface.mode
+    const cellFocus=!structuralMutation&&activeElement instanceof HTMLElement&&activeElement.matches('[data-table-cell]')&&!activeElement.isContentEditable&&active&&this.boundRoot===host&&this.projectedDocumentActivation===activation&&this.projectedDocumentToken&&JSON.parse(this.projectedDocumentToken)[0]===tx.documentId&&previousMode===this.state.surface.mode
       ?{cellId:activeElement.dataset.tableCell,tableId:activeElement.closest('[data-structured-table]')?.getAttribute('data-structured-table')}:null;
 
     const documentState=this._syncState(null,documentIdentity);const titleText=this.titlePresentation?.()?.value??documentState.title;if(document.activeElement!==title)title.textContent=titleText;title.contentEditable=String(this.state.surface.mode==='edit'&&!this.adapter.readOnly);title.dir=this.adapter.inputDirectionResolver.resolve({persistedDirection:(documentState as any).titleDirection,content:documentState.title,fallbackDirection:document.documentElement.dir}).direction;title.dataset.empty=String(!String(documentState.title||'').trim());
@@ -1056,6 +1136,7 @@ export function createUnifiedEditorActions({preferences,transientOwner,getEditor
         if(!block)return;
         const current=target.blockId&&readBlock(host.adapter,target.blockId);
         if(target.sourceToken&&JSON.stringify(current)!==target.sourceToken){report('SOURCE_CHANGED_REOPEN_INSERTION','info');return;}
+        const cameraMutation=beginStructuralViewportMutation(originRoot,host.adapter,'create',target.parentId||target.blockId||null);
         let result;
         if(target.kind==='gap')result=host.routeInsertionGap(target,{block,type});
         else if(target.kind==='replace-empty'){
@@ -1065,14 +1146,15 @@ export function createUnifiedEditorActions({preferences,transientOwner,getEditor
           const tail=target.afterHtml?.trim()?{...clone(current),id:host.adapter._allocateCommandBlockId('caret-tail'),html:target.afterHtml,children:[]}:null;
           result=host.routeCommand('block.insert',{target,block,type,intent:{type:'splitInsert',blockId:current.id,before:target.beforeHtml,insertedBlock:block,tailBlock:tail}});
         }
-        if(result?.ok===false){report(result.code||result.reason);return;}
+        if(result?.ok===false){finishStructuralViewportMutation(cameraMutation);report(result.code||result.reason);return;}
         if(result?.changed){
+          commitStructuralViewportMutation(cameraMutation,block.id);
           const cameraEpoch=viewportIntentEpoch(originRoot.ownerDocument);
           closeStructuredInsertionChooser({restore:false,reason:'inserted'});renderEditors();
           const cameraRevision=host.adapter.workingRevision;
           const current=()=>activationCurrent()&&viewportIntentEpoch(originRoot.ownerDocument)===cameraEpoch&&host.adapter.workingRevision===cameraRevision;
           settleStructuredCreationCamera(originRoot,host.adapter,block,{current});
-        }
+        }else finishStructuralViewportMutation(cameraMutation);
       }catch(error){
         const code=String(error.message||error);
         if(type==='image'){

@@ -20,6 +20,7 @@ import {StructuredRichContentOwner} from './rich-content.js';
 import {StructuredBlockRenderer} from './block-renderer.js';
 import {StructuredPresentationBridge,structuredInteractionGapKey,STRUCTURED_INTERACTION_PRESENTATION_CONTRACT} from './presentation-bridge.js';
 
+import {beginStructuralViewportMutation,commitStructuralViewportMutation,finishStructuralViewportMutation,structuredDragScrollPort,writeViewportScroll,revealViewportTarget} from '../global/viewport-intent.js';
 const clone=value=>structuredClone(value);
 const CLIPBOARD_COMMANDS=Object.freeze(['document.copy','document.cut','document.paste']);
 const STRUCTURED_COMMAND_IDS=Object.freeze([...STRUCTURED_SHARED_COMMAND_IDS,...CLIPBOARD_COMMANDS]);
@@ -364,7 +365,15 @@ export class StructuredSurfaceHost{
   _activateGap(root,trigger,{activation='chooser'}={}){
     if(!trigger||trigger.disabled||this.mode!=='edit')return null;const target=this._gapTargetFromElement(trigger);if(!target)return null;
     if(activation==='secondary-direct-paragraph'){
-      const result=this.routeInsertionGapDirectParagraph(target);if(result?.changed){this.renderInto(root);this._dispatchInteractionRequest(root,'structured-focus-request',{blockId:result.insertedBlockId,offset:0},trigger);}return result;
+      const cameraMutation=beginStructuralViewportMutation(root,this.adapter,'create',target.parentId||target.blockId||null);
+      const result=this.routeInsertionGapDirectParagraph(target);
+      if(result?.changed){
+        commitStructuralViewportMutation(cameraMutation,result.insertedBlockId);
+        if(this._dispatchInteractionRequest(root,'structured-document-change',{result,cameraMutation},trigger)){
+          this.renderInto(root);this._dispatchInteractionRequest(root,'structured-focus-request',{blockId:result.insertedBlockId,offset:0},trigger);
+        }
+      }else finishStructuralViewportMutation(cameraMutation);
+      return result;
     }
     const request=this.routeInsertionGap(target);this._dispatchInteractionRequest(root,'structured-insertion-request',{request,target:clone(target),insertionOwner:this.adapter.actionDescriptorOwner.insertionTargets.owner,actionOwner:this.adapter.actionDescriptorOwner.owner},trigger);return request;
   }
@@ -414,15 +423,19 @@ export class StructuredSurfaceHost{
     const clearDrag=()=>{const drag=this._domDrag.get(root);if(!drag)return null;this._domDrag.delete(root);drag.abort.abort();if(drag.frame)cancelAnimationFrame(drag.frame);drag.handle?.closest?.('[data-structured-block-id]')?.removeAttribute?.('data-dragging');drag.gap?.removeAttribute('data-structured-drop-valid');drag.indicator?.dispose();delete root.dataset.structuredDropTarget;delete root.dataset.structuredDropReason;if(drag.handle?.hasPointerCapture?.(drag.pointerId))drag.handle.releasePointerCapture(drag.pointerId);return drag;};
     const cancelDrag=reason=>{const drag=clearDrag();if(drag){state.suppressNextHandleClick=drag.active;this.cancelPointerDrag(reason);}return drag;};
     state.cancel=cancelDrag;
-    const updateDrag=(event,autoscroll=true)=>{
-      const drag=this._domDrag.get(root);if(!drag)return;drag.point={clientX:event.clientX,clientY:event.clientY};const projection=this._dropProjectionAtPointer(root,event),gap=projection.element,target=projection.target,rect=drag.scroller.getBoundingClientRect(),update=this.updatePointerDrag({...drag.point,target,viewportTop:rect.top,viewportBottom:rect.bottom});drag.active=('active' in update&&update.active===true);drag.target=target;drag.previewKey=target?JSON.stringify([target.parentId,target.index,target.depth,target.beforeBlockId,target.afterBlockId,projection.placement]):null;
+    const dragFrameTimes=new WeakMap();
+    const updateDrag=(event,autoscroll=true,frameTime=null)=>{
+      const drag=this._domDrag.get(root);if(!drag)return;drag.point={clientX:event.clientX,clientY:event.clientY};const projection=this._dropProjectionAtPointer(root,event),gap=projection.element,target=projection.target,port=structuredDragScrollPort(root,event.clientX,event.clientY),update=this.updatePointerDrag({...drag.point,target,viewportTop:port?.top??0,viewportBottom:port?.bottom??0});drag.active=('active' in update&&update.active===true);drag.target=target;drag.previewKey=target?JSON.stringify([target.parentId,target.index,target.depth,target.beforeBlockId,target.afterBlockId,projection.placement]):null;
       if(!drag.active)return;event.preventDefault?.();drag.handle.closest('[data-structured-block-id]')?.setAttribute('data-dragging','true');if(drag.gap!==gap){drag.gap?.removeAttribute('data-structured-drop-valid');drag.gap=gap;}
       const validation='validation' in update?update.validation:null;if(gap)gap.setAttribute('data-structured-drop-valid',String(!!validation?.ok));
       const ar=root.ownerDocument.documentElement.lang==='ar',label=validation?.ok?(ar?`نقل ${drag.count} — الموضع ${target.index+1}، المستوى ${target.depth}`:`Move ${drag.count} — position ${target.index+1}, level ${target.depth}`):(validation?.reason||(ar?'اختر موضع الإدراج':'Choose an insertion boundary'));
       root.dataset.structuredDropReason=validation?.ok?'':label;root.dataset.structuredDropTarget=validation?.ok?JSON.stringify(validation.target):'';
       const into=projection.placement==='into',message=into&&validation?.ok?(ar?'داخل الكتلة — ':'Inside block — ')+label:label;
       drag.indicator??=createPointerDropIndicator(root.ownerDocument);drag.indicatorVisible=drag.indicator.show({element:gap,placement:projection.placement,valid:!!validation?.ok,label:message});
-      if(autoscroll&&'autoscroll' in update&&update.autoscroll.deltaY){const before=drag.scroller.scrollTop;drag.scroller.scrollTop+=update.autoscroll.deltaY;if(drag.scroller.scrollTop!==before&&!drag.frame)drag.frame=requestAnimationFrame(()=>{drag.frame=null;updateDrag(drag.point);});}
+      if(autoscroll&&port&&'autoscroll' in update&&update.autoscroll.deltaY){
+        if(frameTime!==null){const previous=dragFrameTimes.get(drag)??frameTime-16.67;dragFrameTimes.set(drag,frameTime);const dt=Math.max(0,Math.min(24,frameTime-previous));writeViewportScroll(port.element,port.element.scrollLeft,port.element.scrollTop+update.autoscroll.deltaY*dt/16.67/port.scale);}
+        if(!drag.frame)drag.frame=requestAnimationFrame(time=>{drag.frame=null;if(this._domDrag.get(root)===drag)updateDrag(drag.point,true,time);});
+      }else if(autoscroll){dragFrameTimes.delete(drag);if(drag.frame){cancelAnimationFrame(drag.frame);drag.frame=null;}}
     };
     const focusStructuralSelection=()=>{root.ownerDocument.getSelection()?.removeAllRanges();root.focus({preventScroll:true});};
     let bodySelectionPointer            =null;
@@ -492,7 +505,17 @@ export class StructuredSurfaceHost{
       if(this._domDrag.get(root)?.pointerId!==event.pointerId)return;
       const previous=this._domDrag.get(root),shown=previous.previewKey,wasActive=previous.active;updateDrag(event,false);const current=this._domDrag.get(root),visible=wasActive&&shown===current.previewKey&&current.indicatorVisible&&current.indicator?.refresh();const drag=clearDrag();if(!drag)return;
       if(!drag.active){this.cancelPointerDrag('structured-handle-click');return;}
-      event.preventDefault();state.suppressNextHandleClick=true;const result=drag.target&&visible?this.commitPointerDrag({target:drag.target,transactionLabel:'Structured handle pointer reorder'}):this.cancelPointerDrag('structured-handle-drag-no-target');if(result?.changed&&this._dispatchInteractionRequest(root,'structured-document-change',{result},drag.handle))this.renderInto(root);
+      event.preventDefault();state.suppressNextHandleClick=true;
+      const cameraMutation=drag.target&&visible?beginStructuralViewportMutation(root,this.adapter,'move',drag.sourceBlockId):null;
+      const result=drag.target&&visible?this.commitPointerDrag({target:drag.target,transactionLabel:'Structured handle pointer reorder'}):this.cancelPointerDrag('structured-handle-drag-no-target');
+      if(result?.changed){
+        commitStructuralViewportMutation(cameraMutation,drag.sourceBlockId);
+        if(this._dispatchInteractionRequest(root,'structured-document-change',{result,cameraMutation},drag.handle)){
+          this.renderInto(root);
+          const target=root.querySelector('[data-structured-block-id="'+CSS.escape(drag.sourceBlockId)+'"]');
+          if(target)revealViewportTarget(target,{scope:root,blockStart:true,margin:0});
+        }
+      }else finishStructuralViewportMutation(cameraMutation);
     });
     root.addEventListener('pointercancel',()=>cancelDrag('structured-pointer-cancel'));
     root.addEventListener('lostpointercapture',()=>cancelDrag('structured-pointer-capture-lost'));
