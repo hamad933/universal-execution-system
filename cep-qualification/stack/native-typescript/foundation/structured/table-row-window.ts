@@ -125,14 +125,21 @@ export function mountTableRowWindow(viewport:HTMLElement,body:HTMLTableSectionEl
   viewport.addEventListener('structured-table-resize-finished',request);
   viewport.addEventListener('structured-table-scroll-snapshot',event=>{(event as CustomEvent).detail.measured=[...measuredRows];});
   viewport.addEventListener('structured-table-scroll-restored',event=>{
-    const {anchor,measured=[],columnLayout,layoutWidth}=(event as CustomEvent).detail||{},index=anchor&&rowIndex?.get(anchor.id);
+    const {anchor,measured=[],columnLayout,layoutWidth,top}=(event as CustomEvent).detail||{},index=anchor&&rowIndex?.get(anchor.id);
     if(index===undefined){repaint();return;}
     const sameLayout=columnLayout===viewport.dataset.tableColumnLayout&&layoutWidth===viewport.clientWidth;
     for(const [id,value] of sameLayout?measured:[]){const position=rowIndex?.get(id);if(position!==undefined&&initialHeights[position]===value.initial){heights[position]=value.height;measuredRows.set(id,value);}}
     calculateOffsets();
     // Structural placement keeps the captured port offset. The old row may
     // have changed height or moved; its old rectangle is not a camera target.
-    if(activeStructuralViewportMutation(viewport)){repaint(undefined,false);repaint(undefined,false);return;}
+    if(activeStructuralViewportMutation(viewport)){
+      // Rebuild the logical window with the carried measurements before
+      // restoring a raw offset that may have clamped in the new viewport.
+      if(Number.isFinite(top)&&Math.abs(viewport.scrollTop-top)>0.5)viewport.scrollTop=top;
+      repaint(undefined,false);repaint(undefined,false);
+      if(Number.isFinite(top)&&Math.abs(viewport.scrollTop-top)>0.5&&top<=viewport.scrollHeight-viewport.clientHeight)viewport.scrollTop=top;
+      return;
+    }
     viewport.scrollTop=offsets[index]+anchor.offset;
     repaint(index,false);
     const row=rows.get(index);
@@ -167,7 +174,7 @@ export function restoreStructuredTableScroll(root:ParentNode,positions:ReturnTyp
     if(!viewport)continue;
     viewport.scrollTop=top;
     viewport.scrollLeft=inline*(getComputedStyle(viewport).direction==='rtl'?-1:1);
-    viewport.dispatchEvent(new CustomEvent('structured-table-scroll-restored',{detail:{anchor,measured,columnLayout,layoutWidth}}));
+    viewport.dispatchEvent(new CustomEvent('structured-table-scroll-restored',{detail:{anchor,measured,columnLayout,layoutWidth,top}}));
   }
 }
 

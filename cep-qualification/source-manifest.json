@@ -1234,8 +1234,8 @@
     },
     {
       "path": "dist/foundation/structured/table-row-window.js",
-      "blob": "d268b1cfdf7435387b81c7b28031f567c999a6c2",
-      "size": 13532
+      "blob": "cb5ad58da67eeb4ed2a43e2fdc6134b7ae0a9f0c",
+      "size": 13948
     },
     {
       "path": "dist/foundation/structured/table-search.js",
@@ -1259,8 +1259,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "258fe11ec32f1ac5165e00232cefac7242c11570",
-      "size": 150853
+      "blob": "c7cc515e1f378d466315e1e9348cacb0e8c94ad1",
+      "size": 149968
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -3609,8 +3609,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-row-window.ts",
-      "blob": "edb67ab2d7b613f4879a38e304880fe14cb01e34",
-      "size": 13827
+      "blob": "4853ac00e7a4bbf21cd88257bcadfe020360e572",
+      "size": 14243
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-search.ts",
@@ -3634,8 +3634,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "6db6c62fa9f2e8e50bacaa7830b6ff457d33cd16",
-      "size": 152674
+      "blob": "b586d9c7518dbf1414f59822b79d9682058e3e80",
+      "size": 151789
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",
@@ -4287,8 +4287,8 @@
   },
   "structuralMutationCandidate": {
     "privateBase": "9a1f8cbb7515b4b44e177d9993a1a50a3b9745cb",
-    "privateCandidate": "856fc09a7ee538dcbeedf98ea725c4702cd2fb6a",
-    "scope": "Structural viewport owner and table realization/drag placement candidate",
+    "privateCandidate": "27abc685ca960287873020c89560fbeedc126d1c",
+    "scope": "Structural mutation camera with restored immediate offscreen reveal",
     "changedProductPaths": [
       "stack/native-typescript/foundation/global/viewport-intent.ts",
       "dist/foundation/global/viewport-intent.js",
@@ -4304,6 +4304,8 @@
       "dist/foundation/structured/drag-drop.js",
       "stack/native-typescript/foundation/structured/viewport-anchor.ts",
       "dist/foundation/structured/viewport-anchor.js"
-    ]
+    ],
+    "previousCandidate": "856fc09a7ee538dcbeedf98ea725c4702cd2fb6a",
+    "previousMountedRun": "49011517725"
   }
 }

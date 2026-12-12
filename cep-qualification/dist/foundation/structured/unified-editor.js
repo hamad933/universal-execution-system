@@ -39,7 +39,7 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
   const doc=root.ownerDocument,win=doc.defaultView,initialFocus=doc.activeElement;
   const findRow=id=>Array.from(root.querySelectorAll('[data-structured-block-id="'+CSS.escape(id)+'"]')).find(row=>(row.closest('[data-unified-editor],[data-structured-surface-owner]')||root)===root);
   const ownEditable=row=>row&&Array.from(row.querySelectorAll('[contenteditable=true][data-structured-editable],[contenteditable=true][data-editable-block]')).find(e=>e.closest('[data-structured-block-id]')===row);
-  let focusTarget=null,waitingImage=null,stopWatch=null,lastGeometry=null,needsGeometryFrame=false;
+  let focusTarget=null,waitingImage=null,stopWatch=null;
   const activeCurrent=()=>{
     if(!current())return false;
     const active=doc.activeElement,selection=doc.getSelection();
@@ -48,20 +48,7 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
     }
     return focusTarget?active===doc.body:active===initialFocus||active===doc.body;
   };
-  // A disconnected/replaced row may be measured again after projection.
-  // Do not reveal against a transient table size. Require consecutive real
-  // geometry readings only for a target that actually needs a reveal.
-  const stableGeometry=target=>{
-    const values=[];
-    for(let n=target;n;n=n.parentElement){
-      const r=n.getBoundingClientRect();
-      values.push(r.top,r.left,r.width,r.height,n.clientHeight,n.clientWidth,n.scrollTop,n.scrollLeft);
-    }
-    const key=values.map(v=>Math.round(v*2)/2).join(':');
-    const stable=lastGeometry===key;lastGeometry=key;needsGeometryFrame=!stable;
-    return stable;
-  };
-  const settle=(allowReveal=true)=>{
+  const settle=()=>{
     if(!activeCurrent())return null;
     let inserted=findRow(block.id);
     if(!inserted){revealStructuredTablePath(root,adapter.structurePath(block.id));inserted=findRow(block.id);}
@@ -80,7 +67,7 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       }
     }
     if(focus&&editable&&doc.activeElement===editable){
-      if(!editorCaretVisible(editable)&&allowReveal&&stableGeometry(editable))revealEditorCaret(root);
+      if(!editorCaretVisible(editable))revealEditorCaret(root);
       return editable;
     }
     const imageFrame=block.type==='image'?inserted.querySelector('.structured-image-frame'):null;
@@ -93,10 +80,11 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
         image.loading='eager';
       }
       const bounds=imageFrame.getBoundingClientRect();
-      if(allowReveal&&stableGeometry(imageFrame)){if(bounds.width>0&&bounds.height>0)revealViewportTarget(imageFrame,{scope:root,imageLead:true});else revealViewportTarget(inserted,{scope:root,blockStart:true});}
+      if(bounds.width>0&&bounds.height>0)revealViewportTarget(imageFrame,{scope:root,imageLead:true});
+      else revealViewportTarget(inserted,{scope:root,blockStart:true});
       return imageFrame;
     }
-    if(allowReveal&&stableGeometry(inserted))revealViewportTarget(inserted,{scope:root,blockStart:true,margin:0});
+    revealViewportTarget(inserted,{scope:root,blockStart:true,margin:0});
     return inserted;
   };
   const watch=()=>{
@@ -130,7 +118,7 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       const target=settle();
       if(!activeCurrent()){stop();return;}
       observe(target);
-      if(followUp>0||needsGeometryFrame){followUp--;needsGeometryFrame=false;schedule();}
+      if(followUp>0){followUp--;schedule();}
     };
     resize=new win.ResizeObserver(schedule);observe(null);
     mutation=new win.MutationObserver(schedule);
@@ -149,7 +137,7 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
     timer=win.setTimeout(stop,1800);
     schedule();
   };
-  if(immediate)settle(false);
+  if(immediate)settle();
   watch();
 }
 async function writeStructuredClipboardCopy(root,projection){
@@ -1098,7 +1086,7 @@ export function createUnifiedEditorActions({preferences,transientOwner,getEditor
           closeStructuredInsertionChooser({restore:false,reason:'inserted'});renderEditors();
           const cameraRevision=host.adapter.workingRevision;
           const current=()=>activationCurrent()&&viewportIntentEpoch(originRoot.ownerDocument)===cameraEpoch&&host.adapter.workingRevision===cameraRevision;
-          settleStructuredCreationCamera(originRoot,host.adapter,block,{current,immediate:true});
+          settleStructuredCreationCamera(originRoot,host.adapter,block,{current});
         }else finishStructuralViewportMutation(cameraMutation);
       }catch(error){
         const code=String(error.message||error);
