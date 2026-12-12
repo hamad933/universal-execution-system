@@ -1844,8 +1844,8 @@
     },
     {
       "path": "scripts/owner-placement-cdp-proof.mjs",
-      "blob": "b50c2274644031c9c54e5f3fe3bad43193681ca6",
-      "size": 11796
+      "blob": "9a8c2042140258811e68dae4c085efb2253d7467",
+      "size": 13407
     },
     {
       "path": "scripts/owner-qualified-reference-cdp-proof.mjs",
