@@ -42,6 +42,16 @@ export function viewportIntentEpoch(doc){
 // One semantic mutation owns the camera from before commit through projection.
  // Keep the scope on the actual editor host, not the document or a shared outer port.
 const structuralViewportMutations=new WeakMap();
+// A newly projected scrollport is a different DOM node. Its native anchor
+// must be leased as well as the surviving exterior ports during settlement.
+export function leaseStructuralViewportAnchor(mutation,node){
+ if(!mutation||!node?.isConnected||mutation.anchorNodes?.has(node))return;
+ mutation.anchorNodes??=new Set();mutation.anchorNodes.add(node);
+ const value=node.style.getPropertyValue('overflow-anchor'),priority=node.style.getPropertyPriority('overflow-anchor');
+ if(value==='none')return;
+ node.style.setProperty('overflow-anchor','none');
+ mutation.restoreAnchors.push(()=>{if(node.style.getPropertyValue('overflow-anchor')==='none'){if(value)node.style.setProperty('overflow-anchor',value,priority);else node.style.removeProperty('overflow-anchor');}});
+}
 export function beginStructuralViewportMutation(root,adapter,kind,targetId=null){
  const doc=root.ownerDocument,win=doc.defaultView,epoch=viewportIntentEpoch(doc);
  const tx=adapter.transactionDescriptor();

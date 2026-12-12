@@ -1037,6 +1037,20 @@ async function runStructuralTravel({run,call,screenshot,surface,reset}){
 async function structuralDragPrepare(kind){
  const p=window.__cellEdit;
  await p.place('comfortable',true);
+ if(kind==='cross'){
+   // This is a neutral-edge move, distinct from the active-edge qualification.
+   // Center the destination body within the real usable vertical intersection,
+   // before starting the native gesture, rather than assuming the source
+   // caret's comfortable typing position is a neutral drag position.
+   for(let attempt=0;attempt<3;attempt++){
+     const body=p.editable(p.dragParentId),port=p.port(),b=body?.getBoundingClientRect(),h=p.header()?.getBoundingClientRect(),c=p.observe().clip;
+     if(!b||!h||!c)throw Error('DRAG_CROSS_NEUTRAL_GEOMETRY');
+     const middle=(Math.max(c.top,h.bottom)+c.bottom)/2,sy=port.getBoundingClientRect().height/(port.offsetHeight||1);
+     const delta=((b.top+b.bottom)/2-middle)/sy;
+     if(Math.abs(delta)<=1)break;
+     port.scrollTop+=delta;await p.frame();
+   }
+ }
  const parent=p.a.findBlockRef(p.dragParentId);
  if(!parent||!p.a.treeKernel.canOwnChildren(parent.block.type))throw Error('DRAG_PARENT_FIXTURE_INVALID');
  const source=p.a.findBlockRef(p.bodyId),row=p.find(p.bodyId),handle=row?.querySelector(':scope > .handlecol [data-structured-block-handle="true"]'),body=p.editable(p.dragParentId);
@@ -1054,6 +1068,15 @@ async function structuralDragHandleHit(){
  const p=window.__cellEdit,c=p.structuralDrag,hit=document.elementFromPoint(c.from.x,c.from.y),handle=p.find(c.sourceId)?.querySelector(':scope > .handlecol [data-structured-block-handle="true"]');
  if(!handle?.contains(hit))throw Error('DRAG_SOURCE_HIT:'+JSON.stringify({point:c.from,hit:hit?.outerHTML.slice(0,300)}));
  return true;
+}
+async function structuralDragLivePoint(){
+ const p=window.__cellEdit,c=p.structuralDrag;await p.frame();
+ const body=p.editable(p.dragParentId),b=body?.getBoundingClientRect();
+ if(!b||b.height<=0||b.width<=0)throw Error('DRAG_DESTINATION_UNMOUNTED');
+ const point={x:(b.left+b.right)/2,y:b.top+b.height*(c.kind==='reorder'?.85:.5)};
+ const hit=document.elementFromPoint(point.x,point.y),row=hit?.closest('[data-structured-block-id]');
+ if(!body.contains(hit)||row?.dataset.structuredBlockId!==p.dragParentId)throw Error('DRAG_LIVE_DESTINATION_HIT:'+JSON.stringify({point,box:b.toJSON(),hit:hit?.outerHTML.slice(0,300)}));
+ return {point,neutral:!p.policy.structuredDragScrollPort(p.root(),point.x,point.y),body:b.toJSON()};
 }
 async function structuralDragPreview(){
  const p=window.__cellEdit,c=p.structuralDrag;
@@ -1097,6 +1120,15 @@ async function runStructuralRoutes({run,call,screenshot,surface,reset}){
      await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:c.from.x,y:c.from.y});await run(structuralDragHandleHit);
      await call('Input.dispatchMouseEvent',{type:'mousePressed',x:c.from.x,y:c.from.y,button:'left',buttons:1,clickCount:1});
      for(let i=1;i<=5;i++)await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:c.from.x+(c.to.x-c.from.x)*i/5,y:c.from.y+(c.to.y-c.from.y)*i/5,button:'left',buttons:1});
+     let end=c.to;
+     if(kind==='cross'){
+       for(let attempt=0;attempt<4;attempt++){
+         const live=await run(structuralDragLivePoint);
+         if(!live.neutral)throw Error('DRAG_CROSS_NOT_NEUTRAL:'+JSON.stringify(live));
+         if(Math.hypot(live.point.x-end.x,live.point.y-end.y)<.5)break;
+         end=live.point;await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:end.x,y:end.y,button:'left',buttons:1});
+       }
+     }
      const preview=await run(structuralDragPreview);
      if(kind==='cancel'){
        await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
@@ -1104,7 +1136,7 @@ async function runStructuralRoutes({run,call,screenshot,surface,reset}){
        console.log('PASS_STRUCTURAL_DRAG_CANCEL',JSON.stringify({surface,virtual,...await run(structuralDragCommit,true)}));continue;
      }
      await run(beginStructuralTravel,'drag',c.sourceId);
-     await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:c.to.x,y:c.to.y,button:'left',buttons:0,clickCount:1});
+     await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:end.x,y:end.y,button:'left',buttons:0,clickCount:1});
      const result=await run(structuralDragCommit),m=await run(finishStructuralTravel,'drag',c.sourceId);
      console.log('STRUCTURAL_DRAG_WITNESS',JSON.stringify({surface,kind,virtual,preview,result,comfortable:m.comfortable,movement:m.movement,trace:m.trace.filter(r=>r.kind!=='frame').slice(0,30)}));
      if(!m.comfortable)throw Error('DRAG_ZERO_TRAVEL_PRECONDITION');
@@ -1198,7 +1230,11 @@ async function runWideStructuralWindow({run,call,screenshot,surface,reset}){
  await reset(variant,virtual);const mount=await run(wideWindowPrepare),position=await run(wideWindowPosition);
  await run(completionPrepare,'enter');await run(beginStructuralTravel);
  await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
- const created=await run(completionEnter),m=await run(finishStructuralTravel,'enter',created.newId);
+ let created,m;
+ try{created=await run(completionEnter);m=await run(finishStructuralTravel,'enter',created.newId);}catch(e){
+   console.log('WIDE_STRUCTURAL_FAILURE_TRACE',JSON.stringify(await run(()=>{const t=window.__cellEdit.structuralTravel;return {before:t.before,trace:t.trace.slice(0,80),after:t.snapshot(),observation:window.__cellEdit.observe()};})));
+   await run(()=>window.__cellEdit.structuralTravel?.stop());throw e;
+ }
  console.log('WIDE_STRUCTURAL_WITNESS',JSON.stringify({surface,variant,mount,position,comfortable:m.comfortable,movement:m.movement,trace:m.trace.filter(r=>r.kind!=='frame').slice(0,30)}));
  if(!m.comfortable||m.movement.some(x=>x.missing||!x.clamp&&(x.maxY>2||x.maxX>2)))throw Error('WIDE_STRUCTURAL_TRAVEL_EXCESS:'+JSON.stringify(m.movement));
  await call('Input.insertText',{text:'WIDE_STRUCTURAL_ZQ'});const provider=await run(completionEnterText,'WIDE_STRUCTURAL_ZQ');console.log('PASS_WIDE_STRUCTURAL_WINDOW',JSON.stringify({surface,variant,mount,position,movement:m.movement,provider}));await screenshot('wide-structural-window');

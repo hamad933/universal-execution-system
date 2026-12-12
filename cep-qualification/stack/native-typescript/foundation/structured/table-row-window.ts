@@ -1,7 +1,7 @@
 import {connectedTableWindowSpans,orderTableWindow,tableOwnedAncestor,tableWindowIndices,type TableWindowSpan} from './table-window-spans.js';
 import type {StructuredBlock} from '../structured.js';
 import {tableLayoutScale} from './table-column-window.js';
-import {activeStructuralViewportMutation,editorCaretVisible,revealEditorCaret,viewportIntentEpoch} from '../global/viewport-intent.js';
+import {activeStructuralViewportMutation,editorCaretVisible,revealEditorCaret,viewportIntentEpoch,leaseStructuralViewportAnchor,writeViewportScroll} from '../global/viewport-intent.js';
 
 /** A row window retains logical table and cell identities. Measurements come
  * from actual mounted rows and are carried into their offscreen spacers. */
@@ -175,8 +175,11 @@ export function restoreStructuredTableScroll(root:ParentNode,positions:ReturnTyp
   for(const {id,top,inline,anchor,measured,columnLayout,layoutWidth} of positions){
     const viewport=root.querySelector<HTMLElement>('[data-structured-table="'+CSS.escape(id)+'"] > .structured-table-viewport');
     if(!viewport)continue;
-    viewport.scrollTop=top;
-    viewport.scrollLeft=inline*(getComputedStyle(viewport).direction==='rtl'?-1:1);
+    const structural=activeStructuralViewportMutation(viewport),left=inline*(getComputedStyle(viewport).direction==='rtl'?-1:1);
+    // Restore the replacement port in one two-axis transaction. A wide
+    // table must never expose a spurious zero-inline camera between writes.
+    if(structural&&(viewport.dataset.tableWindow!==undefined||viewport.dataset.tableColumnWindow!==undefined))leaseStructuralViewportAnchor(structural,viewport);
+    writeViewportScroll(viewport,left,top);
     viewport.dispatchEvent(new CustomEvent('structured-table-scroll-restored',{detail:{anchor,measured,columnLayout,layoutWidth,top}}));
   }
 }

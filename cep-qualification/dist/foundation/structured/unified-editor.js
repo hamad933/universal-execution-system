@@ -66,23 +66,26 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       const oldTable=mutation?.beforeTable;
       let sameTable=null;
       for(let n=table;n&&root.contains(n);n=n.parentElement)if(n.matches('.structured-table-viewport')&&n.parentElement?.dataset.structuredTable===oldTable?.id){sameTable=n;break;}
-      // A native drop already had a visible, hit-tested destination. Its remount cannot authorize an immediate distant reveal.
-      const far=mutation?.kind!=='move'&&owner.matches('.structured-table-viewport')&&(r.top-port.bottom>=port.bottom-port.top||port.top-r.bottom>=port.bottom-port.top||r.left-port.right>=port.right-port.left||port.left-r.right>=port.right-port.left);
-      // A nearby target can appear clipped while its enclosing virtual table
-      // and note viewport are still being projected. Qualify every surviving
-      // exterior port, including before any small inner-table correction.
-      if(!far&&sameTable&&Math.abs(sameTable.clientHeight-oldTable.height)<=1&&Math.abs(sameTable.clientWidth-oldTable.width)<=1){
+      // An existing virtual table can expose a distant provisional row or
+      // a temporary exterior extent while its column and row windows remount.
+      // A far provisional box in that same table is not proof of a far target.
+      const far=!sameTable&&mutation?.kind!=='move'&&owner.matches('.structured-table-viewport')&&(r.top-port.bottom>=port.bottom-port.top||port.top-r.bottom>=port.bottom-port.top||r.left-port.right>=port.right-port.left||port.left-r.right>=port.right-port.left);
+      const exterior=[];let exteriorChanged=false;
+      if(sameTable&&Math.abs(sameTable.clientHeight-oldTable.height)<=1&&Math.abs(sameTable.clientWidth-oldTable.width)<=1){
         for(const [outer,snapshot] of mutation.beforePorts){
           if(!outer.isConnected||!outer.contains(sameTable)||outer===sameTable||outer.matches('.structured-table-viewport'))continue;
-          if(outer.clientHeight===snapshot.clientHeight&&outer.clientWidth===snapshot.clientWidth&&(Math.abs(outer.scrollHeight-snapshot.height)>1||Math.abs(outer.scrollWidth-snapshot.width)>1)){needsGeometryFrame=true;return false;}
+          const box=outer.getBoundingClientRect();exterior.push(box.top,box.bottom,box.left,box.right,outer.scrollHeight,outer.scrollWidth,outer.scrollTop,outer.scrollLeft);
+          if(outer.clientHeight===snapshot.clientHeight&&outer.clientWidth===snapshot.clientWidth&&(Math.abs(outer.scrollHeight-snapshot.height)>1||Math.abs(outer.scrollWidth-snapshot.width)>1))exteriorChanged=true;
         }
       }
-      const values=[r.top-port.top,r.bottom-port.top,r.left-port.left,r.right-port.left,port.bottom-port.top,port.right-port.left,owner.scrollTop,owner.scrollLeft,owner.scrollHeight,owner.scrollWidth];
+      // Do not require an old extent forever: a legitimate insertion can
+      // permanently change it. Qualify stable complete geometry instead of
+      // using the previous extent as an impossible condition.
+      const values=[r.top-port.top,r.bottom-port.top,r.left-port.left,r.right-port.left,port.bottom-port.top,port.right-port.left,owner.scrollTop,owner.scrollLeft,owner.scrollHeight,owner.scrollWidth,...exterior];
       const key=values.map(v=>Math.round(v*2)/2).join(':');
-      const prior=samples.get(owner),stable=prior?.key===key&&prior.pass!==pass;
-      samples.set(owner,{key,pass});
-      // A truly distant destination is not a small provisional displacement.
-      if(stable||far)return true;
+      const prior=samples.get(owner),count=prior?.key===key?(prior.pass===pass?prior.count:prior.count+1):1;
+      samples.set(owner,{key,pass,count});
+      if(count>=(exteriorChanged?3:2)||far)return true;
       needsGeometryFrame=true;return false;
     }});
   };
