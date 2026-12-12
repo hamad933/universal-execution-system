@@ -1309,6 +1309,20 @@ async function runSupplementalStructuralDrag({run,call,screenshot,surface,reset}
  }
 }
 
+
+async function beginProvisionalGeometryTrace(){
+ const p=window.__cellEdit,events=[];
+ const rect=n=>{if(!n)return null;const r=n.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(v=>Math.round(v*10)/10)};
+ const geom=()=>{
+  const port=p.port(),a=document.activeElement,source=p.find(p.bodyId),row=source?.closest('tr'),tbody=port?.querySelector('tbody'),t=port?.querySelector('table'),outer=port?.closest('.docscroll,.notebody'),scope=source?.closest('[data-table-cell-scope]'),cell=source?.closest('td,th');
+  return {port:[port?.clientHeight,port?.clientWidth,port?.scrollHeight,port?.scrollWidth,port?.scrollTop],portBox:rect(port),outer:rect(outer),outerScroll:outer?.scrollHeight,table:rect(t),sourceRow:rect(row),source:rect(source),body:rect(p.editable(p.bodyId)),scope:rect(scope),cell:rect(cell),target:rect(a),caret:p.observe().box,rows:[...tbody?.rows||[]].map(n=>[n.dataset.tableAbsoluteRow||'s',Math.round(n.getBoundingClientRect().top*10)/10,Math.round(n.getBoundingClientRect().height*10)/10]),css:[getComputedStyle(port).maxHeight,getComputedStyle(port).height,getComputedStyle(cell||port).width,getComputedStyle(p.editable(p.bodyId)||port).fontSize],window:port?.dataset.tableWindow};
+ };
+ let last='',raf=0;const capture=(kind,extra={})=>{const g=geom(),sig=JSON.stringify(g);if(kind==='frame'&&sig===last)return;last=sig;events.push({kind,time:performance.now(),...g,...extra});};
+ const orig=Element.prototype.scrollTo;Element.prototype.scrollTo=function(...args){if(this===p.port())capture('before-scroll',{args});const result=orig.apply(this,args);if(this===p.port())capture('after-scroll');return result;};
+ const tick=()=>{capture('frame');raf=requestAnimationFrame(tick)};raf=requestAnimationFrame(tick);capture('origin');
+ p.provisionalTrace={events,stop(){cancelAnimationFrame(raf);Element.prototype.scrollTo=orig;}};
+}
+
 async function runCloseoutOffscreen({run,call,screenshot,surface,reset}){
  await reset('chooser',true);
  await run(completionPrepare,'enter');
@@ -1320,6 +1334,7 @@ async function runCloseoutOffscreen({run,call,screenshot,surface,reset}){
    return {table:p.tableId,sy,clip:o.clip,before:o.box};
  });
  const start=await run(beginStructuralTravel,'enter');
+ await run(beginProvisionalGeometryTrace);
  try{
    await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
    await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
@@ -1328,6 +1343,8 @@ async function runCloseoutOffscreen({run,call,screenshot,surface,reset}){
    const necessary=Math.max(0,(m.initialBox.bottom-start.origin.clip.bottom)/setup.sy),actual=table?.topAfter-table?.topBefore;
    const exterior=m.movement.filter(x=>x.key!==setup.table);
    const result={surface,necessary,actual,setup,initialBox:m.initialBox,after:m.after,movement:m.movement,trace:m.trace.filter(r=>r.kind!=='frame').slice(0,25)};
+   const geometry=await run(()=>{const p=window.__cellEdit;p.provisionalTrace.stop();return p.provisionalTrace.events;});
+   console.log('PROVISIONAL_GEOMETRY_TRACE',JSON.stringify({surface,events:geometry}));
    console.log('CLOSEOUT_OFFSCREEN_WITNESS',JSON.stringify(result));
    if(!table||necessary<=2||Math.abs(actual-necessary)>3||table.maxY>necessary+3||table.totalY>necessary+4||table.maxX>2||exterior.some(x=>x.missing||x.maxY>2||x.maxX>2))throw Error('OFFSCREEN_MINIMUM_REVEAL:'+JSON.stringify({necessary,actual,movement:m.movement}));
    const inserted=await run(completionEnter);if(inserted.newId!==id)throw Error('OFFSCREEN_WRONG_TARGET');
@@ -1424,6 +1441,7 @@ export async function runCellEditCamera({run,call,navigate,seedStructuredPair,no
  const screenshot=async label=>{const {data}=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});writeFileSync(join(evidence,surface+'-'+label+'.png'),Buffer.from(data,'base64'));};
  if(process.env.CEP_CELL_EDIT_KEYS==='supplemental-structural-drag'){await runSupplementalStructuralDrag({run,call,screenshot,surface,reset:(variant,virt)=>run(installEditFixture,noteId,locale,scale,virt,variant)});return;}
  else if(process.env.CEP_CELL_EDIT_KEYS==='creation-camera'){await runCreationCamera({run,call,screenshot,surface,reset:(variant,virt)=>run(installEditFixture,noteId,locale,scale,virt,variant)});return;}
+ if(process.env.CEP_CELL_EDIT_KEYS==='provisional-trace'){await runCloseoutOffscreen({run,call,screenshot,surface,reset:(variant,virt)=>run(installEditFixture,noteId,locale,scale,virt,variant)});return;}
  if(process.env.CEP_CELL_EDIT_KEYS==='inspector-residual'){await runInspectorResidual({run,call,screenshot,surface,reset:(variant,virt)=>run(installEditFixture,noteId,locale,scale,virt,variant)});return;}
  if(['inspector-extended','inspector-remaining'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runInspectorExtended({run,call,screenshot,surface,reset:()=>run(installEditFixture,noteId,locale,scale,virtualized,'chooser')});return;}
  if(process.env.CEP_CELL_EDIT_KEYS==='inspector'){await runInspectorChooser({run,call,screenshot,surface});return;}
