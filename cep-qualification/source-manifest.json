@@ -1259,8 +1259,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "b8112e6373c8df2c88306568d7b3b0441b9ef629",
-      "size": 153066
+      "blob": "61cb31df1aed3174ba120286c698dec431b819a2",
+      "size": 153219
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -3634,8 +3634,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "61a1a82509e7dc7c133de2a0a87b6cacfd4e74da",
-      "size": 154887
+      "blob": "bd8ee6d1946e89d5c344db155fce8730dce70c43",
+      "size": 155040
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",
@@ -4287,8 +4287,8 @@
   },
   "structuralMutationCandidate": {
     "privateBase": "9a1f8cbb7515b4b44e177d9993a1a50a3b9745cb",
-    "privateCandidate": "dd5bd0791c303a5addbd6a5d5b3835d69e365f95",
-    "scope": "Actual movement-only qualification; attainable intersection of nested and outer scrollports; defer small provisional inner corrections during exterior layout settlement.",
+    "privateCandidate": "64774b9f6556535e81fe2de6d17601a1343fdcf1",
+    "scope": "Clipped usable ports for committed insertions; native hit-tested drops wait for exterior and target geometry settlement; cross-cell and active edge qualification.",
     "changedProductPaths": [
       "stack/native-typescript/foundation/global/viewport-intent.ts",
       "dist/foundation/global/viewport-intent.js",

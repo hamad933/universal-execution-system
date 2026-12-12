@@ -66,7 +66,8 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       const oldTable=mutation?.beforeTable;
       let sameTable=null;
       for(let n=table;n&&root.contains(n);n=n.parentElement)if(n.matches('.structured-table-viewport')&&n.parentElement?.dataset.structuredTable===oldTable?.id){sameTable=n;break;}
-      const far=owner.matches('.structured-table-viewport')&&(r.top-port.bottom>=port.bottom-port.top||port.top-r.bottom>=port.bottom-port.top||r.left-port.right>=port.right-port.left||port.left-r.right>=port.right-port.left);
+      // A native drop already had a visible, hit-tested destination. Its remount cannot authorize an immediate distant reveal.
+      const far=mutation?.kind!=='move'&&owner.matches('.structured-table-viewport')&&(r.top-port.bottom>=port.bottom-port.top||port.top-r.bottom>=port.bottom-port.top||r.left-port.right>=port.right-port.left||port.left-r.right>=port.right-port.left);
       // A nearby target can appear clipped while its enclosing virtual table
       // and note viewport are still being projected. Qualify every surviving
       // exterior port, including before any small inner-table correction.
