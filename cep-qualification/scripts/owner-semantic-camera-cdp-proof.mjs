@@ -452,7 +452,7 @@ async function prepareOutsideCase(kind,contextual=false){
  const saved=p.noteId?await p.f.notesCatalog.save(p.noteId):await p.a.commit();if(!saved.persisted)throw Error('OUTSIDE_CAMERA_FIXTURE_SAVE');
  await p.frame();
  const row=p.find(ids[0]);if(!row)throw Error('OUTSIDE_CAMERA_SOURCE_MISSING');
- row.scrollIntoView({block:kind==='tail'?'end':'start',inline:'nearest'});await p.frame();getSelection().removeAllRanges();p.a.selectBlocks(ids);p.root().focus({preventScroll:true});await p.frame();
+ (contextual?p.find(ids.at(-1)):row).scrollIntoView({block:kind==='tail'||contextual?'end':'start',inline:'nearest'});await p.frame();getSelection().removeAllRanges();p.a.selectBlocks(ids);p.root().focus({preventScroll:true});await p.frame();
  if(contextual)p.root().dispatchEvent(new CustomEvent('structured-action-surface-request',{detail:{blockId:ids[0],multi:true,invoker:row}}));
  await p.frame();
  p.outside={kind,contextual,prefix:prefix.id,source:source.id,second:second.id,destination:destination.id,destination2:destination2.id,tail:tail.id,ids,original:blocks,revision:p.a.workingRevision};

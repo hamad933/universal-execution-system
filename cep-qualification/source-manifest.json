@@ -1884,8 +1884,8 @@
     },
     {
       "path": "scripts/owner-semantic-camera-cdp-proof.mjs",
-      "blob": "8f39fad3110d6f28c8c45831dd0402022a069d0b",
-      "size": 71610
+      "blob": "94826855e805130bedb9c4ab6a3476f81ac798f4",
+      "size": 71654
     },
     {
       "path": "scripts/owner-spatial-ack-cdp-proof.mjs",
