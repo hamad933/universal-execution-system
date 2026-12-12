@@ -25,7 +25,11 @@ async function installEditFixture(noteId,locale,scale,virtualized,variant='ordin
    bodyCell.children[0].html='Source ZQ';
    const parent={id:prefix+'-drag-parent',type:'paragraph',html:'Parent ZQ',dir:'auto',children:[]};
    if(variant==='drag-nonempty')parent.children.push({id:prefix+'-drag-existing',type:'paragraph',html:'Existing child'});
-   bodyCell.children.push(parent);
+   if(variant==='drag-cross'){
+     bodyCell.children.push({id:prefix+'-source-sibling',type:'paragraph',html:'Retained source sibling'});
+     const destination=table.children[(bodyIndex+1)*columns];
+     destination.children=[parent];
+   }else bodyCell.children.push(parent);
  }
  if(variant==='chooser-split')bodyCell.children[0].html='BEFORE SPLIT '+('wrapped text '.repeat(40))+'AFTER_SPLIT_ZQ';
  if(complex){
@@ -1084,9 +1088,9 @@ async function runStructuralRoutes({run,call,screenshot,surface,reset}){
      await screenshot('structural-'+route+'-'+virtual);
    }catch(e){failures.push({route,virtual,error:String(e.message||e).slice(0,1800)});console.log('FAIL_STRUCTURAL_ROUTE',JSON.stringify({surface,route,virtual,error:String(e.message||e).slice(0,2200)}));}
  }
- for(const [kind,virtual] of [['empty',false],['empty',true],['nonempty',true],['reorder',true],['cancel',true]]){
+ for(const [kind,virtual] of [['empty',false],['empty',true],['nonempty',true],['reorder',true],['cross',true],['cancel',true]]){
    try{
-     await reset(kind==='nonempty'?'drag-nonempty':'drag-empty',virtual);
+     await reset(kind==='nonempty'?'drag-nonempty':kind==='cross'?'drag-cross':'drag-empty',virtual);
      const c=await run(structuralDragPrepare,kind==='cancel'?'empty':kind);
      await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:c.from.x,y:c.from.y});await run(structuralDragHandleHit);
      await call('Input.dispatchMouseEvent',{type:'mousePressed',x:c.from.x,y:c.from.y,button:'left',buttons:1,clickCount:1});
@@ -1108,11 +1112,65 @@ async function runStructuralRoutes({run,call,screenshot,surface,reset}){
  }
  if(failures.length)throw Error('STRUCTURAL_ROUTES_REMAIN:'+JSON.stringify(failures));
 }
+async function edgeDragPrepare(){
+ const p=window.__cellEdit,c=p.structuralDrag,port=p.port(),b=port.getBoundingClientRect(),h=p.header().getBoundingClientRect(),st=getComputedStyle(port);
+ let l=b.left+port.clientLeft,r=l+port.clientWidth,t=b.top+port.clientTop,bt=t+port.clientHeight;
+ const sy=b.height/(port.offsetHeight||b.height||1);
+ l=b.left+port.clientLeft*b.width/(port.offsetWidth||b.width||1);r=l+port.clientWidth*b.width/(port.offsetWidth||b.width||1);t=b.top+port.clientTop*sy;bt=t+port.clientHeight*sy;
+ for(let n=port.parentElement;n;n=n.parentElement){const style=getComputedStyle(n),q=n.getBoundingClientRect(),sx=q.width/(n.offsetWidth||q.width||1),v=q.height/(n.offsetHeight||q.height||1);
+   if(/auto|scroll|overlay|hidden|clip/.test(style.overflowX)){l=Math.max(l,q.left+n.clientLeft*sx);r=Math.min(r,q.left+(n.clientLeft+n.clientWidth)*sx);}
+   if(/auto|scroll|overlay|hidden|clip/.test(style.overflowY)){t=Math.max(t,q.top+n.clientTop*v);bt=Math.min(bt,q.top+(n.clientTop+n.clientHeight)*v);}
+ }
+ t=Math.max(t,0,h.bottom);bt=Math.min(bt,innerHeight);l=Math.max(l,0);r=Math.min(r,innerWidth);
+ const choose=y=>{for(const f of [.3,.55,.75,.15,.9]){const x=l+(r-l)*f;if(port.contains(document.elementFromPoint(x,y)))return {x,y};}throw Error('ACTIVE_EDGE_NO_REAL_TABLE_HIT:'+JSON.stringify({l,r,t,bt,y}));};
+ if(bt-t<112||port.scrollHeight-port.clientHeight-port.scrollTop<250)throw Error('ACTIVE_EDGE_FIXTURE_NOT_SCROLLABLE');
+ p.edgeWitness={before:p.structuralTravel.snapshot(),start:performance.now(),scale:sy,revision:c.revision};
+ return {edge:choose(bt-7),center:choose((t+bt)/2),usable:{l,r,t,bt},scale:sy};
+}
+async function edgeDragMeasure(stage){
+ const p=window.__cellEdit,w=p.edgeWitness,t=p.structuralTravel,offsets=t.snapshot(),now=performance.now();
+ if(stage==='active'){
+   w.active=offsets;
+   const dy=offsets[0].top-w.before[0].top,elapsed=now-w.start;
+   if(dy<=2||dy>(24/16.67*elapsed+48)/w.scale||offsets.slice(1).some((v,i)=>!v||Math.abs(v.top-w.before[i+1].top)>2||Math.abs(v.left-w.before[i+1].left)>2))throw Error('ACTIVE_DRAG_SCROLL_OWNER_OR_SPEED:'+JSON.stringify({dy,elapsed,before:w.before,offsets}));
+   return {dy,elapsed,offsets};
+ }
+ if(stage==='center'){w.center=offsets;return offsets;}
+ if(stage==='center-stable'){
+   if(offsets.some((v,i)=>!v||Math.abs(v.top-w.center[i].top)>2||Math.abs(v.left-w.center[i].left)>2))throw Error('ACTIVE_DRAG_EDGE_EXIT_MOVEMENT:'+JSON.stringify({before:w.center,offsets}));
+   return offsets;
+ }
+ if(stage==='cancel'){w.cancel=offsets;return offsets;}
+ if(stage==='cancel-stable'){
+   try{if(offsets.some((v,i)=>!v||Math.abs(v.top-w.cancel[i].top)>2||Math.abs(v.left-w.cancel[i].left)>2))throw Error('ACTIVE_DRAG_POST_CANCEL_MOVEMENT:'+JSON.stringify({before:w.cancel,offsets}));
+     const after=await p.read();if(!after.ok||!p.equal(after.document.blocks,p.a.snapshot().blocks)||p.a.workingRevision!==w.revision)throw Error('CANCELLED_EDGE_DRAG_PROVIDER_OR_MODEL_CHANGED');
+     return {before:w.before,active:w.active,center:w.center,cancel:w.cancel,final:offsets,providerUnchanged:true,trace:t.trace.filter(r=>r.kind!=='frame').slice(0,40)};
+   }finally{t.stop();}
+ }
+}
+async function runActiveEdgeDrag({run,call,screenshot,surface,reset}){
+ await reset('drag-empty',true);const c=await run(structuralDragPrepare,'empty');
+ await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:c.from.x,y:c.from.y});await run(structuralDragHandleHit);
+ await run(beginStructuralTravel,'edge',c.sourceId);const p=await run(edgeDragPrepare);
+ try{
+   await call('Input.dispatchMouseEvent',{type:'mousePressed',x:c.from.x,y:c.from.y,button:'left',buttons:1,clickCount:1});
+   await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:p.edge.x,y:p.edge.y,button:'left',buttons:1});
+   await new Promise(r=>setTimeout(r,150));const active=await run(edgeDragMeasure,'active');
+   await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:p.center.x,y:p.center.y,button:'left',buttons:1});await new Promise(r=>setTimeout(r,80));await run(edgeDragMeasure,'center');
+   await new Promise(r=>setTimeout(r,180));await run(edgeDragMeasure,'center-stable');
+   await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:p.edge.x,y:p.edge.y,button:'left',buttons:1});await new Promise(r=>setTimeout(r,80));
+   await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+   await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:p.edge.x,y:p.edge.y,button:'left',buttons:0,clickCount:1});
+   await run(edgeDragMeasure,'cancel');await new Promise(r=>setTimeout(r,250));const proof=await run(edgeDragMeasure,'cancel-stable');
+   console.log('PASS_ACTIVE_EDGE_DRAG',JSON.stringify({surface,active,proof,cancelled:await run(structuralDragCommit,true)}));await screenshot('active-edge-drag-cancel');
+ }finally{await run(()=>window.__cellEdit.structuralTravel?.stop());}
+}
 async function runCreationCamera({run,call,screenshot,surface,reset}){
  const failures=[];
  const witness=async(name,fn)=>{try{await fn();}catch(e){failures.push({name,error:String(e.message||e).slice(0,6000)});console.log('FAIL_CREATION_SUBSCOPE',JSON.stringify({surface,name,error:String(e.message||e).slice(0,6000)}));}};
  await witness('enter-travel',()=>runStructuralTravel({run,call,screenshot,surface,reset}));
  await witness('structural-routes',()=>runStructuralRoutes({run,call,screenshot,surface,reset}));
+ await witness('active-edge-drag',()=>runActiveEdgeDrag({run,call,screenshot,surface,reset}));
  const click=async p=>{await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:p.x,y:p.y});await call('Input.dispatchMouseEvent',{type:'mousePressed',x:p.x,y:p.y,button:'left',buttons:1,clickCount:1});await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:p.x,y:p.y,button:'left',buttons:0,clickCount:1});};
  const key=async(key,code,vk,text)=>{await call('Input.dispatchKeyEvent',{type:'keyDown',key,code,text,unmodifiedText:text,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk});await call('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:vk});};
  await witness('outside-creation',async()=>{
