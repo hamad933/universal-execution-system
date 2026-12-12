@@ -67,10 +67,12 @@ export async function runExactSpatialPaste({run,call,navigate,chord,click,seedSt
   if(!repeat)await capture(ref,intent);
   const before=await run(async(index,nearEdge)=>{const p=window.__spatialExact,read=await p.read(),point=p.point(index,nearEdge),nodes=p.view().model.nodes.map(n=>({id:n.id,x:n.x,y:n.y})),groups=p.view().model.collections.map(g=>({id:g.id,nodeIds:g.nodeIds,bounds:p.spatialCollectionBounds(g,nodes)}));return {point,revision:read.revision,ids:p.nodeIds(read.payload),coords:p.coords(read.payload),groups:groups.map(g=>g.id),groupRows:groups,live:nodes,camera:{...p.view().model.camera}};},index,nearEdge);
   if(context){
+   await run(()=>{const p=window.__spatialExact;p.actualContextPoint=null;p.view().svg.addEventListener('contextmenu',e=>{if(e.isTrusted){const local=p.view().point(e);p.actualContextPoint={clientX:e.clientX,clientY:e.clientY,world:p.view().model.world(local.x,local.y)};}},{capture:true,once:true});});
    await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:before.point.x,y:before.point.y});
    await call('Input.dispatchMouseEvent',{type:'mousePressed',x:before.point.x,y:before.point.y,button:'right',buttons:2,clickCount:1});
    await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:before.point.x,y:before.point.y,button:'right',buttons:0,clickCount:1});
    await sleep(120);
+   const actualPoint=await run(()=>window.__spatialExact.actualContextPoint);check('trusted-context-coordinate',!!actualPoint,actualPoint);before.point.world=actualPoint.world;
    const search=await run(()=>{const b=document.querySelector('#foundationMenu [data-menu-search],#foundationMenu input[type="search"],#foundationMenu input');if(!b)return null;const r=b.getBoundingClientRect();return r.width&&r.height?{x:r.left+r.width/2,y:r.top+r.height/2}:null;});check('context-search-reachable',!!search,{surface,before});await click(search);await call('Input.insertText',{text:surface+'.pasteSelection'});await sleep(120);
    const menu=await run(surface=>{const b=document.querySelector('#foundationMenu [data-foundation-command="'+surface+'.pasteSelection"]');if(!b||b.disabled)return null;const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return r.width&&r.height&&document.elementFromPoint(x,y)?.closest('[data-foundation-command]')===b?{x,y}:null;},surface);check('context-paste-visible-hit-target',!!menu,await run(()=>({menu:document.querySelector('#foundationMenu')?.innerText,status:document.querySelector('#foundationStatus')?.textContent})));await click(menu);
   }else{
@@ -78,7 +80,7 @@ export async function runExactSpatialPaste({run,call,navigate,chord,click,seedSt
   }
   const result=await run(async(before,ref,intent)=>{
    const p=window.__spatialExact,eq=(a,b)=>Math.abs(a-b)<1.1;let read;
-   for(let i=0;i<220;i++){read=await p.read();if(read.ok&&read.revision>before.revision&&!p.session.busy&&!p.session.capture?.pending)break;await new Promise(r=>setTimeout(r,35));}
+   for(let i=0;i<220;i++){try{read=await p.read();if(read.ok&&read.revision>before.revision&&!p.session.busy&&!p.session.capture?.pending)break;}catch(e){if(e?.message!=='WORKING_STATE_READ_STALE')throw e;}await new Promise(r=>setTimeout(r,35));}
    const v=p.view(),ids=p.nodeIds(read.payload),coords=p.coords(read.payload),groups=p.groups(read.payload),fresh=ids.filter(id=>!before.ids.includes(id)),freshGroups=groups.filter(g=>!before.groups.includes(g.id)),selected=v.model.selectionKernel.selectedRefs(),resultId=intent==='cut'?ref.id:ref.kind==='collection'?freshGroups[0]?.id:fresh[0];
    let anchor,group=null,relative=true;
    if(ref.kind==='collection'){group=groups.find(g=>g.id===resultId);if(group){const members=Object.entries(coords).map(([id,point])=>({id,...point}));anchor=p.spatialCollectionBounds(group,members);const old=before.groupRows.find(g=>g.id===ref.id);relative=!!old&&old.nodeIds.length===group.nodeIds.length&&old.nodeIds.every((id,i)=>{const a=before.coords[id],b=coords[group.nodeIds[i]];return a&&b&&eq(a.x-old.bounds.x,b.x-anchor.x)&&eq(a.y-old.bounds.y,b.y-anchor.y);});}}

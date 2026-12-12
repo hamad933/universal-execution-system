@@ -4,7 +4,7 @@ on:
     inputs:
       stage:
         type: choice
-        options: [exact-spatial-paste, ack-matrix]
+        options: [exact-spatial-paste, ack-matrix, collection-residual]
         default: exact-spatial-paste
       residual_case:
         type: choice
@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        surface: ${{ fromJSON(inputs.stage == 'ack-matrix' && '["visualize","labs","enterprise","scenarios"]' || '["library","visualize","labs","enterprise","scenarios"]') }}
+        surface: ${{ fromJSON(inputs.stage == 'collection-residual' && '["labs","enterprise"]' || inputs.stage == 'ack-matrix' && '["visualize","labs","enterprise","scenarios"]' || '["library","visualize","labs","enterprise","scenarios"]') }}
     steps:
       - name: Preserve exact source bytes
         shell: pwsh
