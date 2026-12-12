@@ -45,12 +45,37 @@ const structuralViewportMutations=new WeakMap();
 export function beginStructuralViewportMutation(root,adapter,kind,targetId=null){
  const doc=root.ownerDocument,win=doc.defaultView,epoch=viewportIntentEpoch(doc);
  const tx=adapter.transactionDescriptor();
- const mutation={root,adapter,kind,targetId,epoch,documentId:tx.documentId,activation:adapter.transactionOwner.activeDocumentGeneration,beforeRevision:tx.workingRevision,revision:null,expires:win.performance.now()+1800};
+ finishStructuralViewportMutation(structuralViewportMutations.get(root));
+ const origin=targetId?root.querySelector('[data-structured-block-id="'+CSS.escape(targetId)+'"],[data-table-cell-scope="'+CSS.escape(targetId)+'"]'):doc.activeElement;
+ const table=origin&&root.contains(origin)?origin.closest('.structured-table-viewport'):null;
+ const beforeTable=table?.dataset.tableWindow!==undefined||table?.dataset.tableColumnWindow!==undefined?{id:table.parentElement?.dataset.structuredTable,height:table.clientHeight,width:table.clientWidth}:null;
+ const beforePorts=new Map(),restoreAnchors=[];
+ for(let n=origin&&root.contains(origin)?origin:root;n;n=n.parentElement){
+   const style=win.getComputedStyle(n);
+   if(n!==doc.scrollingElement&&!/auto|scroll|overlay/.test(style.overflowX+' '+style.overflowY))continue;
+   beforePorts.set(n,{top:n.scrollTop,left:n.scrollLeft,height:n.scrollHeight,width:n.scrollWidth,clientHeight:n.clientHeight,clientWidth:n.clientWidth});
+   // During a structural projection only, the owned camera—not Chrome's
+   // passive anchoring of the temporarily replaced DOM—owns the offsets.
+   // Release this lease on the next gesture or when the mutation finishes.
+   if(beforeTable&&!root.contains(n)){
+     const value=n.style.getPropertyValue('overflow-anchor'),priority=n.style.getPropertyPriority('overflow-anchor');
+     n.style.setProperty('overflow-anchor','none');
+     restoreAnchors.push(()=>{if(n.style.getPropertyValue('overflow-anchor')==='none'){if(value)n.style.setProperty('overflow-anchor',value,priority);else n.style.removeProperty('overflow-anchor');}});
+   }
+ }
+ const events=new win.AbortController();
+ const mutation={root,adapter,kind,targetId,originId:targetId,epoch,documentId:tx.documentId,activation:adapter.transactionOwner.activeDocumentGeneration,beforeRevision:tx.workingRevision,revision:null,expires:win.performance.now()+1800,beforeTable,beforePorts,events,restoreAnchors,timer:0};
  structuralViewportMutations.set(root,mutation);
+ const cancel=event=>{if(event.isTrusted)finishStructuralViewportMutation(mutation);};
+ for(const type of ['pointerdown','wheel','touchstart','keydown','beforeinput'])doc.addEventListener(type,cancel,{capture:true,passive:true,signal:events.signal});
+ mutation.timer=win.setTimeout(()=>finishStructuralViewportMutation(mutation),1800);
  return mutation;
 }
 export function finishStructuralViewportMutation(mutation){
- if(mutation&&structuralViewportMutations.get(mutation.root)===mutation)structuralViewportMutations.delete(mutation.root);
+ if(!mutation||structuralViewportMutations.get(mutation.root)!==mutation)return;
+ structuralViewportMutations.delete(mutation.root);
+ mutation.events?.abort();mutation.root.ownerDocument.defaultView.clearTimeout(mutation.timer);
+ for(const restore of mutation.restoreAnchors||[])restore();
 }
 export function activeStructuralViewportMutation(node){
  const root=node?.closest?.('[data-unified-editor],[data-structured-surface-owner]');
@@ -65,7 +90,9 @@ export function activeStructuralViewportMutation(node){
 export function commitStructuralViewportMutation(mutation,targetId){
  if(!mutation)return null;
  mutation.targetId=targetId;mutation.revision=mutation.adapter.workingRevision;
- mutation.expires=mutation.root.ownerDocument.defaultView.performance.now()+1800;
+ const win=mutation.root.ownerDocument.defaultView;
+ mutation.expires=win.performance.now()+1800;
+ win.clearTimeout(mutation.timer);mutation.timer=win.setTimeout(()=>finishStructuralViewportMutation(mutation),1800);
  return mutation;
 }
 export function liveViewportTarget(target,scope){

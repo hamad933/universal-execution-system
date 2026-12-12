@@ -59,7 +59,17 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
     for(let n=table;n&&root.contains(n);n=n.parentElement)if(n.matches('.structured-table-viewport')&&(n.dataset.tableWindow!==undefined||n.dataset.tableColumnWindow!==undefined)){virtual=true;break;}
     if(!virtual)return revealViewportTarget(target,{scope:root,...options});
     return revealViewportTarget(target,{scope:root,...options,margin:0,settleOwner:(owner,r,port)=>{
-      const values=[r.top-port.top,r.bottom-port.top,r.left-port.left,r.right-port.left,port.bottom-port.top,port.right-port.left,owner.scrollTop,owner.scrollLeft];
+      const mutation=activeStructuralViewportMutation(root),before=mutation?.beforePorts.get(owner);
+      // The outer extent of an existing, capped virtual table must not be
+      // inferred from its provisional remount. A change within that table
+      // does not itself grow the surrounding document's scrollable extent.
+      const oldTable=mutation?.beforeTable;
+      let sameTable=null;
+      for(let n=table;n&&root.contains(n);n=n.parentElement)if(n.matches('.structured-table-viewport')&&n.parentElement?.dataset.structuredTable===oldTable?.id){sameTable=n;break;}
+      if(sameTable&&before&&!owner.matches('.structured-table-viewport')&&Math.abs(sameTable.clientHeight-oldTable.height)<=1&&Math.abs(sameTable.clientWidth-oldTable.width)<=1&&owner.clientHeight===before.clientHeight&&owner.clientWidth===before.clientWidth&&(Math.abs(owner.scrollHeight-before.height)>1||Math.abs(owner.scrollWidth-before.width)>1)){
+        needsGeometryFrame=true;return false;
+      }
+      const values=[r.top-port.top,r.bottom-port.top,r.left-port.left,r.right-port.left,port.bottom-port.top,port.right-port.left,owner.scrollTop,owner.scrollLeft,owner.scrollHeight,owner.scrollWidth];
       const key=values.map(v=>Math.round(v*2)/2).join(':');
       const prior=samples.get(owner),stable=prior?.key===key&&prior.pass!==pass;
       samples.set(owner,{key,pass});
@@ -557,7 +567,7 @@ export class UnifiedEditor {
         }
         return;
       }
-      const cameraMutation=event.key==='Enter'&&!event.isComposing&&!(event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey)?beginStructuralViewportMutation(root,this.adapter,'create'):null;
+      const cameraMutation=event.key==='Enter'&&!event.isComposing&&!(event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey)?beginStructuralViewportMutation(root,this.adapter,'create',blockId):null;
       const routed=host.routeKeydown(event,{...(editable?this._caretContext(editable,blockId):{blockId,offset:0,anchorOffset:0,focusOffset:0,beforeText:'',afterText:'',atStart:true,atEnd:true,target:root}),mode:this.state.surface.mode,target:editable||root});
       const result=routed?.result;
       if(cameraMutation&&!(result?.handled&&result.command==='block.insert'&&result.result?.changed))finishStructuralViewportMutation(cameraMutation);
@@ -1092,7 +1102,7 @@ export function createUnifiedEditorActions({preferences,transientOwner,getEditor
         if(!block)return;
         const current=target.blockId&&readBlock(host.adapter,target.blockId);
         if(target.sourceToken&&JSON.stringify(current)!==target.sourceToken){report('SOURCE_CHANGED_REOPEN_INSERTION','info');return;}
-        const cameraMutation=beginStructuralViewportMutation(originRoot,host.adapter,'create');
+        const cameraMutation=beginStructuralViewportMutation(originRoot,host.adapter,'create',target.parentId||target.blockId||null);
         let result;
         if(target.kind==='gap')result=host.routeInsertionGap(target,{block,type});
         else if(target.kind==='replace-empty'){

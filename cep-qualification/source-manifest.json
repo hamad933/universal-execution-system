@@ -719,8 +719,8 @@
     },
     {
       "path": "dist/foundation/global/viewport-intent.js",
-      "blob": "c759fd8351126c297a9276566ceef49e236c8b4d",
-      "size": 26965
+      "blob": "318fb8f25713ef1eed78f22973fea2316fb48e7c",
+      "size": 29333
     },
     {
       "path": "dist/foundation/global/workspace-host-kernel.js",
@@ -1209,8 +1209,8 @@
     },
     {
       "path": "dist/foundation/structured/surface-host.js",
-      "blob": "7df3f3247de94ef53ecb5013e366b6e9f72c4a03",
-      "size": 68206
+      "blob": "add7a9f8a1c50875d6ba278ce284da7a31120591",
+      "size": 68244
     },
     {
       "path": "dist/foundation/structured/table-analysis.js",
@@ -1259,8 +1259,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "04d4fc6e353287e87b1f01ca040311d034333523",
-      "size": 151652
+      "blob": "09f992932295b541ce0127ad586c8ce101f8343a",
+      "size": 152730
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -3084,8 +3084,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
-      "blob": "467a7bee2fac1dae3daa48c35464bbfa57f4de8e",
-      "size": 26965
+      "blob": "e3a91b3976da28ebe4e7582d341bc1b18a43897f",
+      "size": 29333
     },
     {
       "path": "stack/native-typescript/foundation/global/workspace-host-kernel.ts",
@@ -3584,8 +3584,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/surface-host.ts",
-      "blob": "04a4e748c895879aff2fc87aad0505910af901ed",
-      "size": 68417
+      "blob": "05d7b3950790cd26cf2186bc63add8601100adc3",
+      "size": 68455
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-analysis.ts",
@@ -3634,8 +3634,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "fd30998f1edbad01640e1a1e413b42a1d9f71df4",
-      "size": 153473
+      "blob": "9977ef8f27199e51621f5e972c984540382a9587",
+      "size": 154551
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",
@@ -4287,8 +4287,8 @@
   },
   "structuralMutationCandidate": {
     "privateBase": "9a1f8cbb7515b4b44e177d9993a1a50a3b9745cb",
-    "privateCandidate": "9a9af829916ad8583dd9245e89c59cef224dc40c",
-    "scope": "Per-scroll-owner structural camera stabilization; all affected independent mounted subscopes reported even after failure",
+    "privateCandidate": "404cff2857e0dd33b031d22fdab403b2f898ddc2",
+    "scope": "Scoped pre-mutation scroll geometry, native anchor lease, and outer virtual table extent qualification",
     "changedProductPaths": [
       "stack/native-typescript/foundation/global/viewport-intent.ts",
       "dist/foundation/global/viewport-intent.js",
@@ -4305,8 +4305,8 @@
       "stack/native-typescript/foundation/structured/viewport-anchor.ts",
       "dist/foundation/structured/viewport-anchor.js"
     ],
-    "previousCandidate": "27abc685ca960287873020c89560fbeedc126d1c",
-    "previousMountedRun": "49011950120",
+    "previousCandidate": "9a9af829916ad8583dd9245e89c59cef224dc40c",
+    "previousMountedRun": "49012365488",
     "extendedProofCommit": "b7625965cabe21ea6ffc155788218ee840014e49"
   }
 }

@@ -365,7 +365,7 @@ export class StructuredSurfaceHost{
   _activateGap(root,trigger,{activation='chooser'}={}){
     if(!trigger||trigger.disabled||this.mode!=='edit')return null;const target=this._gapTargetFromElement(trigger);if(!target)return null;
     if(activation==='secondary-direct-paragraph'){
-      const cameraMutation=beginStructuralViewportMutation(root,this.adapter,'create');
+      const cameraMutation=beginStructuralViewportMutation(root,this.adapter,'create',target.parentId||target.blockId||null);
       const result=this.routeInsertionGapDirectParagraph(target);
       if(result?.changed){
         commitStructuralViewportMutation(cameraMutation,result.insertedBlockId);
