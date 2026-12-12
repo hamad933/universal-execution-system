@@ -5,7 +5,7 @@ $ErrorActionPreference='Stop'
 $utf8=[Text.UTF8Encoding]::new($false,$true)
 $lf=[string][char]10
 $crlf=([string][char]13)+$lf
-$receipt=[ordered]@{id='__INSTALLER_ID__';root=$Root;branch=$null;head=$null;baselineMain='__BASE__';releaseMain='__MAIN__';releaseLight='__LIGHT__';apply=[bool]$Apply;status='STARTED';plannedChanges=0;writesAttempted=0;writesCompleted=0;dbWrites=0;files=@();error=$null;rollbackIssues=@()}
+$receipt=[ordered]@{id='__INSTALLER_ID__';root=$Root;branch=$null;head=$null;baselineMain='__BASE__';priorPublished='__PRIOR__';releaseMain='__MAIN__';releaseLight='__LIGHT__';apply=[bool]$Apply;status='STARTED';plannedChanges=0;writesAttempted=0;writesCompleted=0;dbWrites=0;files=@();error=$null;rollbackIssues=@()}
 $payload=@'
 __PAYLOAD_B64__
 '@
@@ -41,7 +41,7 @@ function Read-Entry([string]$name){
  try{$s.CopyTo($ms);return ,($ms.ToArray())}finally{$s.Dispose();$ms.Dispose()}
 }
 function Safe-Path([string]$rel){
- if($rel -notmatch '^(stack/native-typescript|dist)/foundation/(global|structured)/[A-Za-z0-9-]+\.(ts|js)$'){throw ('UNAUTHORIZED_PATH: '+$rel)}
+ if($rel -notmatch '^(stack/native-typescript|dist)/foundation/((global|structured)/[A-Za-z0-9-]+\.(ts|js)|extensions\.css)$'){throw ('UNAUTHORIZED_PATH: '+$rel)}
  $path=[IO.Path]::GetFullPath([IO.Path]::Combine($rootFull,$rel.Replace('/','\')))
  if(-not $path.StartsWith($rootFull+'\',[StringComparison]::OrdinalIgnoreCase)){throw ('PATH_ESCAPE: '+$rel)}
  $item=Get-Item -LiteralPath $path -Force
@@ -69,7 +69,7 @@ function Replace-Atomic([string]$dest,[byte[]]$bytes){
  try{
   $fs=[IO.File]::Open($swap,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
   try{$fs.Write($bytes,0,$bytes.Length);$fs.Flush($true)}finally{$fs.Dispose()}
-  [IO.File]::Replace($swap,$dest,$null)
+  [IO.File]::Replace($swap,$dest,[NullString]::Value)
  }finally{if([IO.File]::Exists($swap)){[IO.File]::Delete($swap)}}
 }
 try{
@@ -90,21 +90,31 @@ try{
  Add-Type -AssemblyName System.IO.Compression;Add-Type -AssemblyName System.IO.Compression.FileSystem
  $stream=[IO.MemoryStream]::new($compressed);$zip=[IO.Compression.ZipArchive]::new($stream,[IO.Compression.ZipArchiveMode]::Read,$true)
  $m=$utf8.GetString((Read-Entry 'manifest.json'))|ConvertFrom-Json
- if($m.base -cne $receipt.baselineMain -or $m.target -cne $receipt.releaseMain -or $m.light -cne $receipt.releaseLight){throw 'MANIFEST_IDENTITY_MISMATCH'}
+ if($m.base -cne $receipt.baselineMain -or $m.prior -cne $receipt.priorPublished -or $m.target -cne $receipt.releaseMain -or $m.light -cne $receipt.releaseLight){throw 'MANIFEST_IDENTITY_MISMATCH'}
  $owners=@('global/viewport-intent','structured/unified-editor','structured/table-row-window','structured/table-column-window','structured/surface-host','structured/drag-drop','structured/viewport-anchor','structured/presentation-bridge','structured/table-presentation')
- $expected=@(foreach($owner in $owners){'stack/native-typescript/foundation/'+$owner+'.ts';'dist/foundation/'+$owner+'.js'})
- if(@($m.files).Count -ne $expected.Count -or $zip.Entries.Count -ne (1+2*$expected.Count)){throw 'MANIFEST_SCOPE_MISMATCH'}
+ $expected=@(foreach($owner in $owners){'stack/native-typescript/foundation/'+$owner+'.ts';'dist/foundation/'+$owner+'.js'})+@('stack/native-typescript/foundation/extensions.css','dist/foundation/extensions.css')
+ if(@($m.files).Count -ne $expected.Count -or $zip.Entries.Count -ne (1+3*$expected.Count)){throw 'MANIFEST_SCOPE_MISMATCH'}
  foreach($rel in $expected){
   $entries=@($m.files|Where-Object {$_.path -ceq $rel});if($entries.Count -ne 1){throw ('MISSING_OR_DUPLICATE_PATH: '+$rel)}
   $e=$entries[0];$dest=Safe-Path $rel
-  [byte[]]$base=Read-Entry ('before/'+$rel);[byte[]]$target=Read-Entry ('after/'+$rel)
-  if((Hash-Bytes $base) -cne $e.beforeSha256 -or (Hash-Bytes $target) -cne $e.afterSha256 -or $base.Length -ne $e.beforeBytes -or $target.Length -ne $e.afterBytes){throw ('FILE_PAYLOAD_MISMATCH: '+$rel)}
+  [byte[]]$base=Read-Entry ('before/'+$rel);[byte[]]$prior=Read-Entry ('prior/'+$rel);[byte[]]$target=Read-Entry ('after/'+$rel)
+  if((Hash-Bytes $base) -cne $e.beforeSha256 -or (Hash-Bytes $target) -cne $e.afterSha256 -or $base.Length -ne $e.beforeBytes -or $target.Length -ne $e.afterBytes -or (Hash-Bytes $prior) -cne $e.priorSha256 -or $prior.Length -ne $e.priorBytes){throw ('FILE_PAYLOAD_MISMATCH: '+$rel)}
   [byte[]]$actual=[IO.File]::ReadAllBytes($dest);$oldHash=Hash-Bytes $actual;[byte[]]$desired=$target
   if($oldHash -ceq $e.afterSha256){$kind='ALREADY_EXACT';$desired=$actual}
   elseif($oldHash -ceq $e.beforeSha256){$kind='EXACT_BASE'}
   elseif((Normalize $actual) -ceq (Normalize $base)){$kind='EOL_COMPATIBLE_BASE'}
   elseif((Normalize $actual) -ceq (Normalize $target)){$kind='EOL_COMPATIBLE_TARGET'}
-  else{$desired=Merge-Bytes $actual $base $target $rel;$kind='CONTEXT_MERGE'}
+  elseif($oldHash -ceq $e.priorSha256){$kind='EXACT_PRIOR_PUBLISHED'}
+  elseif((Normalize $actual) -ceq (Normalize $prior)){$kind='EOL_COMPATIBLE_PRIOR'}
+  else{
+   # Accept the intermediate published base only if its complete delta
+   # already merges to the actual file without changing any byte of its text.
+   $mergeBase=$base
+   if($e.beforeSha256 -cne $e.priorSha256){
+    try{[byte[]]$priorCheck=Merge-Bytes $actual $base $prior $rel;if((Normalize $priorCheck) -ceq (Normalize $actual)){$mergeBase=$prior}}catch{}
+   }
+   $desired=Merge-Bytes $actual $mergeBase $target $rel;$kind='CONTEXT_MERGE'
+  }
   $plans.Add([pscustomobject]@{Path=$rel;Dest=$dest;Before=$actual;BeforeHash=$oldHash;Desired=$desired;DesiredHash=(Hash-Bytes $desired);TargetHash=$e.afterSha256;Kind=$kind})
  }
  # Contextual merges must preserve authored Source and its generated runtime.
@@ -131,6 +141,9 @@ fs.writeFileSync(process.argv[3],result,'utf8');
    $dp.Desired=$emitted;$dp.DesiredHash=Hash-Bytes $emitted;$dp.Kind='CONTEXT_VERIFIED_RUNTIME'
   }
  }
+ $cssSource=$plans|Where-Object {$_.Path -ceq 'stack/native-typescript/foundation/extensions.css'}
+ $cssRuntime=$plans|Where-Object {$_.Path -ceq 'dist/foundation/extensions.css'}
+ if((Normalize $cssSource.Desired) -cne (Normalize $cssRuntime.Desired)){throw 'CONTEXT_CSS_SOURCE_RUNTIME_MISMATCH'}
  $changes=@($plans|Where-Object {$_.BeforeHash -cne $_.DesiredHash});$receipt.plannedChanges=$changes.Count
  $receipt.files=@(foreach($p in $plans){[ordered]@{path=$p.Path;mode=$p.Kind;beforeSha256=$p.BeforeHash;resultSha256=$p.DesiredHash;exactPublishedTarget=($p.DesiredHash -ceq $p.TargetHash);write=($p.BeforeHash -cne $p.DesiredHash)}})
  foreach($p in $plans){if((Hash-Bytes ([IO.File]::ReadAllBytes((Safe-Path $p.Path)))) -cne $p.BeforeHash){throw ('CONCURRENT_FILE_CHANGE: '+$p.Path)}}
@@ -157,7 +170,7 @@ fs.writeFileSync(process.argv[3],result,'utf8');
    }catch{$receipt.rollbackIssues+=($p.Path+': '+$_.Exception.Message)}
   }
   $receipt.status=if($receipt.rollbackIssues.Count){'APPLY_FAILED_ROLLBACK_INCOMPLETE'}else{'APPLY_FAILED_ROLLED_BACK'}
- }else{$receipt.status='PREFLIGHT_STOP'}
+ }else{$receipt.status=if($receipt.writesAttempted -gt 0){'APPLY_FAILED_NO_WRITES'}else{'PREFLIGHT_STOP'}}
 }finally{
  if($null -ne $zip){$zip.Dispose()};if($null -ne $stream){$stream.Dispose()}
  if($temp -and (Test-Path -LiteralPath $temp)){Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue}
