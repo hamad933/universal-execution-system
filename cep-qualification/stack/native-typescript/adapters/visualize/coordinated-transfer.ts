@@ -3,7 +3,7 @@ import type {VisualizeDomainAdapter,VisualizeTransferFragment,VisualizeTransferR
 import type {Point,SpatialFrame,SpatialNodeRecord,SpatialRelationRecord} from '../../foundation/models.js';
 import type {SpatialCollection} from '../../foundation/spatial/collections.js';
 import type {SpatialSelectedRef} from '../../foundation/spatial/selection-kernel.js';
-import {admitSpatialCollections,spatialCollectionBounds,placeSpatialCollectionFragment} from '../../foundation/spatial/collections.js';
+import {admitSpatialCollections,spatialCollectionBounds,placeSpatialCollectionFragment,spatialPasteOrigin,spatialPasteTranslation} from '../../foundation/spatial/collections.js';
 const clone=value=>structuredClone(value);
 const own=(value,key)=>Object.hasOwn(value,key);
 const stable=value=>captureSharedWorkingSnapshot(value,{cacheCanonical:false});
@@ -124,11 +124,9 @@ export class VisualizeCrossViewTransfer {
    while(parent&&!seen.has(parent)){if(ids.has(parent))return {ok:false,code:'SPATIAL_POSITION_LOCKED'};seen.add(parent);parent=byId.get(parent)?.presentationState?.localTreeParentId;}
   }
   if(d.model.collections.some(g=>groupIds.has(g.id)))return {ok:false,code:'VISUALIZE_DESTINATION_COLLECTION_ID_CONFLICT'};
-  const first=fragment.nodes[0]||fragment.groups[0]?.bounds||{x:0,y:0},positioned=['GRAPH','CANVAS'].includes(mode);
+  const first=spatialPasteOrigin(fragment.nodes,fragment.groups),positioned=['GRAPH','CANVAS'].includes(mode);
   const preferred=positioned?(position||(target?d.availableWorkingPosition(target):d.creationPosition?.()||d.availableWorkingPosition({x:first.x+152,y:first.y}))):first;
-  const anchor=positioned&&fragment.groups.length?placeSpatialCollectionFragment(first,preferred,fragment.groups,fragment.nodes,
-   d.model.collections,d.model.nodes.filter(n=>visible.has(n.id)&&!ids.has(n.id))):preferred;
-  const dx=anchor.x-first.x,dy=anchor.y-first.y;
+  const {dx,dy}=spatialPasteTranslation(fragment.nodes,fragment.groups,preferred,positioned?{groups:d.model.collections,nodes:d.model.nodes.filter(n=>visible.has(n.id)&&!ids.has(n.id))}:null);
   if(!Number.isFinite(dx)||!Number.isFinite(dy))return {ok:false,code:'VISUALIZE_NON_FINITE_GEOMETRY_REJECTED'};
   const staged=new Map(fragment.nodes.map(n=>{
    const live=byId.get(n.id),state={...clone(live.presentationState||{})},membership=viewsOf(live).filter(key=>key!==from);

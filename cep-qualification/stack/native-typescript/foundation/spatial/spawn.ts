@@ -11,3 +11,17 @@ export function spatialSpawnPosition(view:any,clientPoint?:{x:number;y:number},e
  for(let radius=1;radius<=8;radius++)for(const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[-1,-1],[1,-1]]){const p=clamp({x:target.x+dx*radius*160,y:target.y+dy*radius*100});if(free(p))return p;}
  return target;
 }
+
+/** One immutable world-space paste destination. Unlike automatic creation, an
+ * explicit point is not rounded, clamped, or moved to an unrelated vacant slot. */
+export function spatialPasteWorldPoint(view,clientPoint){
+ if(!view?.svg?.isConnected||!view.model?.world||!clientPoint||![clientPoint.x,clientPoint.y].every(Number.isFinite))return null;
+ const p=view.point({clientX:clientPoint.x,clientY:clientPoint.y}),world=view.model.world(p.x,p.y);
+ return world&&[world.x,world.y].every(Number.isFinite)?Object.freeze({x:world.x,y:world.y,exact:true}):null;
+}
+export function spatialPasteDestination(view,point=null,extraPositions={}){
+ if(point&&[point.x,point.y].every(Number.isFinite))return Object.freeze({x:point.x,y:point.y,exact:true});
+ if(!view?.svg?.isConnected||!view.model?.world)return null;
+ const fallback=spatialSpawnPosition(view,undefined,extraPositions);
+ return Object.freeze({...fallback,exact:false});
+}

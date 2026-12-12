@@ -2,6 +2,7 @@ import {captureRemovalState,clearStructuralRemovalHistory,rememberStructuralRemo
 import {assertAuthoredExecutionRole} from '../runs/device-capabilities.js';
 import {validSpatialAppearance} from '../../foundation/spatial/node-icons.js';
 import {recordSpatialCreation,admitSpatialWorkingPresentation,storeSpatialPlacement,type SpatialWorkingPresentation,type SpatialPlacement} from '../../foundation/spatial/working-presentation.js';
+import {spatialPasteTranslation} from '../../foundation/spatial/collections.js';
 import {commitW03Publication,saveW03Working,verifyW03Publication} from '../persistence/w03-publication.js';
 import {DomainWorkingStateClient} from '../persistence/domain-state-client.js';
 import type {Point} from '../../foundation/models.js';
@@ -293,8 +294,7 @@ export class W03LabDomain {
       edgeMap.set(original.id,id);
     }else{
       if(!anchor||![anchor.x,anchor.y].every(Number.isFinite))throw Error('LAB_CLIPBOARD_PLACEMENT_REQUIRED');
-      const sourcePoints=[...Object.values(fragment.positions),...fragment.collections.filter(g=>!g.nodeIds.length).map(g=>g.bounds||{x:0,y:0})];
-      const dx=anchor.x-Math.min(...sourcePoints.map(p=>p.x)),dy=anchor.y-Math.min(...sourcePoints.map(p=>p.y));
+      const {dx,dy}=spatialPasteTranslation(Object.entries(fragment.positions).map(([id,p])=>({id,...p})),fragment.collections,anchor);
       if(![dx,dy].every(Number.isFinite)||cut&&dx===0&&dy===0)throw Error('LAB_CLIPBOARD_NO_CHANGE');
       for(const source of fragment.tasks){
         const id=cut?source.id:'local-labs-'+crypto.randomUUID();nodeMap.set(source.id,id);

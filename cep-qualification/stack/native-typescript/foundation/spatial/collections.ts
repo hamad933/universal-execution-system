@@ -79,3 +79,21 @@ export function renderSpatialCollections(groups:SpatialCollection[],nodes:any[],
 
 /** Resize affordances must stay above graph nodes, labels and overlapping groups. */
 export function raiseSpatialCollectionHandles(svg:any){const world=svg.querySelector('[data-spatial-world]')||svg.querySelector('[data-path-world]');if(world){for(const header of svg.querySelectorAll('[data-collection-header]'))world.append(header);for(const handle of svg.querySelectorAll('[data-collection-resize]'))world.append(handle);}}
+
+/** Spatial paste translates the complete fragment rigidly from its actual
+ * top-left world-space bounds. Group bounds participate even with members. */
+export function spatialPasteOrigin(nodes=[],groups=[]){
+ const bounds=[...nodes.map(n=>({x:n.x,y:n.y})),...groups.map(g=>spatialCollectionBounds(g,nodes))];
+ if(!bounds.length)return {x:0,y:0};
+ if(bounds.some(p=>![p.x,p.y].every(Number.isFinite)))throw Error('SPATIAL_PASTE_GEOMETRY_INVALID');
+ return {x:Math.min(...bounds.map(p=>p.x)),y:Math.min(...bounds.map(p=>p.y))};
+}
+export function spatialPasteTranslation(nodes,groups,preferred,obstacles=null){
+ const origin=spatialPasteOrigin(nodes,groups);
+ const point=preferred||origin;
+ if(![point.x,point.y].every(Number.isFinite))throw Error('SPATIAL_PASTE_GEOMETRY_INVALID');
+ // Vacant-slot planning is a fallback policy only. Explicit placement may
+ // overlap in a free spatial view; semantic ownership/lock fences remain.
+ const anchor=point.exact!==true&&groups.length&&obstacles?placeSpatialCollectionFragment(origin,point,groups,nodes,obstacles.groups,obstacles.nodes):point;
+ return {origin,anchor,dx:anchor.x-origin.x,dy:anchor.y-origin.y};
+}
