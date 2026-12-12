@@ -4194,8 +4194,8 @@
     },
     {
       "path": "scripts/owner-cell-edit-camera-cdp-proof.mjs",
-      "blob": "53240a9a81938ed39e5da52bf4ec0b8dcc62ed23",
-      "size": 104345
+      "blob": "f8bc44ad93057fb0f6c242542a36e3e0335ba29c",
+      "size": 111039
     }
   ],
   "candidate": {
@@ -4277,5 +4277,12 @@
       }
     ],
     "scope": "unified explicit block creation: chooser and native structural keyboard; bounded layout settlement"
+  },
+  "structuralMutationBaselineQualification": {
+    "privateProductRef": "9a1f8cbb7515b4b44e177d9993a1a50a3b9745cb",
+    "previousStagingRef": "ebe521829d1cbf0e788305c13569aafc4a13b655",
+    "proofCommit": "8d11737a20e45af0a58618cab6915458527c8976",
+    "changedProductPaths": [],
+    "scope": "Independent pre-gesture and intermediate movement oracle for mounted structural Enter"
   }
 }
