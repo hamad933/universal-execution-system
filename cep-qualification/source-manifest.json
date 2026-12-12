@@ -1874,8 +1874,8 @@
     },
     {
       "path": "scripts/owner-residual-ui-cdp-proof.mjs",
-      "blob": "0ea5453695dac016b5191b495fff744ccee5d192",
-      "size": 19531
+      "blob": "e775369993b62c02f88448c900334a774a7a8436",
+      "size": 19701
     },
     {
       "path": "scripts/owner-scenario-slots-cdp-proof.mjs",
@@ -1884,8 +1884,8 @@
     },
     {
       "path": "scripts/owner-semantic-camera-cdp-proof.mjs",
-      "blob": "6dc13a6b86f94ac9c81ecda4761ecb220a01751d",
-      "size": 60122
+      "blob": "8f39fad3110d6f28c8c45831dd0402022a069d0b",
+      "size": 71610
     },
     {
       "path": "scripts/owner-spatial-ack-cdp-proof.mjs",
@@ -4189,8 +4189,8 @@
     },
     {
       "path": "ues-mounted-proof.mjs",
-      "blob": "f0e55e7d1eb87871a669249262c1e9e224704661",
-      "size": 4284
+      "blob": "6a94607a977790e5c59000fa2b901cf6e7648607",
+      "size": 4312
     },
     {
       "path": "scripts/owner-cell-edit-camera-cdp-proof.mjs",
@@ -4322,5 +4322,9 @@
     "baselineDiagnosticRun": 49022140061,
     "targetedPassRun": 49022263030,
     "proofBlob": "74059d2cf50476cb6869384ad4b34b87eddd8571"
+  },
+  "outsideCameraRegression": {
+    "productBaseline": "0e321736b4352055c0d5cf228c2ed0cb3e74788e",
+    "scope": "Outside-table cut predecessor and measured-paint long/multi native/contextual paste; per-write travel + durable provider oracle"
   }
 }

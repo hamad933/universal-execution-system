@@ -438,3 +438,108 @@ export async function runCutBoundaryFallback({run,call,navigate,chord,seedStruct
  const pair=await run(seedStructuredPair);await call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});await navigate('library',pair.library);const noteId=(await run(noteGutterOpen,'sticky')).id;await run(installFixture,noteId,'en',1,true);
  for(const kind of ['tail','empty']){await run(prepareCutFallback,kind);await chord('x');console.log('PASS_CUT_BOUNDARY_FALLBACK',JSON.stringify({surface:'sticky',locale:'en',scale:1,width:1440,height:1000,input:'physical Ctrl+X',...await run(checkCutFallback)}));}
 }
+
+
+/* Independent outside-table structural camera oracle. Native clipboard and
+ * actual persisted document are required; no Product reveal helper as oracle. */
+async function prepareOutsideCase(kind,contextual=false){
+ const p=window.__semanticCamera,uid=()=>crypto.randomUUID(),para=html=>({id:uid(),type:'paragraph',html}),long=(tag,n)=>para(Array.from({length:n},(_,i)=>tag+' '+i).join('<br>')),spacer=(tag,n)=>Array.from({length:n},(_,i)=>para(tag+' '+i));
+ const prefix=long('Actual long retained prefix',115),source=long('Actual long clipboard source',92),second=long('Second clipboard block',37),destination=para('Comfortable paste destination'),destination2=para('Independent repeated paste destination'),tail=para('Actual removed terminal block');
+ let blocks,ids;
+ if(kind==='tail'){blocks=[...spacer('Before',30),prefix,tail];ids=[tail.id];}
+ else{blocks=[source,...(kind==='multi'?[second]:[]),...spacer('Before',265),prefix,destination,...spacer('Between',8),destination2,...spacer('After',265)];ids=kind==='multi'?[source.id,second.id]:[source.id];}
+ p.root().dispatchEvent(new Event('structured-clear-table-selections'));p.a.clearSelection();p.a.transact('Isolated outside camera fixture',doc=>{doc.blocks=blocks;});p.render();await p.frame();
+ const saved=p.noteId?await p.f.notesCatalog.save(p.noteId):await p.a.commit();if(!saved.persisted)throw Error('OUTSIDE_CAMERA_FIXTURE_SAVE');
+ await p.frame();
+ const row=p.find(ids[0]);if(!row)throw Error('OUTSIDE_CAMERA_SOURCE_MISSING');
+ row.scrollIntoView({block:kind==='tail'?'end':'start',inline:'nearest'});await p.frame();getSelection().removeAllRanges();p.a.selectBlocks(ids);p.root().focus({preventScroll:true});await p.frame();
+ if(contextual)p.root().dispatchEvent(new CustomEvent('structured-action-surface-request',{detail:{blockId:ids[0],multi:true,invoker:row}}));
+ await p.frame();
+ p.outside={kind,contextual,prefix:prefix.id,source:source.id,second:second.id,destination:destination.id,destination2:destination2.id,tail:tail.id,ids,original:blocks,revision:p.a.workingRevision};
+ if(kind!=='tail'&&p.root().dataset.structuredViewportPaint!=='auto')throw Error('OUTSIDE_CAMERA_DEFERRED_PAINT_PRECONDITION');
+ delete p.root().dataset.clipboardReceipt;delete p.root().dataset.clipboardError;
+}
+async function prepareOutsidePaste(repeated=false){
+ const p=window.__semanticCamera,c=p.outside;
+ // Make the actual long source prefix materialize before positioning at its
+ // trailing destination; the old renderer then loses this actual measurement.
+ p.find(c.prefix).scrollIntoView({block:'start',inline:'nearest'});await p.frame();
+ const id=repeated?c.destination2:c.destination,row=p.find(id);row.scrollIntoView({block:'center',inline:'nearest'});await p.frame();
+ getSelection().removeAllRanges();p.a.selectBlocks([id]);p.root().focus({preventScroll:true});await p.frame();
+ if(c.contextual)p.root().dispatchEvent(new CustomEvent('structured-action-surface-request',{detail:{blockId:id,multi:true,invoker:row}}));
+ await p.frame();c.dest=id;c.beforeIds=p.a.snapshot().blocks.map(b=>b.id);c.revision=p.a.workingRevision;
+ const g=p.leading(id);if(!g?.inside)throw Error('OUTSIDE_DESTINATION_NOT_VISIBLE:'+JSON.stringify(g));
+ delete p.root().dataset.clipboardReceipt;delete p.root().dataset.clipboardError;
+ return {destination:id,geometry:g,paint:getComputedStyle(p.find(c.prefix)).contentVisibility};
+}
+async function startOutsideTravel(){
+ const p=window.__semanticCamera,c=p.outside,doc=document,root=p.root(),ports=p.owners(root),events=[],restores=[];
+ const key=n=>JSON.stringify([n.id||null,String(n.className)]);
+ const initial=ports.map(node=>({node,key:key(node),top:node.scrollTop,left:node.scrollLeft,max:node.scrollHeight-node.clientHeight}));
+ const sample=()=>{
+  const live=p.owners(p.root());
+  return initial.map(b=>{const node=b.node.isConnected?b.node:live.find(n=>key(n)===b.key);return node?{key:b.key,top:node.scrollTop,left:node.scrollLeft,max:Math.max(0,node.scrollHeight-node.clientHeight)}:null;});
+ };
+ const geometry=()=>{const prefix=p.find(c.prefix),g=prefix?.getBoundingClientRect();return {height:g?.height,paint:prefix&&getComputedStyle(prefix).contentVisibility,rootPaint:p.root()?.dataset.structuredViewportPaint};};
+ let last='',raf=0,closed=false;
+ const capture=(kind,extra={})=>{const offsets=sample(),g=geometry(),sig=JSON.stringify([offsets,g]);if(kind==='frame'&&sig===last)return;last=sig;events.push({kind,offsets,geometry:g,...extra});};
+ const owned=node=>initial.some(b=>b.node===node||b.key===key(node));
+ for(const method of ['scrollTo','scrollBy','scrollIntoView']){const old=Element.prototype[method];Element.prototype[method]=function(...args){const track=owned(this)||method==='scrollIntoView'&&p.root()?.contains(this);if(track)capture('before-'+method,{args,writer:new Error().stack?.split('\n').slice(2,7)});const result=old.apply(this,args);if(track)capture('after-'+method);return result;};restores.push(()=>Element.prototype[method]=old);}
+ for(const prop of ['scrollTop','scrollLeft']){const d=Object.getOwnPropertyDescriptor(Element.prototype,prop);if(!d?.set||!d.configurable)continue;Object.defineProperty(Element.prototype,prop,{...d,set(value){const track=owned(this);if(track)capture('before-'+prop,{value,writer:new Error().stack?.split('\n').slice(2,7)});d.set.call(this,value);if(track)capture('after-'+prop);}});restores.push(()=>Object.defineProperty(Element.prototype,prop,d));}
+ const controller=new AbortController();doc.addEventListener('scroll',()=>capture('scroll'),{capture:true,passive:true,signal:controller.signal});
+ const tick=()=>{if(closed)return;capture('frame');raf=requestAnimationFrame(tick)};capture('origin');raf=requestAnimationFrame(tick);
+ p.outsideTravel={initial,events,sample,geometry,stop(){if(closed)return;closed=true;cancelAnimationFrame(raf);controller.abort();restores.reverse().forEach(fn=>fn());}};
+}
+async function finishOutsideTravel(stage){
+ const p=window.__semanticCamera,c=p.outside,t=p.outsideTravel;
+ try{
+  await p.wait(()=>/COMPLETED|FAILED/.test(p.root().dataset.clipboardReceipt||''));await p.frame();
+  const receipt=p.root().dataset.clipboardReceipt;if(receipt!=='SYSTEM_CLIPBOARD_EVENT_COMPLETED')throw Error('OUTSIDE_CLIPBOARD_RECEIPT:'+receipt+':'+p.root().dataset.clipboardError);
+  let anchor,ids=[],g;
+  if(stage==='tail'){
+   if(p.a.findBlockRef(c.tail)||p.a.workingRevision!==c.revision+1||p.a.selectedFragmentIdentity().count)throw Error('OUTSIDE_CUT_CANONICAL');
+   anchor=c.prefix;const e=p.editable(anchor),w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);let last=null;while(w.nextNode())if(w.currentNode.nodeValue.trim())last=w.currentNode;
+   const range=document.createRange(),n=last.nodeValue.trimEnd().length;range.setStart(last,n-1);range.setEnd(last,n);g=p.geometry(e,range.getBoundingClientRect());
+  }else{
+   const blocks=p.a.snapshot().blocks,added=blocks.filter(b=>!c.beforeIds.includes(b.id)),source=c.original.find(b=>b.id===c.source),second=c.original.find(b=>b.id===c.second),at=blocks.findIndex(b=>b.id===c.dest);
+   if(added.length!==c.ids.length||added[0].html!==source.html||added.length>1&&added[1].html!==second.html||blocks[at+1].id!==added[0].id||!p.a.findBlockRef(c.source)||added.some(b=>c.ids.includes(b.id)))throw Error('OUTSIDE_PASTE_CANONICAL:'+JSON.stringify({count:added.length,expected:c.ids.length,at,ids:added.map(b=>b.id)}));
+   anchor=added[0].id;ids=added.map(b=>b.id);g=p.leading(anchor);
+  }
+  const saved=p.noteId?await p.f.notesCatalog.save(p.noteId):await p.a.commit(),read=await p.f.notesCatalog.client.readDocument(p.a.identity().id),{stringifyDeepJson}=await import('/foundation/structured/json-text.js');
+  if(!saved.persisted||!read.ok||stringifyDeepJson(read.document.blocks,{canonical:true})!==stringifyDeepJson(p.a.snapshot().blocks,{canonical:true}))throw Error('OUTSIDE_CAMERA_PROVIDER');
+  await p.frame();await p.frame();
+  const final=t.sample(),movement=t.initial.map((b,i)=>{const f=final[i],observed=t.events.map(e=>e.offsets[i]).filter(Boolean);let maxY=0,maxX=0,totalY=0,totalX=0,prev=b;
+   for(const o of [...observed,f].filter(Boolean)){maxY=Math.max(maxY,Math.abs(o.top-b.top));maxX=Math.max(maxX,Math.abs(o.left-b.left));totalY+=Math.abs(o.top-prev.top);totalX+=Math.abs(o.left-prev.left);prev=o;}
+   return {key:b.key,before:b.top,after:f?.top,maxY,maxX,totalY,totalX,clamp:Math.max(0,b.top-(f?.max??0)),missing:!f};
+  });
+  const heights=t.events.map(e=>e.geometry.height).filter(x=>Number.isFinite(x)),origin=heights[0],finalHeight=t.geometry().height;
+  const result={stage,kind:c.kind,contextual:c.contextual,anchor,ids,geometry:g,originHeight:origin,minHeight:Math.min(...heights),finalHeight,paint:t.geometry().paint,movement,providerExact:true,presentation:p.root().dataset.clipboardPresentationReceipt,trace:t.events.filter(e=>e.kind.startsWith('before-')).slice(0,18)};
+  console.log('OUTSIDE_CAMERA_BROWSER_WITNESS',JSON.stringify(result));
+  if(!g?.inside||movement.some(o=>o.missing||o.maxX>3||o.totalX>4||o.maxY>o.clamp+3||o.totalY>o.clamp+4)||Math.abs(origin-finalHeight)>2||Math.min(...heights)<origin-2||result.presentation==='PRESENTATION_FAILED')throw Error('OUTSIDE_CAMERA_TRAVEL:'+JSON.stringify(result));
+  return result;
+ }finally{t.stop();}
+}
+export async function runOutsideClipboardCamera({run,call,navigate,chord,click,seedStructuredPair,noteGutterOpen}){
+ const pair=await run(seedStructuredPair),surface=process.env.CEP_OWNER_ACK_SURFACE||'library',locale=surface==='learn'||surface==='manager'?'ar':'en',scale=surface==='learn'||surface==='manager'?1.25:1,width=surface==='learn'||surface==='quick'?900:1440,height=surface==='learn'||surface==='quick'?800:1000;
+ await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+ let noteId=null;if(surface==='library'||surface==='learn')await navigate(surface,pair[surface]);else{if(surface==='manager')await navigate('shell','notes');else await navigate('library',pair.library);noteId=(await run(noteGutterOpen,surface)).id;}
+ await run(installFixture,noteId,locale,scale,true);
+ const failures=[];
+ for(const [kind,contextual] of [['tail',false],['single',false],['multi',true]]){
+  try{
+   await run(prepareOutsideCase,kind,contextual);
+   if(kind==='tail'){await run(startOutsideTravel);await chord('x');console.log('PASS_OUTSIDE_CUT_TAIL',JSON.stringify({surface,...await run(finishOutsideTravel,'tail')}));}
+   else{
+    if(contextual)await click(await run(cutActionPoint,'copy'));else await chord('c');
+    await run(async()=>{const p=window.__semanticCamera;await p.wait(()=>/WRITTEN|COMPLETED/.test(p.root().dataset.clipboardReceipt||''));});
+    for(const repeat of [false,true]){
+     await run(prepareOutsidePaste,repeat);await run(startOutsideTravel);
+     if(contextual)await click(await run(cutActionPoint,'paste'));else await chord('v');
+     console.log('PASS_OUTSIDE_BLOCK_PASTE',JSON.stringify({surface,repeated:repeat,...await run(finishOutsideTravel,repeat?'repeat':'paste')}));
+    }
+   }
+  }catch(error){await run(()=>window.__semanticCamera.outsideTravel?.stop());const failure={surface,kind,contextual,error:String(error?.message||error)};console.log('FAIL_OUTSIDE_CAMERA_CASE',JSON.stringify(failure));failures.push(failure);}
+ }
+ if(failures.length)throw Error('OUTSIDE_CAMERA_MATRIX:'+JSON.stringify(failures.map(x=>({surface:x.surface,kind:x.kind,error:x.error.slice(0,1600)}))));
+ console.log('PASS_OUTSIDE_CAMERA_MATRIX',JSON.stringify({surface,locale,scale}));
+}
