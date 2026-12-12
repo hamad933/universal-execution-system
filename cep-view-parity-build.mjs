@@ -1,0 +1,15 @@
+import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';import assert from 'node:assert/strict';import {execFileSync} from 'node:child_process';
+const cwd=path.resolve('cep-qualification'),manifestPath=path.join(cwd,'source-manifest.json'),base=JSON.parse(fs.readFileSync(manifestPath,'utf8')),prior=JSON.parse(fs.readFileSync(path.join(cwd,'qualified-applied-delta.json'),'utf8'));
+assert.equal(base.commit,'6c60fe97e2fcd4670c9113d197a347430c56ecba');assert.equal(prior.baseCommit,base.commit);assert.equal(prior.files.length,28);
+const m=new Map(base.files.map(f=>[f.path,f]));for(const f of prior.files){assert.equal(m.get(f.path)?.blob,f.beforeBlob);Object.assign(m.get(f.path),{blob:f.blob,size:f.size});}
+base.commit='30ea501b54b9e8fff44341d835e71eb683ea56d8';base.tree='3b0b4e168ffdfb10411dbf63b0e8c16a554e8d82';
+const changes=["stack/native-typescript/adapters/visualize/domain.ts","stack/native-typescript/adapters/visualize/coordinated-transfer.ts","stack/native-typescript/surfaces/visualize/surface.ts","stack/native-typescript/surfaces/scenarios/presentation.ts"],allowed=new Set([...changes,...changes.map(p=>p.replace(/^stack\/native-typescript\//,'dist/').replace(/\.ts$/,'.js'))]);
+const blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex'),proofChanges=new Set(['scripts/owner-residual-ui-cdp-proof.mjs','ues-mounted-proof.mjs']);
+for(const f of base.files){if(changes.includes(f.path)||proofChanges.has(f.path))continue;const b=fs.readFileSync(path.join(cwd,f.path));assert.equal(blob(b),f.blob,'BASE_CUSTODY:'+f.path);}
+execFileSync(process.execPath,['tools/build-runtime.mjs'],{cwd,stdio:'inherit'});
+const delta=[];for(const f of base.files){const b=fs.readFileSync(path.join(cwd,f.path)),sha=blob(b);if(sha!==f.blob){assert.ok(allowed.has(f.path)||proofChanges.has(f.path),'UNEXPECTED_PRODUCT_DELTA:'+f.path);if(allowed.has(f.path))delta.push({path:f.path,beforeBlob:f.blob,blob:sha,size:b.length,sha256:createHash('sha256').update(b).digest('hex')});f.blob=sha;f.size=b.length;}}
+for(const p of allowed)assert.ok(delta.some(f=>f.path===p),'EXPECTED_CHANGED_PATH:'+p);
+const out=path.resolve(process.env.RUNNER_TEMP,'cep-view-parity-delta');fs.mkdirSync(out,{recursive:true});for(const f of delta){const t=path.join(out,f.path);fs.mkdirSync(path.dirname(t),{recursive:true});fs.copyFileSync(path.join(cwd,f.path),t);}
+for(const p of ['scripts/owner-exact-spatial-paste-cdp-proof.mjs','scripts/owner-view-paste-parity-cdp-proof.mjs']){const b=fs.readFileSync(path.join(cwd,p));base.files.push({path:p,blob:blob(b),size:b.length});}
+const stage=process.env.GITHUB_SHA;base.baseCommit=base.commit;base.commit='ISOLATED_CANDIDATE:'+stage;base.tree=null;
+fs.writeFileSync(manifestPath,JSON.stringify(base,null,2)+'\n');fs.writeFileSync(path.join(out,'DELTA_MANIFEST.json'),JSON.stringify({baseCommit:base.baseCommit,stage,files:delta},null,2)+'\n');console.log('PASS_VIEW_PARITY_BUILD',JSON.stringify({stage,base:base.baseCommit,delta:delta.length}));

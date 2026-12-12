@@ -1,5 +1,5 @@
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-export async function runExactSpatialPaste({run,call,navigate,chord,click,seedStructuredPair,seedOwnerSpatialUI,seedOwnerScenarioUI,seedOwnerStructuralRemovalUI,surface}){
+export async function runExactSpatialPaste({run,call,navigate,chord,click,seedStructuredPair,seedOwnerSpatialUI,seedOwnerScenarioUI,seedOwnerStructuralRemovalUI,surface,viewMode='CANVAS'}){
  const check=(name,ok,value)=>{if(!ok)throw Error('EXACT_SPATIAL_PASTE:'+surface+':'+name+':'+JSON.stringify(value));};
  if(surface==='library'){
    const seed=await run(seedStructuredPair);await navigate('library',seed.library);
@@ -24,14 +24,14 @@ export async function runExactSpatialPaste({run,call,navigate,chord,click,seedSt
  }
  const seed=surface==='visualize'?await run(seedOwnerSpatialUI):surface==='scenarios'?await run(seedOwnerScenarioUI,true):await run(seedOwnerStructuralRemovalUI,surface);
  await navigate(surface,seed.stateId);
- const setup=await run(async(surface,stateId)=>{
+ const setup=await run(async(surface,stateId,viewMode)=>{
   const f=window.CEPFoundation,d=f.m0Composition.adapter||f.m0Composition.domain,{spatialClipboardSession}=await import('/foundation/spatial/clipboard-session.js'),{spatialCollectionBounds,spatialPasteOrigin,spatialPasteTranslation}=await import('/foundation/spatial/collections.js'),{captureSpatialPlacement}=await import('/foundation/spatial/working-presentation.js');
   f.preferences.setMany({autosave:false,recoveryEnabled:false},f.workspace.scope||'global');f.workspace.applyPreferences();
-  if(surface==='visualize')f.m0Composition.binding.setView('CANVAS');if(surface==='scenarios')document.querySelector('[data-view="topology"]').click();
+  if(surface==='visualize')f.m0Composition.binding.setView(viewMode);if(surface==='scenarios')document.querySelector('[data-view="topology"]').click();
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
   const view=()=>f.spatialTools.view(),provider=d.workingPersistenceBinding?.client||d.persistence,session=spatialClipboardSession(d,surface),scope=surface==='enterprise'?d.enterpriseId:surface==='visualize'?d.activeMapId:d.definition.id;
   const source=surface==='visualize'?'owner-ui-a':'a',other=surface==='visualize'?'owner-ui-b':'b';
-  const v=view();v.model.camera={x:24,y:24,zoom:.58};v.render();
+  let v=view();if(surface==='visualize'&&viewMode==='PATH'){d.model.camera={x:24,y:24,zoom:.58};f.m0Composition.presentation.render();v=view();}v.model.camera={x:24,y:24,zoom:.58};v.render();
   if(surface!=='scenarios'){
     if(!v.model.collections.some(g=>g.id==='proof-group')){v.model.collections=v.model.collections.filter(g=>!g.nodeIds.some(id=>id===source||id===other));v.model.collections.push({id:'proof-group',name:'Proof group',color:'#64748b',description:'',nodeIds:[source,other],boundsMode:'AUTO_FIT_CONTENT'});}
     v.model.collections.push({id:'proof-empty',name:'Empty collection',color:'#64748b',description:'',nodeIds:[],boundsMode:'MANUAL_BOUNDS',bounds:{x:32,y:405,width:168,height:100}});
@@ -50,11 +50,11 @@ export async function runExactSpatialPaste({run,call,navigate,chord,click,seedSt
     throw Error('NO_VISIBLE_BLANK_PASTE_POINT:'+JSON.stringify({surface,rect:r.toJSON(),nodes:v.model.nodes.map(n=>[n.id,n.x,n.y]).slice(0,20)}));
   };
   const read=()=>provider.read(stateId,null,'COMMITTED',true);
-  window.__spatialExact={surface,d,f,view,provider,session,scope,source,other,nodeIds,coords,groups,select,point,read,feedback,observer,spatialCollectionBounds,spatialPasteOrigin};
+  window.__spatialExact={surface,viewMode,d,f,view,provider,session,scope,source,other,nodeIds,coords,groups,select,point,read,feedback,observer,spatialCollectionBounds,spatialPasteOrigin};
   const p=spatialPasteTranslation([{id:'a',x:20,y:40}],[],{x:123.125,y:231.75,exact:true});if(p.dx!==103.125||p.dy!==191.75)throw Error('FRACTIONAL_PIVOT');
   const obstacle={nodes:[{id:'occupied',x:120,y:230}],groups:[]},gp=spatialPasteTranslation([], [{id:'g',nodeIds:[],boundsMode:'MANUAL_BOUNDS',bounds:{x:10,y:10,width:100,height:80}}],{x:123.125,y:231.75,exact:true},obstacle);if(gp.anchor.x!==123.125||gp.anchor.y!==231.75)throw Error('EXPLICIT_COLLISION_OVERRIDDEN');
   return {source,scope,camera:v.model.camera,groups:v.model.collections.map(g=>g.id)};
- },surface,seed.stateId);
+ },surface,seed.stateId,viewMode);
  check('mounted',!!setup.source,setup);
  const capture=async(ref,intent)=>{
   const before=await run(async ref=>{const p=window.__spatialExact;await p.select(ref);return {wire:p.session.capture?.wire||null,refs:p.view().model.selectionKernel.selectedRefs()};},ref);
@@ -65,7 +65,7 @@ export async function runExactSpatialPaste({run,call,navigate,chord,click,seedSt
  };
  const paste=async({ref,intent,index,nearEdge=false,repeat=false,context=false})=>{
   if(!repeat)await capture(ref,intent);
-  const before=await run(async(index,nearEdge)=>{const p=window.__spatialExact,read=await p.read(),point=p.point(index,nearEdge),nodes=p.view().model.nodes.map(n=>({id:n.id,x:n.x,y:n.y})),groups=p.view().model.collections.map(g=>({id:g.id,nodeIds:g.nodeIds,bounds:p.spatialCollectionBounds(g,nodes)}));return {point,revision:read.revision,ids:p.nodeIds(read.payload),coords:p.coords(read.payload),groups:groups.map(g=>g.id),groupRows:groups,live:nodes,camera:{...p.view().model.camera}};},index,nearEdge);
+  const before=await run(async(index,nearEdge)=>{const p=window.__spatialExact,read=await p.read(),point=p.point(index,nearEdge),nodes=p.view().model.nodes.map(n=>({id:n.id,x:n.x,y:n.y})),groups=p.view().model.collections.map(g=>({id:g.id,nodeIds:g.nodeIds,bounds:p.spatialCollectionBounds(g,nodes)}));return {point,revision:read.revision,ids:p.nodeIds(read.payload),coords:p.coords(read.payload),groups:groups.map(g=>g.id),groupRows:groups,live:nodes,pathOrder:p.viewMode==='PATH'?p.d.workingPathProjection().map(n=>n.representationId):null,camera:{...p.view().model.camera}};},index,nearEdge);
   if(context){
    await run(()=>{const p=window.__spatialExact;p.actualContextPoint=null;p.view().svg.addEventListener('contextmenu',e=>{if(e.isTrusted){const local=p.view().point(e);p.actualContextPoint={clientX:e.clientX,clientY:e.clientY,world:p.view().model.world(local.x,local.y)};}},{capture:true,once:true});});
    await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:before.point.x,y:before.point.y});
@@ -86,12 +86,13 @@ export async function runExactSpatialPaste({run,call,navigate,chord,click,seedSt
    if(ref.kind==='collection'){group=groups.find(g=>g.id===resultId);if(group){const members=Object.entries(coords).map(([id,point])=>({id,...point}));anchor=p.spatialCollectionBounds(group,members);const old=before.groupRows.find(g=>g.id===ref.id);relative=!!old&&old.nodeIds.length===group.nodeIds.length&&old.nodeIds.every((id,i)=>{const a=before.coords[id],b=coords[group.nodeIds[i]];return a&&b&&eq(a.x-old.bounds.x,b.x-anchor.x)&&eq(a.y-old.bounds.y,b.y-anchor.y);});}}
    else anchor=coords[resultId];
    const unchanged=before.ids.every(id=>ids.includes(id))&&before.ids.filter(id=>intent!=='cut'||id!==ref.id&&!before.groupRows.find(g=>g.id===ref.id)?.nodeIds.includes(id)).every(id=>!before.coords[id]||coords[id]&&eq(coords[id].x,before.coords[id].x)&&eq(coords[id].y,before.coords[id].y));
-   return {ok:!!read.ok&&read.revision>before.revision&&!p.session.busy&&!p.session.capture?.pending&&!!anchor&&eq(anchor.x,before.point.world.x)&&eq(anchor.y,before.point.world.y)&&relative&&unchanged,revision:read.revision,anchor,expected:before.point.world,resultId,fresh,freshGroups:freshGroups.map(g=>g.id),selected,camera:{...v.model.camera},priorCamera:before.camera,moveSettled:p.session.capture?.moveSettled===true,storageState:p.d.storageState,feedback:p.feedback,status:document.querySelector('#foundationStatus')?.textContent,busy:p.session.busy,pending:!!p.session.capture?.pending,quiet:!p.feedback.some(s=>/Selection ready to move|Selection copied|تم تحديد العناصر للنقل|تم نسخ التحديد/.test(s)),group:group?{id:group.id,members:group.nodeIds}:null};
+   const pathOrder=p.viewMode==='PATH'?p.d.workingPathProjection().map(n=>n.representationId):null,orderPreserved=!before.pathOrder||intent!=='cut'||JSON.stringify(pathOrder)===JSON.stringify(before.pathOrder);
+   return {pathOrder,orderPreserved,ok:orderPreserved&&!!read.ok&&read.revision>before.revision&&!p.session.busy&&!p.session.capture?.pending&&!!anchor&&eq(anchor.x,before.point.world.x)&&eq(anchor.y,before.point.world.y)&&relative&&unchanged,revision:read.revision,anchor,expected:before.point.world,resultId,fresh,freshGroups:freshGroups.map(g=>g.id),selected,camera:{...v.model.camera},priorCamera:before.camera,moveSettled:p.session.capture?.moveSettled===true,storageState:p.d.storageState,feedback:p.feedback,status:document.querySelector('#foundationStatus')?.textContent,busy:p.session.busy,pending:!!p.session.capture?.pending,quiet:!p.feedback.some(s=>/Selection ready to move|Selection copied|تم تحديد العناصر للنقل|تم نسخ التحديد/.test(s)),group:group?{id:group.id,members:group.nodeIds}:null};
   },before,ref,repeat?'copy':intent);
   check('exact-provider-placement',result.ok&&result.quiet&&result.camera.zoom===result.priorCamera.zoom&&result.selected.some(r=>r.id===result.resultId),{ref,intent,repeat,context,result});
   if(!nearEdge&&ref.kind==='node'&&index===0)check('comfortably-visible-node-no-camera-travel',result.camera.x===result.priorCamera.x&&result.camera.y===result.priorCamera.y,result);
   if(intent==='cut'&&!repeat)check('move-once-stable-id',result.moveSettled&&result.fresh.length===0&&result.freshGroups.length===0,result);
-  console.log('PASS_EXACT_SPATIAL_PLACEMENT',JSON.stringify({surface,ref,intent,repeat,context,nearEdge,...result}));return result;
+  console.log('PASS_EXACT_SPATIAL_PLACEMENT',JSON.stringify({surface,viewMode,ref,intent,repeat,context,nearEdge,...result}));return result;
  };
  const ref={kind:'node',id:setup.source};
  await paste({ref,intent:'copy',index:0});

@@ -1,0 +1,79 @@
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const assert=(name,ok,detail)=>{if(!ok)throw Error('VIEW_PASTE_PARITY:'+name+':'+JSON.stringify(detail));};
+export async function runViewPasteParity({run,call,navigate,chord,click,seedOwnerSpatialUI,seedOwnerScenarioUI,mode}){
+ const surface=mode.startsWith('scenario-')?'scenarios':'visualize',seed=surface==='visualize'?await run(seedOwnerSpatialUI):await run(seedOwnerScenarioUI,true);
+ await navigate(surface,seed.stateId);
+ await run(async(surface,stateId,mode)=>{
+   const f=window.CEPFoundation,d=f.m0Composition.adapter||f.m0Composition.domain,{spatialClipboardSession}=await import('/foundation/spatial/clipboard-session.js'),session=spatialClipboardSession(d,surface),provider=d.workingPersistenceBinding?.client||d.persistence;
+   f.preferences.setMany({autosave:false,recoveryEnabled:false},f.workspace.scope||'global');f.workspace.applyPreferences();
+   const settle=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+   const view=()=>f.spatialTools.view(),read=()=>provider.read(stateId,null,'COMMITTED',true),save=()=>surface==='visualize'?d.saveWorking():d.saveDraft(stateId);
+   const state=()=>surface==='visualize'?d.workingState():d.workingState();
+   if(mode==='tree'){
+     f.m0Composition.binding.setView('TREE');await settle();
+     const r=d.reparentWorkingRepresentation({representationId:'owner-ui-c',parentRepresentationId:'owner-ui-b'});
+     if(!r.ok)throw Error('TREE_FIXTURE_PARENT:'+JSON.stringify(r));d.workingPersistenceBinding?.changed?.();f.m0Composition.presentation.render();await settle();
+   }else if(surface==='scenarios'){
+     const r=f.registry.execute('scenarios.author',{op:'addPhase',phase:{id:'empty',name:'Empty paste destination',elements:[]},expectedVersion:d.version});
+     if(!r.ok)throw Error('EMPTY_PHASE_FIXTURE:'+JSON.stringify(r));f.m0Composition.presentation.render();
+     document.querySelector('[data-view="'+mode.slice(9)+'"]').click();await settle();
+   }else{f.m0Composition.binding.setView('CANVAS');await settle();}
+   const s=await save();if(!s.persisted)throw Error('SEED_NOT_COMMITTED:'+JSON.stringify(s));
+   const refs=()=>surface==='visualize'?(view()?.model.selectionKernel||d.model.selectionKernel).selectedRefs():view().model.selectionKernel.selectedRefs();
+   const hit=selector=>{const el=document.querySelector(selector);if(!el)throw Error('NO_TARGET:'+selector);el.scrollIntoView({block:'nearest',inline:'nearest'});const r=el.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;if(!el.contains(document.elementFromPoint(x,y)))throw Error('TARGET_NOT_HITTABLE:'+selector+':'+JSON.stringify(r.toJSON()));return {x,y};};
+   const nodeSelector=id=>surface==='visualize'?d.activeViewMode==='TREE'?'[data-visualize-projection="TREE"] [data-visualize-select="'+CSS.escape(id)+'"]':'[data-node="'+CSS.escape(id)+'"]':'[data-node="'+CSS.escape(id)+'"]';
+   const nodeHit=id=>{if(surface==='visualize'&&d.activeViewMode!=='TREE'){const v=view(),n=v.nodeElement(id);if(!n)throw Error('MISSING_SPATIAL_NODE:'+id);v.reveal([id]);const r=n.querySelector('.node-surface')?.getBoundingClientRect()||n.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};}return hit(nodeSelector(id));};
+   const blank=()=>{const v=view(),r=v.svg.getBoundingClientRect(),l=Math.max(0,r.left),t=Math.max(0,r.top),rr=Math.min(innerWidth,r.right),bb=Math.min(innerHeight,r.bottom);
+     for(const [fx,fy] of [[.45,.55],[.62,.44],[.76,.70],[.33,.71],[.86,.38],[.2,.81]]){const x=l+(rr-l)*fx,y=t+(bb-t)*fy,h=document.elementFromPoint(x,y);if(!h||!v.svg.contains(h)||h.closest('[data-node],[data-edge],[data-collection-header],[data-spatial-selection-tools]'))continue;const p=v.point({clientX:x,clientY:y});return {x,y,world:v.model.world(p.x,p.y),camera:{...v.model.camera}};}throw Error('NO_BLANK_SPATIAL_POINT');};
+   const waitRead=async revision=>{let result;for(let i=0;i<240;i++){try{result=await read();if(result.ok&&result.revision>revision&&!session.busy&&!session.capture?.pending)return result;}catch(e){if(e.message!=='WORKING_STATE_READ_STALE')throw e;}await new Promise(r=>setTimeout(r,35));}throw Error('PASTE_NOT_DURABLE:'+JSON.stringify({revision,actual:result?.revision,refs:refs(),status:document.querySelector('#foundationStatus')?.textContent,body:document.body.innerText.slice(-500)}));};
+   const feedback=[],observer=new MutationObserver(records=>{for(const r of records){for(const n of r.addedNodes)feedback.push(n.textContent||'');if(r.type==='characterData')feedback.push(r.target.textContent||'');}});for(const n of [document.querySelector('#toastStack'),document.querySelector('#foundationStatus')].filter(Boolean))observer.observe(n,{childList:true,subtree:true,characterData:true});
+   window.__viewParity={surface,mode,f,d,session,provider,view,read,save,state,settle,refs,hit,nodeHit,blank,waitRead,feedback,observer};
+ },surface,seed.stateId,mode);
+ const nodeClick=async id=>{const pt=await run(id=>window.__viewParity.nodeHit(id),id);await click(pt);const r=await run(()=>window.__viewParity.refs());assert('selected-'+id,r.some(ref=>ref.kind==='node'&&ref.id===id),r);};
+ const capture=async(intent,ids)=>{for(let i=0;i<ids.length;i++){const pt=await run(id=>window.__viewParity.nodeHit(id),ids[i]);if(!i)await click(pt);else{await call('Input.dispatchMouseEvent',{type:'mousePressed',x:pt.x,y:pt.y,button:'left',buttons:1,clickCount:1,modifiers:2});await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:pt.x,y:pt.y,button:'left',buttons:0,clickCount:1,modifiers:2});await sleep(80);}}
+   const prior=await run(()=>({wire:window.__viewParity.session.capture?.wire||null,refs:window.__viewParity.refs()}));assert('capture-selection',ids.every(id=>prior.refs.some(ref=>ref.id===id)),prior);await chord(intent==='cut'?'x':'c');const after=await run(async prior=>{const p=window.__viewParity;for(let i=0;i<80;i++){if(p.session.capture?.wire!==prior&&p.session.capture?.wire)break;await new Promise(r=>setTimeout(r,30));}return {wire:p.session.capture?.wire,intent:p.session.capture?.intent||p.session.capture?.data?.intent,refs:p.refs()};},prior.wire);assert('native-capture',after.wire&&after.wire!==prior.wire&&after.intent===intent,after);};
+ const before=()=>run(async()=>{const p=window.__viewParity,r=await p.read();return {revision:r.revision,payload:r.payload,working:p.state()};});
+ if(mode==='tree'){
+   // Collapsed parent: actual paste must make the inserted child visible.
+   await click(await run(()=>window.__viewParity.hit('[data-vis-toggle="owner-ui-b"]')));
+   await capture('copy',['owner-ui-a']);await nodeClick('owner-ui-b');let prior=await before();await chord('v');
+   const child=await run(async prior=>{const p=window.__viewParity,r=await p.waitRead(prior.revision),old=new Set(prior.payload.nodes.map(n=>n.id)),n=r.payload.nodes.find(n=>!old.has(n.id)),el=n&&document.querySelector('[data-visualize-select="'+CSS.escape(n.id)+'"]'),parent=document.querySelector('[data-vis-row="owner-ui-b"]');return {id:n?.id,parent:n?.presentationState?.localTreeParentId,visible:!!el&&!el.closest('[hidden]')&&el.getBoundingClientRect().height>0,expanded:parent?.getAttribute('aria-expanded'),selected:p.refs(),active:document.activeElement?.getAttribute('data-visualize-select'),revision:r.revision};},prior);
+   assert('tree-child-reveal',child.parent==='owner-ui-b'&&child.visible&&child.expanded==='true'&&child.selected.some(r=>r.id===child.id)&&child.active===child.id,child);console.log('PASS_TREE_COLLAPSED_PARENT_PASTE',JSON.stringify(child));
+   await capture('cut',['owner-ui-c']);prior=await before();
+   const bg=await run(()=>{const p=window.__viewParity,root=document.querySelector('[data-visualize-projection="TREE"]')?.parentElement,r=root.getBoundingClientRect();for(const [fx,fy] of [[.8,.9],[.7,.95],[.5,.85],[.95,.8]]){const x=r.left+r.width*fx,y=r.top+r.height*fy,e=document.elementFromPoint(x,y);if(e&&root.contains(e)&&!e.closest('[data-vis-row],button,input,a,[contenteditable=true]'))return {x,y};}return null;});assert('tree-root-blank',!!bg,bg);await click(bg);
+   assert('tree-clear-explicit-root',(await run(()=>window.__viewParity.refs())).length===0);await chord('v');
+   const root=await run(async prior=>{const p=window.__viewParity,r=await p.waitRead(prior.revision),n=r.payload.nodes.find(n=>n.id==='owner-ui-c');return {parent:n?.presentationState?.localTreeParentId,count:r.payload.nodes.length,priorCount:prior.payload.nodes.length,settled:p.session.capture?.moveSettled,selected:p.refs(),revision:r.revision};},prior);
+   assert('tree-cut-root-preserve-id',root.parent===''&&root.count===root.priorCount&&root.settled&&root.selected.some(r=>r.id==='owner-ui-c'),root);console.log('PASS_TREE_ROOT_MOVE',JSON.stringify(root));
+   await nodeClick('owner-ui-b');prior=await before();await chord('v');
+   const repeat=await run(async prior=>{const p=window.__viewParity,r=await p.waitRead(prior.revision),old=new Set(prior.payload.nodes.map(n=>n.id)),n=r.payload.nodes.find(n=>!old.has(n.id));return {id:n?.id,parent:n?.presentationState?.localTreeParentId,original:r.payload.nodes.find(n=>n.id==='owner-ui-c')?.presentationState?.localTreeParentId,selected:p.refs()};},prior);assert('tree-repeat-copy',repeat.id&&repeat.parent==='owner-ui-b'&&repeat.original===''&&repeat.selected.some(r=>r.id===repeat.id),repeat);console.log('PASS_TREE_REPEAT_COPY',JSON.stringify(repeat));
+ }else if(surface==='scenarios'){
+   await capture('copy',['a','b']);let prior=await before();
+   const empty=await run(()=>{const p=window.__viewParity,el=document.querySelector('[data-phase-slots="empty"]');if(!el)return null;el.scrollIntoView({block:'nearest',inline:'nearest'});const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,h=document.elementFromPoint(x,y);return r.width>1&&r.height>1&&h&&el.contains(h)&&!h.closest('button')?{x,y}:null;});
+   if(empty)await click(empty);else await click(await run(()=>window.__viewParity.hit('[data-phase-name="empty"]')));
+   const sel=await run(()=>window.__viewParity.refs());assert('empty-phase-destination',sel.some(r=>r.id==='phase:empty'),sel);await chord('v');
+   const copied=await run(async prior=>{const p=window.__viewParity,r=await p.waitRead(prior.revision),phase=r.payload.definition.phases.find(ph=>ph.id==='empty'),ids=phase.elements.map(n=>n.id),selected=p.refs(),first=document.querySelector('[data-node="'+CSS.escape(ids[0])+'"]'),box=first?.getBoundingClientRect(),panel=document.querySelector('.w03-viewpanel')?.getBoundingClientRect();return {ids,original:r.payload.definition.phases.find(ph=>ph.id==='p').elements.map(n=>n.id),selected,active:document.activeElement?.getAttribute('data-node'),visible:!!box&&box.bottom>=panel.top&&box.top<=panel.bottom&&box.right>=panel.left&&box.left<=panel.right,order:phase.elements.map(n=>n.title)};},prior);
+   assert('ordered-multi-copy-exact-phase',copied.ids.length===2&&copied.ids.every(id=>!['a','b'].includes(id))&&copied.original.join(',')==='a,b'&&copied.selected.some(r=>r.id===copied.ids[0])&&copied.visible&&copied.active===copied.ids[0]&&copied.order.join(',')==='Event A,Event B',copied);console.log('PASS_SCENARIO_ORDERED_COPY',JSON.stringify({mode,emptyBodyHit:!!empty,...copied}));
+   await capture('cut',['a']);prior=await before();await nodeClick('c');await chord('v');
+   const moved=await run(async prior=>{const p=window.__viewParity,r=await p.waitRead(prior.revision);return {p:r.payload.definition.phases.find(ph=>ph.id==='p').elements.map(n=>n.id),q:r.payload.definition.phases.find(ph=>ph.id==='q').elements.map(n=>n.id),selected:p.refs(),settled:p.session.capture?.moveSettled,geometry:r.payload.spatialPresentation||{},priorGeometry:prior.payload.spatialPresentation||{}};},prior);
+   assert('ordered-cut-insertion',moved.p.join(',')==='b'&&moved.q.join(',')==='c,a,d'&&moved.settled&&moved.selected.some(r=>r.id==='a')&&JSON.stringify(moved.geometry)===JSON.stringify(moved.priorGeometry),moved);console.log('PASS_SCENARIO_ORDERED_CUT',JSON.stringify({mode,p:moved.p,q:moved.q,settled:moved.settled}));
+   prior=await before();await nodeClick('d');await chord('v');const repeated=await run(async prior=>{const p=window.__viewParity,r=await p.waitRead(prior.revision),q=r.payload.definition.phases.find(ph=>ph.id==='q').elements,old=new Set(prior.payload.definition.phases.flatMap(ph=>ph.elements.map(n=>n.id)));return {ids:q.map(n=>n.id),fresh:q.filter(n=>!old.has(n.id)).map(n=>n.id),selected:p.refs(),title:q.at(-1).title};},prior);assert('ordered-repeat-copy',repeated.ids.slice(0,3).join(',')==='c,a,d'&&repeated.fresh.length===1&&repeated.ids.at(-1)===repeated.fresh[0]&&repeated.title==='Event A',repeated);console.log('PASS_SCENARIO_ORDERED_REPEAT',JSON.stringify({mode,...repeated}));
+ }else{
+   // A native cross-view copy/cut uses the same immutable destination intent.
+   const switchTo=async mode=>{await click(await run(mode=>window.__viewParity.hit('[data-visualize-view-tab="'+mode+'"]'),mode));const active=await run(async()=>{const p=window.__viewParity;await p.settle();return p.d.activeViewMode;});assert('switch-view',active===mode,active);};
+   const pairs=[['CANVAS','PATH','copy','owner-ui-a'],['PATH','GRAPH','cut','owner-ui-b'],['GRAPH','CANVAS','cut','owner-ui-c'],['CANVAS','TREE','copy','owner-ui-a'],['TREE','PATH','cut','owner-ui-a']];
+   for(const [from,to,intent,id] of pairs){
+     await switchTo(from);await capture(intent,[id]);const prior=await before();await switchTo(to);
+     let destination=null,point=null;
+     if(to==='TREE'){destination='owner-ui-b';await nodeClick(destination);}
+     else{point=await run(()=>{const p=window.__viewParity,v=p.view();v.model.camera={x:32,y:28,zoom:.62};if(p.d.activeViewMode==='PATH'){p.d.model.camera={...v.model.camera};p.f.m0Composition.presentation.render();}p.view().render();return p.blank();});await click(point);}
+     await chord('v');
+     const actual=await run(async(prior,from,to,intent,id,destination,point)=>{const p=window.__viewParity,r=await p.waitRead(prior.revision),old=new Set(prior.working.nodes.map(n=>n.id)),n=intent==='cut'?r.payload.nodes.find(n=>n.id===id):r.payload.nodes.find(n=>!old.has(n.id)),original=r.payload.nodes.find(n=>n.id===id),selected=p.refs(),current=p.d.activeViewMode;
+       const beforeMap=prior.working.maps.find(m=>m.mapId===prior.working.activeMapId)?.snapshot,afterMap=r.payload.maps.find(m=>m.mapId===r.payload.activeMapId)?.snapshot,unrelated=['owner-ui-a','owner-ui-b','owner-ui-c'].filter(x=>x!==id&&x!==n?.id);
+       const stable=unrelated.every(x=>['CANVAS','GRAPH','PATH','TREE'].every(mode=>{const a=beforeMap?.viewStates?.[mode]?.positions?.[x],b=afterMap?.viewStates?.[mode]?.positions?.[x];return !a||!b||Math.abs(a.x-b.x)<1.1&&Math.abs(a.y-b.y)<1.1;}));
+       return {id:n?.id,views:n?.views,originalViews:original?.views,parent:n?.presentationState?.localTreeParentId,point:n?{x:n.x,y:n.y}:null,expected:point?.world,selected,stable,current,settled:p.session.capture?.moveSettled,revision:r.revision};},prior,from,to,intent,id,destination,point);
+     const placed=to==='TREE'?actual.parent===destination:actual.point&&Math.abs(actual.point.x-point.world.x)<1.1&&Math.abs(actual.point.y-point.world.y)<1.1;
+     assert('cross-view-exact',actual.id&&actual.current===to&&placed&&actual.stable&&actual.views.includes(to)&&actual.selected.some(r=>r.id===actual.id)&&(intent==='cut'?actual.id===id&&!actual.views.includes(from)&&actual.settled:actual.id!==id&&actual.views.length===1&&actual.originalViews.includes(from)),{from,to,intent,id,actual});console.log('PASS_CROSS_VIEW_EXACT_PASTE',JSON.stringify({from,to,intent,...actual}));
+   }
+ }
+ const quiet=await run(()=>{const p=window.__viewParity;p.observer.disconnect();return !p.feedback.some(s=>/Selection ready to move|Selection copied|تم تحديد العناصر للنقل|تم نسخ التحديد/.test(s));});assert('quiet-routine-feedback',quiet);
+}

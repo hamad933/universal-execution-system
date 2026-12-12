@@ -4,26 +4,25 @@ on:
     inputs:
       stage:
         type: choice
-        options: [exact-spatial-paste, ack-matrix, collection-residual, package, retain-qualified-bytes]
-        default: exact-spatial-paste
+        options: [view-parity, spatial-residual, ordered-residual, cross-view-residual]
+        default: view-parity
       residual_case:
         type: choice
-        options: [exact-spatial-paste, spatial-ack-recovery]
-        default: exact-spatial-paste
+        options: [view-paste-parity]
+        default: view-paste-parity
 permissions:
   contents: read
 jobs:
-  exact:
-    if: github.actor == github.repository_owner && inputs.stage != 'package' && inputs.stage != 'retain-qualified-bytes'
+  parity:
+    if: github.actor == github.repository_owner
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 16
     strategy:
       fail-fast: false
       matrix:
-        surface: ${{ fromJSON(inputs.stage == 'collection-residual' && '["labs","enterprise"]' || inputs.stage == 'ack-matrix' && '["visualize","labs","enterprise","scenarios"]' || '["library","visualize","labs","enterprise","scenarios"]') }}
+        mode: ${{ fromJSON(inputs.stage == 'spatial-residual' && '["graph","path","canvas","topology"]' || inputs.stage == 'ordered-residual' && '["tree","scenario-timeline","scenario-flow","scenario-canvas"]' || inputs.stage == 'cross-view-residual' && '["cross-view"]' || '["graph","path","canvas","topology","tree","scenario-timeline","scenario-flow","scenario-canvas","cross-view"]') }}
     steps:
-      - name: Preserve exact source bytes
-        shell: pwsh
+      - shell: pwsh
         run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
         with:
@@ -35,99 +34,26 @@ jobs:
       - name: Install pinned runtime
         working-directory: cep-qualification
         run: npm ci --prefer-offline --no-audit --no-fund
-      - name: Build exact isolated source delta
-        shell: pwsh
-        run: node cep-exact-spatial-paste-build.mjs
-      - name: Retain exact candidate delta
-        if: matrix.surface == 'library'
+      - name: Build scoped parity delta from owner-consumed source
+        run: node cep-view-parity-build.mjs
+      - name: Retain exact delta
+        if: matrix.mode == 'graph'
         uses: actions/upload-artifact@v4
         with:
-          name: cep-exact-spatial-paste-delta
-          path: ${{ runner.temp }}/cep-exact-spatial-paste-delta
+          name: cep-view-parity-delta
+          path: ${{ runner.temp }}/cep-view-parity-delta
           if-no-files-found: error
           retention-days: 7
-      - name: Actual Windows headed Chrome and official isolated SQLite
+      - name: Actual headed Windows Chrome and official isolated SQLite
         shell: pwsh
         env:
-          CEP_OWNER_ACK_SURFACE: ${{ matrix.surface }}
-          CEP_CASE: ${{ inputs.residual_case }}
-        run: node cep-qualification/ues-mounted-proof.mjs $env:CEP_CASE
-
-  installer:
-    if: github.actor == github.repository_owner && inputs.stage == 'package'
-    runs-on: windows-2025
-    timeout-minutes: 20
-    steps:
-      - shell: pwsh
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.16.0'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install pinned runtime
-        working-directory: cep-qualification
-        run: npm ci --prefer-offline --no-audit --no-fund
-      - name: Bind exact candidate and build
-        shell: pwsh
+          CEP_PARITY_MODE: ${{ matrix.mode }}
+          CEP_OWNER_ACK_SURFACE: ${{ matrix.mode == 'topology' && 'scenarios' || 'visualize' }}
         run: |
-          git diff --exit-code e2c1118c3002a5dd2dbc1382bfd4effc0130586f HEAD -- cep-qualification cep-exact-spatial-paste-build.mjs
-          if ($LASTEXITCODE -ne 0) { throw 'UNQUALIFIED_PRODUCT_DELTA' }
-          $env:GITHUB_SHA = 'e2c1118c3002a5dd2dbc1382bfd4effc0130586f'
-          node cep-exact-spatial-paste-build.mjs
-          if ($LASTEXITCODE -ne 0) { throw 'BUILD_FAILED' }
-          python cep-spatial-closeout/build-installer.py
-          if ($LASTEXITCODE -ne 0) { throw 'PACKAGE_FAILED' }
-      - name: Rehearse offline patch in isolated original-layout fixtures
-        shell: powershell
-        run: ./cep-spatial-closeout/rehearse-installer.ps1
-      - name: Retain qualified local installer
-        uses: actions/upload-artifact@v4
-        with:
-          name: cep-local-exact-spatial-paste-installer
-          path: ${{ runner.temp }}/cep-spatial-installer
-          if-no-files-found: error
-          retention-days: 14
-
-  retain-qualified-bytes:
-    if: github.actor == github.repository_owner && inputs.stage == 'retain-qualified-bytes'
-    permissions:
-      contents: write
-      actions: read
-    runs-on: windows-2025
-    timeout-minutes: 8
-    steps:
-      - shell: pwsh
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: true
-      - uses: actions/download-artifact@v4
-        with:
-          name: cep-exact-spatial-paste-delta
-          repository: hamad933/universal-execution-system
-          run-id: 49035781793
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/qualified-exact-delta
-      - name: Retain previously qualified runtime bytes on review branch only
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          if ($env:GITHUB_REF -ne 'refs/heads/review/cep-exact-spatial-paste-20261213') { throw 'WRONG_BRANCH' }
-          $env:DELTA = Join-Path $env:RUNNER_TEMP 'qualified-exact-delta'
-          python -c "import hashlib,json,pathlib,os; r=pathlib.Path(os.environ['DELTA']); m=json.loads((r/'DELTA_MANIFEST.json').read_text()); assert m['baseCommit']=='6c60fe97e2fcd4670c9113d197a347430c56ecba' and m['stage']=='3049fcd971adcb81ba6b632c026d5dfa5a80e0f1' and len(m['files'])==28; root=pathlib.Path('cep-qualification'); base=json.loads((root/'source-manifest.json').read_text()); assert base['commit']==m['baseCommit']; fm={f['path']:f for f in base['files']}; paths=set(); exec('for f in m[\'files\']:\n p=f[\'path\']; assert p.startswith((\'stack/native-typescript/\',\'dist/\')) and p not in paths and p in fm and fm[p][\'blob\']==f[\'beforeBlob\']; paths.add(p); b=(r/p).read_bytes(); assert len(b)==f[\'size\'] and hashlib.sha256(b).hexdigest()==f[\'sha256\'] and hashlib.sha1(b\'blob \'+str(len(b)).encode()+b\'\\x00\'+b).hexdigest()==f[\'blob\']; t=root/p; assert t.exists(); assert t.read_bytes()==b if p.startswith(\'stack/\') else True; t.write_bytes(b)'); (root/'qualified-applied-delta.json').write_bytes((r/'DELTA_MANIFEST.json').read_bytes()); print('EXACT_QUALIFIED_28_BYTES_RETAINED')"
-          if ($LASTEXITCODE -ne 0) { throw 'CUSTODY_FAILED' }
-          git add -- cep-qualification/dist cep-qualification/qualified-applied-delta.json
-          if ($LASTEXITCODE -ne 0) { throw 'STAGING_FAILED' }
-          git -c user.name='CEP Qualification' -c user.email='cep-qualification@users.noreply.github.com' commit -m 'Retain exact owner-applied qualified runtime bytes'
-          if ($LASTEXITCODE -ne 0) { throw 'COMMIT_FAILED' }
-          git push origin "HEAD:refs/heads/review/cep-exact-spatial-paste-20261213"
-          if ($LASTEXITCODE -ne 0) { throw 'NON_FAST_FORWARD_OR_PERMISSION' }
-          git rev-parse HEAD
+          if ($env:CEP_PARITY_MODE -in @('graph','path','canvas','topology')) {
+            $env:CEP_VISUALIZE_MODE=$env:CEP_PARITY_MODE.ToUpper()
+            node cep-qualification/ues-mounted-proof.mjs exact-spatial-paste
+          } else {
+            node cep-qualification/ues-mounted-proof.mjs view-paste-parity
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'VIEW_PASTE_PARITY_FAILED' }

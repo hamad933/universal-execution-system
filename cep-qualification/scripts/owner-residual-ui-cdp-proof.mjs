@@ -1,6 +1,7 @@
 import {runSpatialHistoryDurability} from './owner-spatial-history-durability-cdp-proof.mjs';
 import {runSpatialAckRecovery} from './owner-spatial-ack-cdp-proof.mjs';
 import {runExactSpatialPaste} from './owner-exact-spatial-paste-cdp-proof.mjs';
+import {runViewPasteParity} from './owner-view-paste-parity-cdp-proof.mjs';
 import {runWriterBContextUI} from './writer-b-context-ui-cdp-proof.mjs';
 import {formulaModelOracle,runFormulaPlacementUI} from './owner-formula-placement-cdp-proof.mjs';
 import {runPlacement} from './owner-placement-cdp-proof.mjs';
@@ -134,7 +135,8 @@ export async function runResidualUI({run,call,target,caseName}){
  const escape=async()=>{await call('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});};
  const drag=async(g,cancel=false)=>{await call('Input.dispatchMouseEvent',{type:'mouseMoved',...g.from});await call('Input.dispatchMouseEvent',{type:'mousePressed',...g.from,button:'left',buttons:1,clickCount:1});for(let i=1;i<=6;i++)await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:g.from.x+(g.to.x-g.from.x)*i/6,y:g.from.y+(g.to.y-g.from.y)*i/6,button:'left',buttons:1});if(cancel)await escape();await call('Input.dispatchMouseEvent',{type:'mouseReleased',...g.to,button:'left',buttons:0,clickCount:1});await sleep(150);};
  await call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
- if(caseName==='exact-spatial-paste')return runExactSpatialPaste({run,call,navigate,chord,click,seedStructuredPair,seedOwnerSpatialUI,seedOwnerScenarioUI,seedOwnerStructuralRemovalUI,surface:process.env.CEP_OWNER_ACK_SURFACE});
+ if(caseName==='exact-spatial-paste')return runExactSpatialPaste({run,call,navigate,chord,click,seedStructuredPair,seedOwnerSpatialUI,seedOwnerScenarioUI,seedOwnerStructuralRemovalUI,surface:process.env.CEP_OWNER_ACK_SURFACE,viewMode:process.env.CEP_VISUALIZE_MODE||'CANVAS'});
+ if(caseName==='view-paste-parity')return runViewPasteParity({run,call,navigate,chord,click,seedOwnerSpatialUI,seedOwnerScenarioUI,mode:process.env.CEP_PARITY_MODE});
  if(caseName==='spatial-history-durability')return runSpatialHistoryDurability({run,navigate});
  if(caseName==='spatial-ack-recovery')return runSpatialAckRecovery({run,navigate,seedOwnerSpatialUI,seedOwnerScenarioUI,seedOwnerStructuralRemovalUI,surfaceFilter:process.env.CEP_OWNER_ACK_SURFACE||'all'});
  if(caseName==='writer-b-context')return runWriterBContextUI({run,call,navigate,click,seedStructuredPair,seedOwnerScenarioUI,seedOwnerStructuralRemovalUI});
