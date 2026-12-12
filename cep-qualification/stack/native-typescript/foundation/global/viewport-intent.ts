@@ -90,6 +90,15 @@ export function activeStructuralViewportMutation(node){
 export function commitStructuralViewportMutation(mutation,targetId){
  if(!mutation)return null;
  mutation.targetId=targetId;mutation.revision=mutation.adapter.workingRevision;
+ // Retain the exact committed path through virtual windows while this
+ // operation owns presentation, without scrolling either axis to mount it.
+ mutation.realizations=new Map();
+ const path=mutation.adapter.structurePath(targetId);
+ for(let i=0;i+1<path.length;i++){
+   const table=path[i],cell=path[i+1];if(!table.table||!cell.cell)continue;
+   const row=table.table.rows.findIndex(item=>item.id===cell.cell.rowId),column=table.table.columns.findIndex(item=>item.id===cell.cell.columnId);
+   if(row>=0&&column>=0)mutation.realizations.set(table.id,{row,column,cellId:cell.id});
+ }
  const win=mutation.root.ownerDocument.defaultView;
  mutation.expires=win.performance.now()+1800;
  win.clearTimeout(mutation.timer);mutation.timer=win.setTimeout(()=>finishStructuralViewportMutation(mutation),1800);

@@ -8,7 +8,7 @@ import {potentialClipboardMarkdown,clipboardHTMLIsSourceWrapper,readAutomaticMar
 import {structuredPasteMode,dispatchStructuredPaste,readStructuredSystemPaste,settleStructuredPaste,settleClipboardPresentation,watchStructuredPaste,isStructuredPasteGesture} from './clipboard-intent.js';
 import {bindStructuredTables} from './table-presentation.js';
 import {CollectionMarqueeInteractionBridge,structuredBlockSideGutter} from '../collection/collection-marquee-bridge.js';
-import {revealStructuredTablePath} from './table-row-window.js';
+import {revealStructuredTablePath,resolveStructuredTablePath} from './table-row-window.js';
 import {setLegacyBlocks} from './legacy-document-projection.js';
 import {executeStructuredSelectionAction} from './action-surfaces/selection-action.js';
 import {inlineText,inlineOffset,inlinePoint,ensureInlineCaret} from './inline-position.js';
@@ -89,11 +89,16 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
   const settle=()=>{
     pass++;needsGeometryFrame=false;
     if(!activeCurrent())return null;
+    const realize=id=>{
+      const state=resolveStructuredTablePath(root,adapter.structurePath(id));
+      if(state.status==='pending')needsGeometryFrame=true;
+      return state.status==='mounted'?findRow(id):null;
+    };
     let inserted=findRow(block.id);
-    if(!inserted){revealStructuredTablePath(root,adapter.structurePath(block.id));inserted=findRow(block.id);}
+    if(!inserted)inserted=realize(block.id);
     if(!inserted||!activeCurrent())return null;
     let focusRow=focusId===block.id?inserted:findRow(focusId);
-    if(!focusRow&&focusId!==block.id){revealStructuredTablePath(root,adapter.structurePath(focusId));focusRow=findRow(focusId);}
+    if(!focusRow&&focusId!==block.id)focusRow=realize(focusId);
     const editable=ownEditable(focusRow);
     if(focus&&(!focusTarget?.isConnected||editable&&focusTarget!==editable)){
       focusTarget=editable||inserted.querySelector('[data-structured-object-trigger=image]')||root;

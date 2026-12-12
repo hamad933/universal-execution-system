@@ -38,7 +38,8 @@ export function mountTableRowWindow(viewport:HTMLElement,body:HTMLTableSectionEl
   const repaint=(requestedRow?:number,adjustScroll=true)=>{
     pending=false;
     if(viewport.dataset.tableResizeActive)return;
-    if(activeStructuralViewportMutation(viewport)){adjustScroll=false;editFollow=null;}
+    const structural=activeStructuralViewportMutation(viewport);
+    if(structural){adjustScroll=false;editFollow=null;}
     // A native edit may grow a mounted row before this frame and Chrome may
     // already have scrolled to the new caret. Old estimated offsets are then
     // not a real scroll anchor; compensating by their delta double-scrolls.
@@ -59,7 +60,9 @@ export function mountTableRowWindow(viewport:HTMLElement,body:HTMLTableSectionEl
     const keepCaret=changed&&adjustScroll&&active&&viewport.contains(active)&&editorCaretVisible(active);
     const first=Math.max(0,firstAt(viewport.scrollTop)-overscan);
     const end=Math.min(rowCount,firstAt(viewport.scrollTop+Math.max(360,viewport.clientHeight))+1+overscan);
-    const retained=[...pinnedRows],table=body.closest('table')!;
+    const retained=[...pinnedRows],placement=structural?.realizations?.get(viewport.parentElement?.dataset.structuredTable);
+    if(placement)retained.push(placement.row);
+    const table=body.closest('table')!;
     for(const node of [doc.activeElement,doc.getSelection()?.anchorNode,doc.getSelection()?.focusNode]){
       const active=tableOwnedAncestor(node,'tr[data-table-absolute-row]',table),pinned=Number(active?.dataset.tableAbsoluteRow);
       if(active?.parentElement===body&&Number.isSafeInteger(pinned)&&pinned>=0&&pinned<rowCount)retained.push(pinned);
@@ -180,25 +183,38 @@ export function restoreStructuredTableScroll(root:ParentNode,positions:ReturnTyp
 
 /** Reveal every table-cell scope along one canonical block trail. The DOM
  * contains only visible rows, so it cannot determine the target's logical index. */
-export function revealStructuredTablePath(root:ParentNode,path:StructuredBlock[],revealToggle?:(block:StructuredBlock)=>boolean){
+export function resolveStructuredTablePath(root:ParentNode,path:StructuredBlock[],revealToggle?:(block:StructuredBlock)=>boolean){
+  const terminal=path?.at(-1);
+  if(!terminal)return {status:'failed',reason:'missing-canonical-path'};
+  const mutation=activeStructuralViewportMutation(root),pending=reason=>({status:mutation?'pending':'failed',reason});
   for(let position=0;position+1<path.length;position++){
     const table=path[position],cell=path[position+1];
-    if(table.type==='toggle'&&revealToggle&&!revealToggle(table))return false;
+    if(table.type==='toggle'){
+      if(revealToggle){if(!revealToggle(table))return {status:'ineligible',reason:'toggle-not-revealed'};}
+      else if(table.open===false)return {status:'ineligible',reason:'collapsed-toggle'};
+    }
     if(!table.table||!cell.cell)continue;
     const host=root.querySelector<HTMLElement>('[data-structured-table="'+CSS.escape(table.id)+'"]');
-    if(!host)return false;
-    const cellScope=()=>Array.from(host.querySelectorAll('[data-table-cell-scope="'+CSS.escape(cell.id)+'"]')).find(node=>node.closest('[data-structured-table]')===host&&!node.closest('[hidden],[inert]'));
+    if(!host)return pending('table-not-mounted');
+    if(host.closest('[hidden],[inert]'))return {status:'ineligible',reason:'hidden-table'};
+    const cellScope=()=>Array.from(host.querySelectorAll('[data-table-cell-scope="'+CSS.escape(cell.id)+'"]')).find(node=>node.closest('[data-structured-table]')===host&&!node.closest('[hidden],[inert]')&&node.getClientRects().length>0);
     if(cellScope())continue;
     const row=table.table.rows.findIndex(item=>item.id===cell.cell!.rowId);
     const column=table.table.columns.findIndex(item=>item.id===cell.cell!.columnId);
-    if(row<0||column<0)return false;
+    if(row<0||column<0)return {status:'failed',reason:'invalid-cell-coordinate'};
     const viewport=host.querySelector(':scope > .structured-table-viewport');
-    if(!viewport)return false;
-    const mutation=activeStructuralViewportMutation(viewport);
+    if(!viewport)return pending('viewport-not-mounted');
     const rowMounted=viewport.querySelector(':scope > table > tbody > tr[data-table-row="'+CSS.escape(cell.cell.rowId)+'"]');
     if(!mutation||!rowMounted)viewport.dispatchEvent(new CustomEvent('structured-table-reveal-row',{detail:{index:row}}));
     if(!cellScope())viewport.dispatchEvent(new CustomEvent('structured-table-reveal-column',{detail:{index:column}}));
-    if(!cellScope())return false;
+    if(!cellScope())return pending('canonical-cell-not-mounted');
   }
-  return true;
+  const target=root.querySelector('[data-structured-block-id="'+CSS.escape(terminal.id)+'"],[data-table-cell-scope="'+CSS.escape(terminal.id)+'"]');
+  if(!target)return pending('canonical-target-not-mounted');
+  if(target.closest('[hidden],[inert]'))return {status:'ineligible',reason:'hidden-target'};
+  if(!target.getClientRects().length)return pending('target-has-no-layout');
+  return {status:'mounted',target};
+}
+export function revealStructuredTablePath(root:ParentNode,path:StructuredBlock[],revealToggle?:(block:StructuredBlock)=>boolean){
+  return resolveStructuredTablePath(root,path,revealToggle).status==='mounted';
 }

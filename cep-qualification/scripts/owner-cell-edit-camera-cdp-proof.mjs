@@ -11,12 +11,14 @@ async function installEditFixture(noteId,locale,scale,virtualized,variant='ordin
  f.preferences.setMany({locale,chromeDirection:locale==='ar'?'rtl':'ltr',scale},'global');
  f.preferences.setMany({autosave:false,recoveryEnabled:false},f.workspace.scope||'global');f.workspace.applyPreferences();
  if(!noteId)f.api.setMode('edit');
- const prefix='cell-edit-camera-'+crypto.randomUUID(),complex=['complex','chooser-wide'].includes(variant),columns=complex?8:2,table=createStructuredTable(prefix+'-table',{rows:virtualized?124:20,columns});
+ const prefix='cell-edit-camera-'+crypto.randomUUID(),complex=['complex','chooser-wide'].includes(variant),wide=['column-window','combined-window'].includes(variant),columns=wide?80:complex?8:2,table=createStructuredTable(prefix+'-table',{rows:virtualized?(wide?120:124):20,columns});
  table.table.headerRows=[table.table.rows[0].id];table.table.freezeHeaders=!complex;
  table.table.rows.forEach((row,i)=>row.size=i===0?92:54);
- table.table.columns.forEach(c=>c.size=180);
+ table.table.columns.forEach(c=>c.size=variant==='drag-cross'?130:180);
  table.children.forEach((c,i)=>{c.children[0].html=i<2?'Header text '+i:locale==='ar'?'نص عربي English row '+i:'Ordinary editing row '+i;c.children[0].dir=locale==='ar'?'rtl':'ltr';});
- const bodyIndex=variant==='chooser-late'?93:6,headerId=table.children[0].children[0].id,bodyCell=table.children[bodyIndex*columns+(complex?columns-2:0)],bodyId=bodyCell.children[0].id,plainId=prefix+'-plain';
+ const bodyIndex=variant==='chooser-late'?93:wide&&virtualized?36:6,bodyColumn=wide?34:complex?columns-2:0,headerId=table.children[0].children[0].id,bodyCell=table.children[bodyIndex*columns+bodyColumn],bodyId=bodyCell.children[0].id,plainId=prefix+'-plain';
+ if(wide)bodyCell.children.push({id:prefix+'-closed-toggle',type:'toggle',title:'Closed',titleHtml:'Closed',open:false,children:[{id:prefix+'-hidden-child',type:'paragraph',html:'Ineligible hidden target'}]});
+ if(variant==='combined-window')table.table.merges=[{rowIds:[table.table.rows[bodyIndex].id],columnIds:table.table.columns.slice(bodyColumn,bodyColumn+2).map(c=>c.id)}];
  if(['chooser','chooser-late','chooser-wide','chooser-split'].includes(variant)){
    bodyCell.children[0].html=(locale==='ar'?'نص عربي English line long ':'Long cell paragraph with several wrapped lines ').repeat(32)+'CHOOSER_TAIL';
  }
@@ -27,7 +29,7 @@ async function installEditFixture(noteId,locale,scale,virtualized,variant='ordin
    if(variant==='drag-nonempty')parent.children.push({id:prefix+'-drag-existing',type:'paragraph',html:'Existing child'});
    if(variant==='drag-cross'){
      bodyCell.children.push({id:prefix+'-source-sibling',type:'paragraph',html:'Retained source sibling'});
-     const destination=table.children[(bodyIndex+1)*columns];
+     const destination=table.children[bodyIndex*columns+1];
      destination.children=[parent];
    }else bodyCell.children.push(parent);
  }
@@ -115,7 +117,7 @@ async function installEditFixture(noteId,locale,scale,virtualized,variant='ordin
    if(o.id!==id||!o.collapsed||kind==='hidden'&&(!o.inside||!o.frozenHit||o.visible)||kind!=='hidden'&&!o.visible)throw Error('CELL_EDIT_SETUP:'+JSON.stringify({kind,id,o}));
    return o;
  };
- window.__cellEdit={f,a,root,port,header,headerId,bodyId,plainId,frame,observe,place,stable,save,read,equal,policy,initial,virtualized,find,editable,noteId,variant,tableId:table.id,bodyCellId:bodyCell.id,bodyIndex,dragParentId:prefix+'-drag-parent'};
+ window.__cellEdit={f,a,root,port,header,headerId,bodyId,plainId,frame,observe,place,stable,save,read,equal,policy,initial,virtualized,find,editable,noteId,variant,tableId:table.id,bodyCellId:bodyCell.id,bodyIndex,bodyColumn,hiddenId:prefix+'-hidden-child',dragParentId:prefix+'-drag-parent'};
  return {noteId,locale,scale,virtualized,tableId:table.id,bodyId,headerId,initial};
 }
 async function prepareCameraOnly(){
@@ -1165,12 +1167,49 @@ async function runActiveEdgeDrag({run,call,screenshot,surface,reset}){
    console.log('PASS_ACTIVE_EDGE_DRAG',JSON.stringify({surface,active,proof,cancelled:await run(structuralDragCommit,true)}));await screenshot('active-edge-drag-cancel');
  }finally{await run(()=>window.__cellEdit.structuralTravel?.stop());}
 }
+async function wideWindowPrepare(){
+ const p=window.__cellEdit,port=p.port(),{resolveStructuredTablePath}=await import('/foundation/structured/table-row-window.js');
+ port.scrollIntoView({block:'start',inline:'nearest'});
+ if(p.virtualized){port.dispatchEvent(new CustomEvent('structured-table-reveal-row',{detail:{index:p.bodyIndex}}));await p.frame();}
+ const canonical=p.a.structurePath(p.bodyId),cell=canonical.at(-2),rowId=cell.cell.rowId;
+ if(!port.querySelector(':scope > table > tbody > tr[data-table-row="'+CSS.escape(rowId)+'"]')||p.find(p.bodyId)||port.dataset.tableColumnWindow===undefined||p.virtualized&&port.dataset.tableWindow===undefined)throw Error('COLUMN_ONLY_REALIZATION_PRECONDITION');
+ const model=p.a.snapshot().blocks,revision=p.a.workingRevision,before={top:port.scrollTop,left:port.scrollLeft},events={row:0,column:0};
+ const row=()=>events.row++,column=()=>events.column++;
+ port.addEventListener('structured-table-reveal-row',row);port.addEventListener('structured-table-reveal-column',column);
+ const m=p.policy.beginStructuralViewportMutation(p.root(),p.a,'qualification-realization',p.plainId);
+ try{
+   p.policy.commitStructuralViewportMutation(m,p.bodyId);
+   const result=resolveStructuredTablePath(p.root(),canonical),hidden=resolveStructuredTablePath(p.root(),p.a.structurePath(p.hiddenId));
+   const after={top:port.scrollTop,left:port.scrollLeft};
+   if(result.status!=='mounted'||!p.find(p.bodyId)||result.target!==p.find(p.bodyId)||hidden.status!=='ineligible'||p.find(p.hiddenId)||events.row!==0||events.column!==1||Math.abs(after.top-before.top)>2||Math.abs(after.left-before.left)>2||p.a.workingRevision!==revision||!p.equal(model,p.a.snapshot().blocks))throw Error('COLUMN_ONLY_REALIZATION_EXACT:'+JSON.stringify({before,after,events,status:result.status,hidden:hidden.status,mounted:!!p.find(p.bodyId)}));
+   const rect=result.target.getBoundingClientRect(),clip=port.getBoundingClientRect();
+   if(rect.left>=clip.left&&rect.right<=clip.right)throw Error('MOUNT_ONLY_MUST_NOT_CONFLATE_VISIBILITY');
+   return {before,after,events,mounted:result.status,hidden:hidden.status,modelUnchanged:true,explicitHelperQualification:true};
+ }finally{p.policy.finishStructuralViewportMutation(m);port.removeEventListener('structured-table-reveal-row',row);port.removeEventListener('structured-table-reveal-column',column);}
+}
+async function wideWindowPosition(){
+ const p=window.__cellEdit,port=p.port();
+ port.dispatchEvent(new CustomEvent('structured-table-reveal-column',{detail:{index:p.bodyColumn}}));await p.frame();
+ if(!p.editable(p.bodyId)||Math.abs(port.scrollLeft)<100)throw Error('WIDE_NATIVE_TARGET_POSITION');
+ return {left:port.scrollLeft,top:port.scrollTop,window:port.dataset.tableColumnWindow,rowWindow:port.dataset.tableWindow};
+}
+async function runWideStructuralWindow({run,call,screenshot,surface,reset}){
+ const virtual=surface==='learn',variant=virtual?'combined-window':'column-window';
+ await reset(variant,virtual);const mount=await run(wideWindowPrepare),position=await run(wideWindowPosition);
+ await run(completionPrepare,'enter');await run(beginStructuralTravel);
+ await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+ const created=await run(completionEnter),m=await run(finishStructuralTravel,'enter',created.newId);
+ console.log('WIDE_STRUCTURAL_WITNESS',JSON.stringify({surface,variant,mount,position,comfortable:m.comfortable,movement:m.movement,trace:m.trace.filter(r=>r.kind!=='frame').slice(0,30)}));
+ if(!m.comfortable||m.movement.some(x=>x.missing||!x.clamp&&(x.maxY>2||x.maxX>2)))throw Error('WIDE_STRUCTURAL_TRAVEL_EXCESS:'+JSON.stringify(m.movement));
+ await call('Input.insertText',{text:'WIDE_STRUCTURAL_ZQ'});const provider=await run(completionEnterText,'WIDE_STRUCTURAL_ZQ');console.log('PASS_WIDE_STRUCTURAL_WINDOW',JSON.stringify({surface,variant,mount,position,movement:m.movement,provider}));await screenshot('wide-structural-window');
+}
 async function runCreationCamera({run,call,screenshot,surface,reset}){
  const failures=[];
  const witness=async(name,fn)=>{try{await fn();}catch(e){failures.push({name,error:String(e.message||e).slice(0,6000)});console.log('FAIL_CREATION_SUBSCOPE',JSON.stringify({surface,name,error:String(e.message||e).slice(0,6000)}));}};
  await witness('enter-travel',()=>runStructuralTravel({run,call,screenshot,surface,reset}));
  await witness('structural-routes',()=>runStructuralRoutes({run,call,screenshot,surface,reset}));
  await witness('active-edge-drag',()=>runActiveEdgeDrag({run,call,screenshot,surface,reset}));
+ if(surface==='library'||surface==='learn')await witness('wide-structural-window',()=>runWideStructuralWindow({run,call,screenshot,surface,reset}));
  const click=async p=>{await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:p.x,y:p.y});await call('Input.dispatchMouseEvent',{type:'mousePressed',x:p.x,y:p.y,button:'left',buttons:1,clickCount:1});await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:p.x,y:p.y,button:'left',buttons:0,clickCount:1});};
  const key=async(key,code,vk,text)=>{await call('Input.dispatchKeyEvent',{type:'keyDown',key,code,text,unmodifiedText:text,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk});await call('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:vk});};
  await witness('outside-creation',async()=>{

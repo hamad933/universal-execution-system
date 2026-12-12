@@ -60,7 +60,7 @@ export function mountTableColumnWindow(viewport:HTMLElement,table:HTMLTableEleme
   const paint=(requested?:number)=>{
     pending=false;
     if(viewport.dataset.tableResizeActive)return;
-    const mountOnly=!!activeStructuralViewportMutation(viewport);
+    const structural=activeStructuralViewportMutation(viewport),mountOnly=!!structural;
     const left=requested===undefined||mountOnly?Math.abs(viewport.scrollLeft):offsets[requested];
     const first=Math.max(0,indexAt(left)-4);
     const end=Math.min(count,indexAt(left+Math.max(520,viewport.clientWidth))+5);
@@ -73,6 +73,8 @@ export function mountTableColumnWindow(viewport:HTMLElement,table:HTMLTableEleme
       const owner=tableOwnedAncestor(node,'[data-table-absolute-column]',table),pinned=Number(owner?.dataset.tableAbsoluteColumn);
       return Number.isSafeInteger(pinned)&&pinned>=0&&pinned<count?[pinned]:[];
     });
+    const placement=structural?.realizations?.get(viewport.parentElement?.dataset.structuredTable);
+    if(placement)retained.push(placement.column);
     if(mountOnly&&requested!==undefined)retained.push(requested);
     const indices=tableWindowIndices(first,end,retained,connectedSpans),key=indices.join(',');
     if(key===signature){for(const [row,entry] of rows)if(!entry.painted)paintRow(row,entry);return;}
