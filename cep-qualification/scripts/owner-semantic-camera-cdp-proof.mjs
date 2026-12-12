@@ -153,7 +153,7 @@ async function prepareCellBlockCopy(multiple){
  const ids=multiple?[p.id.cellSource,p.id.cellSource2]:[p.id.cellSource],row=p.find(ids[0]);
  if(!row)throw Error('CELL_BLOCK_SOURCE_MISSING');
  row.scrollIntoView({block:'start'});getSelection().removeAllRanges();p.a.selectBlocks(ids);p.root().focus({preventScroll:true});await p.frame();
- p.cellCopy={ids,html:ids.map(id=>p.a.findBlockRef(id).block.html)};
+ p.cellCopy={ids,html:ids.map(id=>p.a.findBlockRef(id).block.html)};delete p.root().dataset.clipboardReceipt;delete p.root().dataset.clipboardError;
 }
 async function prepareCellBlockDestination(){
  const p=window.__semanticCamera,e=await p.focus(p.id.cellDestination),c=p.caret();
@@ -166,7 +166,7 @@ async function prepareCellBlockDestination(){
 }
 async function checkCellBlockPaste(){
  const p=window.__semanticCamera,c=p.cellCopy;
- const added=await p.wait(()=>{const ref=p.a.findBlockRef(c.parentId),blocks=ref?.block?.children||[],newBlocks=blocks.filter(b=>!c.beforeIds.includes(b.id));return newBlocks.length>=c.ids.length?newBlocks:null;});
+ let added;try{added=await p.wait(()=>{if(p.root().dataset.clipboardReceipt?.includes('FAILED'))throw Error('PASTE_FAILED');const ref=p.a.findBlockRef(c.parentId),blocks=ref?.block?.children||[],newBlocks=blocks.filter(b=>!c.beforeIds.includes(b.id));return newBlocks.length>=c.ids.length?newBlocks:null;});}catch(error){throw Error('CELL_BLOCK_PASTE_COMPLETION:'+JSON.stringify({reason:String(error),expected:c.ids,actual:p.a.findBlockRef(c.parentId)?.block?.children?.map(b=>({id:b.id,len:b.html?.length})),receipt:p.root().dataset.clipboardReceipt,error:p.root().dataset.clipboardError,active:document.activeElement?.outerHTML?.slice(0,250),selection:p.a.selectedFragmentIdentity()}));}
  await p.frame();await new Promise(r=>setTimeout(r,250));await p.frame();
  const first=added.find(b=>b.html===c.html[0]),after=first&&p.leading(first.id),row=first&&p.find(first.id);
  const ownerKey=n=>JSON.stringify([n.id,n.className,n.closest('[data-structured-table]')?.getAttribute('data-structured-table')||null]);
@@ -261,7 +261,7 @@ export async function runSemanticCamera({run,call,navigate,chord,seedStructuredP
    if(id)await navigate(surface,id);else{if(surface==='sticky')await navigate('library',pair.library);if(surface==='manager')await navigate('shell','notes');noteId=(await run(noteGutterOpen,surface)).id;}
    const fixture=await run(installFixture,noteId,locale,scale);console.log('SEMANTIC_CAMERA_FIXTURE',JSON.stringify({surface,fixture}));
    for(const kind of ['para','code','cell']){await run(beginPaste,kind);await chord('v');console.log('PASS_SEMANTIC_CAMERA_PASTE',JSON.stringify({surface,...await run(endPaste)}));if(kind==='code'){await run(beginKeyboardFollow);for(let i=0;i<75;i++)await key('ArrowUp',38);console.log('PASS_SEMANTIC_CAMERA_KEYBOARD',JSON.stringify({surface,...await run(checkKeyboardFollow)}));await call('Input.insertText',{text:'CAMERA_TYPED_PROOF'});console.log('PASS_SEMANTIC_CAMERA_TYPING',JSON.stringify({surface,...await run(checkKeyboardTyping)}));}}
-   for(const multiple of [false,true]){await run(prepareCellBlockCopy,multiple);await chord('c');await new Promise(r=>setTimeout(r,150));await run(prepareCellBlockDestination);await chord('v');console.log('PASS_CELL_BLOCK_CAMERA',JSON.stringify({surface,...await run(checkCellBlockPaste)}));}
+   for(const multiple of [false,true]){await run(prepareCellBlockCopy,multiple);await chord('c');await run(async()=>{const p=window.__semanticCamera;await p.wait(()=>/WRITTEN|COMPLETED|FAILED/.test(p.root().dataset.clipboardReceipt||''));if(p.root().dataset.clipboardReceipt.includes('FAILED'))throw Error('CELL_BLOCK_COPY_FAILED:'+p.root().dataset.clipboardError);});await run(prepareCellBlockDestination);await chord('v');console.log('PASS_CELL_BLOCK_CAMERA',JSON.stringify({surface,...await run(checkCellBlockPaste)}));}
    await run(prepareCellBlockCopy,false);await chord('c');await new Promise(r=>setTimeout(r,150));await run(prepareSelectedCellBlockDestination);await chord('v');console.log('PASS_SELECTED_CELL_BLOCK_CAMERA',JSON.stringify({surface,...await run(checkSelectedCellBlockPaste)}));
    await run(focusMarkedCellSource);await markCell();await run(captureMarkedCellSource);await chord('c');console.log('PASS_MARKED_NATIVE_COPY',JSON.stringify({surface,...await run(confirmMarkedCellCopy)}));await run(focusMarkedCellDestination,true);await markCell();await run(captureMarkedCellDestination,true);await chord('v');console.log('PASS_MARKED_PROTECTED_CELL',JSON.stringify({surface,...await run(checkMarkedProtectedCell)}));await run(focusMarkedCellDestination);await markCell();await run(captureMarkedCellDestination);await chord('v');console.log('PASS_MARKED_CELL_CAMERA',JSON.stringify({surface,...await run(checkMarkedCellPaste)}));
    await run(prepareCreate);await key('Enter',13);console.log('PASS_SEMANTIC_CAMERA_CREATE',JSON.stringify({surface,...await run(checkCreate)}));
@@ -494,15 +494,14 @@ async function startOutsideTravel(){
 async function finishOutsideTravel(stage){
  const p=window.__semanticCamera,c=p.outside,t=p.outsideTravel;
  try{
-  await p.wait(()=>/COMPLETED|FAILED/.test(p.root().dataset.clipboardReceipt||''));await p.frame();
-  const receipt=p.root().dataset.clipboardReceipt;if(receipt!=='SYSTEM_CLIPBOARD_EVENT_COMPLETED')throw Error('OUTSIDE_CLIPBOARD_RECEIPT:'+receipt+':'+p.root().dataset.clipboardError);
+  if(stage==='delete'||stage==='duplicate')await p.wait(()=>p.a.workingRevision!==c.revision);else{await p.wait(()=>/COMPLETED|FAILED/.test(p.root().dataset.clipboardReceipt||''));const receipt=p.root().dataset.clipboardReceipt;if(receipt!=='SYSTEM_CLIPBOARD_EVENT_COMPLETED')throw Error('OUTSIDE_CLIPBOARD_RECEIPT:'+receipt+':'+p.root().dataset.clipboardError);}await p.frame();
   let anchor,ids=[],g;
-  if(stage==='tail'){
+  if(stage==='tail'||stage==='delete'){
    if(p.a.findBlockRef(c.tail)||p.a.workingRevision!==c.revision+1||p.a.selectedFragmentIdentity().count)throw Error('OUTSIDE_CUT_CANONICAL');
    anchor=c.prefix;const e=p.editable(anchor),w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);let last=null;while(w.nextNode())if(w.currentNode.nodeValue.trim())last=w.currentNode;
    const range=document.createRange(),n=last.nodeValue.trimEnd().length;range.setStart(last,n-1);range.setEnd(last,n);g=p.geometry(e,range.getBoundingClientRect());
   }else{
-   const blocks=p.a.snapshot().blocks,added=blocks.filter(b=>!c.beforeIds.includes(b.id)),source=c.original.find(b=>b.id===c.source),second=c.original.find(b=>b.id===c.second),at=blocks.findIndex(b=>b.id===c.dest);
+   const blocks=p.a.snapshot().blocks,added=blocks.filter(b=>!c.beforeIds.includes(b.id)),source=c.original.find(b=>b.id===(stage==='duplicate'?c.dest:c.source)),second=c.original.find(b=>b.id===c.second),at=blocks.findIndex(b=>b.id===c.dest);
    if(added.length!==c.ids.length||added[0].html!==source.html||added.length>1&&added[1].html!==second.html||blocks[at+1].id!==added[0].id||!p.a.findBlockRef(c.source)||added.some(b=>c.ids.includes(b.id)))throw Error('OUTSIDE_PASTE_CANONICAL:'+JSON.stringify({count:added.length,expected:c.ids.length,at,ids:added.map(b=>b.id)}));
    anchor=added[0].id;ids=added.map(b=>b.id);g=p.leading(anchor);
   }
@@ -520,11 +519,15 @@ async function finishOutsideTravel(stage){
   return result;
  }finally{t.stop();}
 }
-export async function runOutsideClipboardCamera({run,call,navigate,chord,click,seedStructuredPair,noteGutterOpen}){
+export async function runOutsideClipboardCamera({run,call,navigate,chord,click,seedStructuredPair,noteGutterOpen,actionsOnly=false}){
  const pair=await run(seedStructuredPair),surface=process.env.CEP_OWNER_ACK_SURFACE||'library',locale=surface==='learn'||surface==='manager'?'ar':'en',scale=surface==='learn'||surface==='manager'?1.25:1,width=surface==='learn'||surface==='quick'?900:1440,height=surface==='learn'||surface==='quick'?800:1000;
  await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
  let noteId=null;if(surface==='library'||surface==='learn')await navigate(surface,pair[surface]);else{if(surface==='manager')await navigate('shell','notes');else await navigate('library',pair.library);noteId=(await run(noteGutterOpen,surface)).id;}
  await run(installFixture,noteId,locale,scale,true);
+ if(actionsOnly){
+  await run(prepareOutsideCase,'tail',false);await run(startOutsideTravel);await call('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Delete',code:'Delete',windowsVirtualKeyCode:46});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Delete',code:'Delete',windowsVirtualKeyCode:46});console.log('PASS_OUTSIDE_DELETE',JSON.stringify({surface,...await run(finishOutsideTravel,'delete')}));
+  await run(prepareOutsideCase,'single',false);await run(prepareOutsidePaste,false);await run(async()=>{const p=window.__semanticCamera,c=p.outside,e=p.editable(c.dest);p.a.clearSelection();e.focus({preventScroll:true});const r=document.createRange();r.selectNodeContents(e);r.collapse(true);getSelection().removeAllRanges();getSelection().addRange(r);await p.frame();c.revision=p.a.workingRevision;});await run(startOutsideTravel);await chord('d');console.log('PASS_OUTSIDE_DUPLICATE',JSON.stringify({surface,...await run(finishOutsideTravel,'duplicate')}));return;
+ }
  const failures=[];
  for(const [kind,contextual] of [['tail',false],['single',false],['multi',true]]){
   try{

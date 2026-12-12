@@ -1874,8 +1874,8 @@
     },
     {
       "path": "scripts/owner-residual-ui-cdp-proof.mjs",
-      "blob": "e775369993b62c02f88448c900334a774a7a8436",
-      "size": 19701
+      "blob": "edbef35ed047fb671168443f35b18b243c48bb7a",
+      "size": 19806
     },
     {
       "path": "scripts/owner-scenario-slots-cdp-proof.mjs",
@@ -1884,8 +1884,8 @@
     },
     {
       "path": "scripts/owner-semantic-camera-cdp-proof.mjs",
-      "blob": "d2b009378c7dc80b68fe820920e2c8962ebdf6ed",
-      "size": 71656
+      "blob": "c51898496c778d48d65f436d92cf8dfec8de650e",
+      "size": 73583
     },
     {
       "path": "scripts/owner-spatial-ack-cdp-proof.mjs",
@@ -4189,8 +4189,8 @@
     },
     {
       "path": "ues-mounted-proof.mjs",
-      "blob": "6a94607a977790e5c59000fa2b901cf6e7648607",
-      "size": 4312
+      "blob": "16ce9d800fcbea18a710ce2f1beeb5868248d33d",
+      "size": 4399
     },
     {
       "path": "scripts/owner-cell-edit-camera-cdp-proof.mjs",

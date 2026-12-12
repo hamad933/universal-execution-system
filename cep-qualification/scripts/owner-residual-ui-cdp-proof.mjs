@@ -154,7 +154,7 @@ export async function runResidualUI({run,call,target,caseName}){
   for(let i=0;i<2;i++){await chord('v');log('PASS_RESIDUAL_MAP_COPY',await run(visualMapFinish,i));}
   return;
  }
- if(caseName==='outside-camera-regression')return runOutsideClipboardCamera({run,call,navigate,chord,click,seedStructuredPair,noteGutterOpen});
+ if(['outside-camera-regression','outside-camera-structural-actions'].includes(caseName))return runOutsideClipboardCamera({run,call,navigate,chord,click,seedStructuredPair,noteGutterOpen,actionsOnly:caseName==='outside-camera-structural-actions'});
  if(caseName==='cut-camera-boundary-fallback')return runCutBoundaryFallback({run,call,navigate,chord,seedStructuredPair,noteGutterOpen});
  if(['cut-camera','cut-camera-notes','cut-camera-quick','cut-camera-sticky-parity','cut-camera-sticky-range'].includes(caseName))return runCutCamera({run,call,navigate,chord,click,seedStructuredPair,noteGutterOpen,notesOnly:caseName==='cut-camera-notes',quickOnly:caseName==='cut-camera-quick',stickyParity:caseName==='cut-camera-sticky-parity'||caseName==='cut-camera-sticky-range',stickyRangeOnly:caseName==='cut-camera-sticky-range'});
  if(caseName==='cell-edit-camera')return runCellEditCamera({run,call,navigate,seedStructuredPair,noteGutterOpen});
