@@ -509,8 +509,8 @@
     },
     {
       "path": "dist/foundation/extensions.css",
-      "blob": "64eebd986b3411ae2cc4bfbf90aa128634abc506",
-      "size": 119081
+      "blob": "8deac78b02bffdb244dd920d76b4559131344b2d",
+      "size": 119196
     },
     {
       "path": "dist/foundation/global/anchored-overlay.js",
@@ -719,8 +719,8 @@
     },
     {
       "path": "dist/foundation/global/viewport-intent.js",
-      "blob": "b67ee6db4145810c58a3b1f72b352782dd8e9a0a",
-      "size": 35364
+      "blob": "cdbcf035d59bee4013cf24b553f31d0ff101d3b3",
+      "size": 36064
     },
     {
       "path": "dist/foundation/global/workspace-host-kernel.js",
@@ -999,8 +999,8 @@
     },
     {
       "path": "dist/foundation/structured/action-surfaces/canonical-block-menu.js",
-      "blob": "82a0e1800980c8888e19ae4fa02f725e0b4fc213",
-      "size": 18101
+      "blob": "60589c1f0c3691d5d1209e341779bd0832922d3b",
+      "size": 18474
     },
     {
       "path": "dist/foundation/structured/action-surfaces/presentation-host.js",
@@ -1049,8 +1049,8 @@
     },
     {
       "path": "dist/foundation/structured/clipboard-intent.js",
-      "blob": "7013228d0c7afa44e3aa8b4fadca3b6a7c7e738e",
-      "size": 4299
+      "blob": "83d749450180aec2aea85dcb59699638b8f6631f",
+      "size": 4624
     },
     {
       "path": "dist/foundation/structured/clipboard-owner.js",
@@ -1159,8 +1159,8 @@
     },
     {
       "path": "dist/foundation/structured/presentation-bridge.js",
-      "blob": "73a3c021783d77e7a6a14cef3d97187ebb40ff81",
-      "size": 56021
+      "blob": "8bdc7f2e4c67c17ad591b9268dbfecade113aeb2",
+      "size": 62110
     },
     {
       "path": "dist/foundation/structured/read-inspection.js",
@@ -1209,8 +1209,8 @@
     },
     {
       "path": "dist/foundation/structured/surface-host.js",
-      "blob": "add7a9f8a1c50875d6ba278ce284da7a31120591",
-      "size": 68244
+      "blob": "cb912b6359ff46455a313415606648ecc321d8dc",
+      "size": 68317
     },
     {
       "path": "dist/foundation/structured/table-analysis.js",
@@ -1229,8 +1229,8 @@
     },
     {
       "path": "dist/foundation/structured/table-presentation.js",
-      "blob": "04a5445692daf930700cd4f78450e4b7ca597b76",
-      "size": 118263
+      "blob": "3a5525505b52ef4dc622d63dffa50545cf3df2c4",
+      "size": 118383
     },
     {
       "path": "dist/foundation/structured/table-row-window.js",
@@ -1259,8 +1259,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "1f9495ee919a50c2b818bb8c1b5fc767da2f0aa0",
-      "size": 155019
+      "blob": "39c5732540b272be9536dd9997d4305836abd265",
+      "size": 157518
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -1269,8 +1269,8 @@
     },
     {
       "path": "dist/foundation/structured/viewport-anchor.js",
-      "blob": "9b8f7e22f0425027d875f6a273c4100a9a79c115",
-      "size": 12706
+      "blob": "16848e7020575cc42abad81ca8f752695bc11cef",
+      "size": 14465
     },
     {
       "path": "dist/foundation/timeline/replay-host.js",
@@ -2874,8 +2874,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/extensions.css",
-      "blob": "64eebd986b3411ae2cc4bfbf90aa128634abc506",
-      "size": 119081
+      "blob": "8deac78b02bffdb244dd920d76b4559131344b2d",
+      "size": 119196
     },
     {
       "path": "stack/native-typescript/foundation/global/anchored-overlay.ts",
@@ -3084,8 +3084,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
-      "blob": "4769d89e829c3b55d2a8731fe8e5e960000e82ba",
-      "size": 35364
+      "blob": "7678b7869b0ec62bf988db7f07d16aa7e1494b6d",
+      "size": 36064
     },
     {
       "path": "stack/native-typescript/foundation/global/workspace-host-kernel.ts",
@@ -3374,8 +3374,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/action-surfaces/canonical-block-menu.ts",
-      "blob": "1792620cc82841c8b9c2d3026931d80c257088be",
-      "size": 18101
+      "blob": "b762e8f97d10357910c640acd9f82b759b884c46",
+      "size": 18474
     },
     {
       "path": "stack/native-typescript/foundation/structured/action-surfaces/presentation-host.ts",
@@ -3424,8 +3424,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/clipboard-intent.ts",
-      "blob": "acfa553b42830989d4a2e5f965c8fa88d1312f0f",
-      "size": 4359
+      "blob": "c527cd5f85ee8115ce2ae2e5ac17c3307b7c6367",
+      "size": 4684
     },
     {
       "path": "stack/native-typescript/foundation/structured/clipboard-owner.ts",
@@ -3534,8 +3534,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/presentation-bridge.ts",
-      "blob": "9bbf666618d01597d32402ec7d19614a0fd7ddee",
-      "size": 56317
+      "blob": "1cd24c6404d6bd67d225c28499f9c15c65e3de82",
+      "size": 62406
     },
     {
       "path": "stack/native-typescript/foundation/structured/read-inspection.ts",
@@ -3584,8 +3584,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/surface-host.ts",
-      "blob": "05d7b3950790cd26cf2186bc63add8601100adc3",
-      "size": 68455
+      "blob": "c18f8cad0703e8a41c372881913c7e7d0aa8c0b5",
+      "size": 68528
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-analysis.ts",
@@ -3604,8 +3604,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-presentation.ts",
-      "blob": "528cab052bb0fae0053b768ec49541c88acd5a02",
-      "size": 118956
+      "blob": "2dfb145064d0290ea49c42a2d9d352ba02817fa3",
+      "size": 119076
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-row-window.ts",
@@ -3634,8 +3634,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "663bde13954de2eb2f524383f84de0be8573819b",
-      "size": 156840
+      "blob": "8369d4516f80c1aebe3b219b30569f5e698a9f0d",
+      "size": 159339
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",
@@ -3649,8 +3649,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/viewport-anchor.ts",
-      "blob": "b6c5cf3e36cf543cb26e8665312b55e7a46539d7",
-      "size": 12782
+      "blob": "8a35aeb1948c49b83cfb5e600aa1c7a497f4daa1",
+      "size": 14541
     },
     {
       "path": "stack/native-typescript/foundation/timeline/replay-host.ts",
@@ -4325,6 +4325,27 @@
   },
   "outsideCameraRegression": {
     "productBaseline": "0e321736b4352055c0d5cf228c2ed0cb3e74788e",
-    "scope": "Outside-table cut predecessor and measured-paint long/multi native/contextual paste; per-write travel + durable provider oracle"
+    "scope": "Outside-table cut predecessor and measured-paint long/multi native/contextual paste; per-write travel + durable provider oracle",
+    "privateCandidate": "37f1cdf125bda5fdc234299efb6dabcec436afd1",
+    "changedProductPaths": [
+      "stack/native-typescript/foundation/global/viewport-intent.ts",
+      "dist/foundation/global/viewport-intent.js",
+      "stack/native-typescript/foundation/structured/viewport-anchor.ts",
+      "dist/foundation/structured/viewport-anchor.js",
+      "stack/native-typescript/foundation/structured/clipboard-intent.ts",
+      "dist/foundation/structured/clipboard-intent.js",
+      "stack/native-typescript/foundation/extensions.css",
+      "dist/foundation/extensions.css",
+      "stack/native-typescript/foundation/structured/presentation-bridge.ts",
+      "dist/foundation/structured/presentation-bridge.js",
+      "stack/native-typescript/foundation/structured/surface-host.ts",
+      "dist/foundation/structured/surface-host.js",
+      "stack/native-typescript/foundation/structured/unified-editor.ts",
+      "dist/foundation/structured/unified-editor.js",
+      "stack/native-typescript/foundation/structured/action-surfaces/canonical-block-menu.ts",
+      "dist/foundation/structured/action-surfaces/canonical-block-menu.js",
+      "stack/native-typescript/foundation/structured/table-presentation.ts",
+      "dist/foundation/structured/table-presentation.js"
+    ]
   }
 }

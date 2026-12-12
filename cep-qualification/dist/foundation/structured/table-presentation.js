@@ -418,8 +418,9 @@ export function bindStructuredTables(root            ,{signal,lookup,path,reveal
               selections.set(tableId,{ids:new Set(ids),anchor:state.anchor,active:state.active,kind:state.kind});projectSelection(updated);
               const pos=geometry(fresh).position(state.active),viewport=updated.querySelector(':scope > .structured-table-viewport');
               if(pos&&!domCell(updated,state.active)){viewport?.dispatchEvent(new CustomEvent('structured-table-reveal-row',{detail:{index:pos.row}}));viewport?.dispatchEvent(new CustomEvent('structured-table-reveal-column',{detail:{index:pos.column}}));}
-              const focus=domCell(updated,state.active);focus?.focus({preventScroll:true});if(focus){const contentId=fresh.children?.find(cell=>cell.id===state.active)?.children?.[0]?.id,content=contentId&&focus.querySelector('[data-structured-block-id="'+CSS.escape(contentId)+'"]');settleEditorBlockPasteViewport(cutViewport,content||focus);}
+              const focus=domCell(updated,state.active);focus?.focus({preventScroll:true});if(focus){const contentId=fresh.children?.find(cell=>cell.id===state.active)?.children?.[0]?.id,content=contentId&&focus.querySelector('[data-structured-block-id="'+CSS.escape(contentId)+'"]');return settleEditorBlockPasteViewport(cutViewport,content||focus);}
             }}
+            return retainFocus?false:'superseded';
           });
         }
         if(gesture===tableClipboardGesture)root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_EVENT_COMPLETED';
@@ -491,9 +492,10 @@ export function bindStructuredTables(root            ,{signal,lookup,path,reveal
               const inserted=contentId&&focus.querySelector             ('[data-structured-block-id="'+CSS.escape(contentId)+'"]');
               // Retain the structural cell selection, but reveal the actual
               // pasted content's leading edge instead of fitting the whole cell.
-              settleEditorBlockPasteViewport(pasteViewport,inserted||focus,{realizedPort:realized?viewport:null});
+              return settleEditorBlockPasteViewport(pasteViewport,inserted||focus,{realizedPort:realized?viewport:null});
             }
           }
+          return retainSelection?false:'superseded';
         });
         if(gesture===tableClipboardGesture)root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_EVENT_COMPLETED';if(event)settleStructuredPaste(event,result);return result;
       }catch(error){return fail(error);}};

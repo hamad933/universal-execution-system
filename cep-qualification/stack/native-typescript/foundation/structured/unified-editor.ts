@@ -12,7 +12,8 @@ import {revealStructuredTablePath,resolveStructuredTablePath} from './table-row-
 import {setLegacyBlocks} from './legacy-document-projection.js';
 import {executeStructuredSelectionAction} from './action-surfaces/selection-action.js';
 import {inlineText,inlineOffset,inlinePoint,ensureInlineCaret} from './inline-position.js';
-import {captureEditorViewport,captureEditorRenderViewport,editorViewportMoved,restoreEditorViewport,restoreEditorRenderViewport,settleEditorBlockPasteViewport,captureStructuredCutBoundary,settleStructuredCutBoundary} from './viewport-anchor.js';
+import {captureEditorViewport,captureEditorRenderViewport,editorViewportMoved,restoreEditorViewport,restoreEditorRenderViewport,settleEditorBlockPasteViewport,captureStructuredCutBoundary,commitStructuredCutBoundary,cancelStructuredCutBoundary,settleStructuredCutBoundary} from './viewport-anchor.js';
+import {disposeStructuredMeasuredPaint} from './presentation-bridge.js';
 import {toggleTitleMarkup} from './rich-content.js';
 import {mountCanonicalBlockMenu} from './action-surfaces/canonical-block-menu.js';
 import {renderTextSelectionToolbar,renderTextSelectionColorSwatches,StructuredActionSurfacePresentationHost} from './action-surfaces/presentation-host.js';
@@ -35,12 +36,13 @@ function escapeAttribute(value){return String(value??'').replace(/[&<>"]/g,char=
 /** Follow one committed creation, across actual layout settlement. This is
  * deliberately not a permanent scroll follower: newer input, selection,
  * activation, revision or focus cancels it, and all observers are bounded. */
-function settleStructuredCreationCamera(root,adapter,block,{current,focusId=block.type==='table'?block.children?.[0]?.children?.[0]?.id||block.id:block.id,focusOffset=0,immediate=false,focus=true}){
+function settleStructuredCreationCamera(root,adapter,block,{current,focusId=block.type==='table'?block.children?.[0]?.children?.[0]?.id||block.id:block.id,focusOffset=0,immediate=false,focus=true,clipboard=false,onPresentation=null}){
   const doc=root.ownerDocument,win=doc.defaultView,initialFocus=doc.activeElement;
   const findRow=id=>Array.from(root.querySelectorAll('[data-structured-block-id="'+CSS.escape(id)+'"]')).find(row=>(row.closest('[data-unified-editor],[data-structured-surface-owner]')||root)===root);
   const ownEditable=row=>row&&Array.from(row.querySelectorAll('[contenteditable=true][data-structured-editable],[contenteditable=true][data-editable-block]')).find(e=>e.closest('[data-structured-block-id]')===row);
   let focusTarget=null,waitingImage=null,stopWatch=null,needsGeometryFrame=false,pass=0;
-  let operation=activeStructuralViewportMutation(root);
+  let operation=activeStructuralViewportMutation(root),presentationState='pending';
+  const report=shown=>{presentationState=shown?'settled':'pending';onPresentation?.(presentationState);};
   const logicalCurrent=()=>{
     if(!current())return false;
     const active=doc.activeElement,selection=doc.getSelection();
@@ -112,7 +114,7 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
     };
     let inserted=findRow(block.id);
     if(!inserted)inserted=realize(block.id);
-    if(!inserted||!activeCurrent())return null;
+    if(!inserted||!activeCurrent()){report(false);return null;}
     let focusRow=focusId===block.id?inserted:findRow(focusId);
     if(!focusRow&&focusId!==block.id)focusRow=realize(focusId);
     const editable=ownEditable(focusRow);
@@ -127,7 +129,7 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       }
     }
     if(focus&&editable&&doc.activeElement===editable){
-      if(!editorCaretVisible(editable))reveal(editable,{caret:true});
+      report(editorCaretVisible(editable)||reveal(editable,{caret:true}));
       return editable;
     }
     const imageFrame=block.type==='image'?inserted.querySelector('.structured-image-frame'):null;
@@ -146,11 +148,10 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
         image.loading='eager';
       }
       const bounds=imageFrame.getBoundingClientRect();
-      if(bounds.width>0&&bounds.height>0)reveal(imageFrame,{imageLead:true});
-      else reveal(inserted,{blockStart:true});
+      report(bounds.width>0&&bounds.height>0?reveal(imageFrame,{imageLead:true}):reveal(inserted,{blockStart:true,semanticBlock:clipboard}));
       return imageFrame;
     }
-    reveal(inserted,{blockStart:true,margin:0});
+    report(reveal(inserted,{blockStart:true,semanticBlock:clipboard,margin:clipboard?undefined:0}));
     return inserted;
   };
   const watch=()=>{
@@ -200,11 +201,25 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
     win.addEventListener('resize',schedule,options);
     // A bounded lifecycle, not a fixed frame-count assumption. Late image
     // decode may rearm only with a current operation or one fresh, owned late lease.
-    timer=win.setTimeout(stop,1800);
+    timer=win.setTimeout(()=>{if(onPresentation&&logicalCurrent()&&presentationState!=='settled')onPresentation('failed');stop();},1800);
     schedule();
   };
   if(immediate)settle();
   watch();
+}
+function beginClipboardCamera(root,adapter,viewport,origin){
+ if(!viewport||editorViewportMoved(viewport))return null;
+ return beginStructuralViewportMutation(root,adapter,'paste',origin||null);
+}
+function settleOwnedClipboardPaste(root,adapter,operation,id,current){
+ if(!operation||activeStructuralViewportMutation(root)!==operation||!current())return 'superseded';
+ const block=adapter.findBlockRef(id)?.block;if(!block)return false;
+ root.focus({preventScroll:true});
+ let initial='pending',returned=false;
+ const report=state=>{initial=state;if(returned&&current())settleClipboardPresentation(root,()=>state==='settled'?true:state==='failed'?false:state);};
+ settleStructuredCreationCamera(root,adapter,block,{current,immediate:true,focus:false,clipboard:true,onPresentation:report});
+ returned=true;
+ return initial==='settled'?true:initial==='failed'?false:initial;
 }
 async function writeStructuredClipboardCopy(root,projection){
   root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_PENDING';delete root.dataset.clipboardError;
@@ -322,9 +337,9 @@ export class UnifiedEditor {
   }
   _restoreClipboardCaret(blockId:string,offset:number,selectionRange:any=null,reveal=true){
     const editable=Array.from(this.root?.querySelectorAll<HTMLElement>(`[data-block-id="${CSS.escape(blockId)}"] [data-structured-editable], [data-block-id="${CSS.escape(blockId)}"] [data-editable-block]`)||[]).find(element=>element.closest('[data-block-id]')?.getAttribute('data-block-id')===blockId);
-    if(!editable){const row=this.root?.querySelector('[data-structured-block-id="'+CSS.escape(blockId)+'"]');if(row&&reveal)revealViewportTarget(row,{scope:this.root});return;}editable.focus({preventScroll:true});
-    if(selectionRange&&Number.isInteger(selectionRange.anchorOffset)&&Number.isInteger(selectionRange.focusOffset)){const projected=this.adapter.selectionDOMBridge.projectInlineRange({blockId,anchorOffset:selectionRange.anchorOffset,focusOffset:selectionRange.focusOffset},{resolveEditable:()=>editable,surfaceRoot:this.root});if(projected){const selection=editable.ownerDocument.defaultView.getSelection(),backward=selectionRange.anchorOffset>selectionRange.focusOffset;selection.setBaseAndExtent(backward?projected.endContainer:projected.startContainer,backward?projected.endOffset:projected.startOffset,backward?projected.startContainer:projected.endContainer,backward?projected.startOffset:projected.endOffset);if(reveal)revealEditorCaret(this.root);return;}}
-    ensureInlineCaret(editable);const doc=editable.ownerDocument,point=inlinePoint(editable,offset),range=doc.createRange();range.setStart(point.node,point.offset);range.collapse(true);const selection=doc.defaultView?.getSelection();selection?.removeAllRanges();selection?.addRange(range);if(reveal)revealEditorCaret(this.root);
+    if(!editable){const row=this.root?.querySelector('[data-structured-block-id="'+CSS.escape(blockId)+'"]');return row&&reveal?revealViewportTarget(row,{scope:this.root}):!reveal;}editable.focus({preventScroll:true});
+    if(selectionRange&&Number.isInteger(selectionRange.anchorOffset)&&Number.isInteger(selectionRange.focusOffset)){const projected=this.adapter.selectionDOMBridge.projectInlineRange({blockId,anchorOffset:selectionRange.anchorOffset,focusOffset:selectionRange.focusOffset},{resolveEditable:()=>editable,surfaceRoot:this.root});if(projected){const selection=editable.ownerDocument.defaultView.getSelection(),backward=selectionRange.anchorOffset>selectionRange.focusOffset;selection.setBaseAndExtent(backward?projected.endContainer:projected.startContainer,backward?projected.endOffset:projected.startOffset,backward?projected.startContainer:projected.endContainer,backward?projected.startOffset:projected.endOffset);return !reveal||revealEditorCaret(this.root);}}
+    ensureInlineCaret(editable);const doc=editable.ownerDocument,point=inlinePoint(editable,offset),range=doc.createRange();range.setStart(point.node,point.offset);range.collapse(true);const selection=doc.defaultView?.getSelection();selection?.removeAllRanges();selection?.addRange(range);return !reveal||revealEditorCaret(this.root);
   }
   _bindCanonicalContent(root:HTMLElement,host){
     const bindingIdentity=JSON.stringify([this.adapter.identity().id,this.adapter.transactionOwner.activeDocumentGeneration]);
@@ -484,13 +499,15 @@ export class UnifiedEditor {
       const asChild=target.block.type==='code'||target.block.type==='toggle';
       const gap={kind:'gap' as const,parentId:asChild?blockId:target.parent?.id??null,index:asChild?(target.block.children?.length||0):target.index+1,depth:target.depth+(asChild?1:0)};
       const policy=this.adapter.richContentOwner.sanitizationPolicy;
-      const result=this.adapter.pastePortableRich({kind:policy.portableKind,version:policy.portableVersion,blocks},gap,{mode:'edit'});
-      const moved=viewport&&editorViewportMoved(viewport);
+      const camera=beginClipboardCamera(root,this.adapter,viewport,blockId);
+      let result;try{result=await this.adapter.pastePortableRich({kind:policy.portableKind,version:policy.portableVersion,blocks},gap,{mode:'edit',current});}catch(error){finishStructuralViewportMutation(camera);throw error;}
+      const owned=viewport&&!editorViewportMoved(viewport)&&result.presentationCurrent!==false?commitStructuralViewportMutation(camera,result.inserted[0]):null;
+      if(!owned)finishStructuralViewportMutation(camera);
+      const revision=this.adapter.workingRevision,live=()=>sameMountedEditor(activation)&&gesture===clipboardGeneration&&this.adapter.workingRevision===revision&&viewportIntentEpoch(root.ownerDocument)===viewport?.intentEpoch;
       settleClipboardPresentation(root,()=>{
+        if(!sameMountedEditor(activation))return 'superseded';
         this._syncState(result.inserted[0]);this.render();
-        let inserted=uiQuery(`[data-block-id="${CSS.escape(result.inserted[0])}"]`,root);
-        if(viewport&&!moved&&!inserted){revealStructuredTablePath(root,this.adapter.structurePath(result.inserted[0]));inserted=uiQuery(`[data-block-id="${CSS.escape(result.inserted[0])}"]`,root);}
-        if(viewport&&!moved&&inserted)settleEditorBlockPasteViewport(viewport,inserted);
+        return settleOwnedClipboardPaste(root,this.adapter,owned,result.inserted[0],live);
       });
       root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_EVENT_COMPLETED';
       return {ok:true,inserted:result.inserted,createdIdentities:result.createdIdentities,movedIdentities:result.movedIdentities};
@@ -655,10 +672,11 @@ export class UnifiedEditor {
         if(!hasStructuredNativeCustody(projection,receipt)||!clipboardBindingCurrent(gesture,before,activation,active,{cut:true})||JSON.stringify(this.adapter.selectedFragmentIdentity())!==selectionKey)throw Error('STRUCTURED_CUT_TARGET_CHANGED');
         root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_PENDING';
         const boundary=captureStructuredCutBoundary(this.adapter,root,projection.canonicalPayload.blocks);
-        await this.adapter.clipboardOwner.completeSystemCut(projection,receipt,{mode:'edit',current:()=>clipboardBindingCurrent(gesture,before,activation,active,{cut:true})&&JSON.stringify(this.adapter.selectedFragmentIdentity())===selectionKey});
+        try{await this.adapter.clipboardOwner.completeSystemCut(projection,receipt,{mode:'edit',current:()=>clipboardBindingCurrent(gesture,before,activation,active,{cut:true})&&JSON.stringify(this.adapter.selectedFragmentIdentity())===selectionKey});}catch(error){cancelStructuredCutBoundary(boundary);throw error;}
+        commitStructuredCutBoundary(boundary,this.adapter);
         cutGap=sourceGap?{documentId:before.documentId,activation,revision:this.adapter.transactionDescriptor().workingRevision,target:sourceGap}:null;
         const retainFocus=sameMountedEditor(activation)&&gesture===clipboardGeneration;
-        settleClipboardPresentation(root,()=>{if(sameMountedEditor(activation)){this._syncState(boundary.anchorIds[0]||undefined);this.render();if(retainFocus)settleStructuredCutBoundary(boundary,this.adapter,root,id=>revealStructuredTablePath(root,this.adapter.structurePath(id)));}});
+        settleClipboardPresentation(root,()=>{if(!sameMountedEditor(activation))return 'superseded';this._syncState(boundary.anchorIds[0]||undefined);this.render();return retainFocus&&viewportIntentEpoch(root.ownerDocument)===boundary.viewport.intentEpoch?settleStructuredCutBoundary(boundary,this.adapter,root,id=>revealStructuredTablePath(root,this.adapter.structurePath(id))):'superseded';});
         if(gesture===clipboardGeneration)root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_EVENT_COMPLETED';
       }).catch(error=>{if(cut)this.adapter.clipboardOwner.abandonSystemCut(projection);if(gesture!==clipboardGeneration)return;root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_FAILED';root.dataset.clipboardError=String(error?.code||error?.message||error);root.ownerDocument.defaultView?.CEPFoundation?.workspace?.status(root.dataset.clipboardError,'error');});
       return true;
@@ -708,11 +726,16 @@ export class UnifiedEditor {
           const selectedRow=last&&root.querySelector('[data-structured-block-id="'+CSS.escape(last)+'"]');
           const cameraTarget=selectedRow?.closest('[data-table-cell],[data-table-cell-scope]')?selectedRow:active;
           const viewport=cameraTarget instanceof HTMLElement&&root.contains(cameraTarget)?captureEditorViewport(cameraTarget,root):null;
-          const apply=payload=>{if(!current())throw Error('IMAGE_INSERT_TARGET_CHANGED');if(!payload.blocks?.length)throw Error('EMPTY_CLIPBOARD_FRAGMENT');const result=this.adapter.pastePortableRich(payload,target,{mode:'edit',current,reuseSettledMove:true});const finish=result=>{
+          const apply=payload=>{if(!current())throw Error('IMAGE_INSERT_TARGET_CHANGED');if(!payload.blocks?.length)throw Error('EMPTY_CLIPBOARD_FRAGMENT');
+            const camera=beginClipboardCamera(root,this.adapter,viewport,last||target.parentId);let result;
+            try{result=this.adapter.pastePortableRich(payload,target,{mode:'edit',current,reuseSettledMove:true});}catch(error){finishStructuralViewportMutation(camera);throw error;}
+            const finish=result=>{
             const retainFocus=result.presentationCurrent!==false&&sameMountedEditor(activation)&&gesture===clipboardGeneration&&viewport&&!editorViewportMoved(viewport);
-            settleClipboardPresentation(root,()=>{if(sameMountedEditor(activation)){this._syncState(result.presentationCurrent===false?null:result.inserted[0]);this.render();let first=root.querySelector('[data-structured-block-id="'+CSS.escape(result.inserted[0])+'"]');if(retainFocus&&viewportIntentEpoch(root.ownerDocument)===viewport.intentEpoch){if(!first){revealStructuredTablePath(root,this.adapter.structurePath(result.inserted[0]));first=root.querySelector('[data-structured-block-id="'+CSS.escape(result.inserted[0])+'"]');}if(first instanceof HTMLElement){root.focus({preventScroll:true});settleEditorBlockPasteViewport(viewport,first);}}}});
+            const owned=retainFocus?commitStructuralViewportMutation(camera,result.inserted[0]):null;if(!owned)finishStructuralViewportMutation(camera);
+            const revision=this.adapter.workingRevision,live=()=>sameMountedEditor(activation)&&gesture===clipboardGeneration&&this.adapter.workingRevision===revision&&viewportIntentEpoch(root.ownerDocument)===viewport?.intentEpoch;
+            settleClipboardPresentation(root,()=>{if(!sameMountedEditor(activation))return 'superseded';this._syncState(result.presentationCurrent===false?null:result.inserted[0]);this.render();return settleOwnedClipboardPaste(root,this.adapter,owned,result.inserted[0],live);});
             if(gesture===clipboardGeneration){cutGap=null;root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_EVENT_COMPLETED';}
-            settleStructuredPaste(event,{ok:true,inserted:result.inserted,createdIdentities:result.createdIdentities,movedIdentities:result.movedIdentities});};if(result?.then){root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_PENDING';void result.then(finish).catch(fail);}else finish(result);};
+            settleStructuredPaste(event,{ok:true,inserted:result.inserted,createdIdentities:result.createdIdentities,movedIdentities:result.movedIdentities});};if(result?.then){root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_PENDING';void result.then(finish).catch(error=>{finishStructuralViewportMutation(camera);fail(error);});}else finish(result);};
           const applyPortable=payload=>{if(!current())throw Error('IMAGE_INSERT_TARGET_CHANGED');if(payload?.kind!==policy.portableKind||payload?.version!==policy.portableVersion||!Array.isArray(payload.blocks)||!payload.blocks.length)throw Error('INVALID_PORTABLE_MOVE');if(payload.source?.blockBoundary===false){if(Object.hasOwn(payload.source||{},'moveToken'))throw Error('INVALID_PORTABLE_MOVE');external();return;}let images=false;this.adapter.treeKernel.walk(payload.blocks,item=>{if(item?.type==='image')images=true;});if(images){root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_PENDING';void confirmClipboardAssets(payload.blocks,{html,document:root.ownerDocument,current}).then(()=>apply(payload)).catch(fail);}else apply(payload);};
           const doc=root.ownerDocument,sanitize=value=>this.adapter.richContentOwner.sanitizeInline(value).html;
           const plainBlock=value=>({id:crypto.randomUUID(),type:'paragraph',html:sanitize(escapeAttribute(normalizeStructuredClipboardText(value)).replace(/\n/g,'<br>'))});
@@ -792,7 +815,7 @@ export class UnifiedEditor {
               const native=compatible?this.adapter.richContentOwner.authoredCodeAnnotationsFromPortable(portable,text,{unmatched:null}):null;
               imported=native??(systemHtml?this.adapter.richContentOwner.authoredCodeAnnotationsFromHTML(systemHtml,text,{document:root.ownerDocument}):[]);
             }
-            const replaced=replaceCodeRangeWithAnnotations(block.annotations,String(block.codeText??block.html??''),start,end,text,imported),result=host.updateContent(blockId,replaced,{readonlyProjection:true});if(result?.ok!==true)throw Error(result?.code||'STRUCTURED_PASTE_NOT_COMMITTED');settleClipboardPresentation(root,()=>{const retain=!editorViewportMoved(viewport);this._syncState(blockId);this.render();if(retain&&viewportIntentEpoch(root.ownerDocument)===viewport.intentEpoch)this._restoreClipboardCaret(blockId,start+text.length);});root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_EVENT_COMPLETED';settleStructuredPaste(event,{ok:true,changed:result.changed,blockId});return;
+            const replaced=replaceCodeRangeWithAnnotations(block.annotations,String(block.codeText??block.html??''),start,end,text,imported),result=host.updateContent(blockId,replaced,{readonlyProjection:true});if(result?.ok!==true)throw Error(result?.code||'STRUCTURED_PASTE_NOT_COMMITTED');settleClipboardPresentation(root,()=>{const retain=!editorViewportMoved(viewport);this._syncState(blockId);this.render();return retain&&viewportIntentEpoch(root.ownerDocument)===viewport.intentEpoch?this._restoreClipboardCaret(blockId,start+text.length):'superseded';});root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_EVENT_COMPLETED';settleStructuredPaste(event,{ok:true,changed:result.changed,blockId});return;
           }
           const toggle=block.type==='toggle';
           const inline:{html?:string}={};
@@ -812,7 +835,7 @@ export class UnifiedEditor {
 
           const applyInline=(safe)=>{
           if(!safe){emptyPaste();return;}
-          const source=toggle?toggleTitleMarkup(block):String(block.html??''),canonical=this.adapter.richContentOwner.replaceInlineSelection(source,{start,end},safe,{document:root.ownerDocument,preserveSingleBreak:toggle}),result=host.updateContent(blockId,toggle?{title:plainAt(canonical.html),titleHtml:canonical.html}:{html:canonical.html},{readonlyProjection:true});if(result?.ok!==true)throw Error(result?.code||'STRUCTURED_PASTE_NOT_COMMITTED');settleClipboardPresentation(root,()=>{const retain=!editorViewportMoved(viewport);this._syncState(blockId);this.render();if(retain&&viewportIntentEpoch(root.ownerDocument)===viewport.intentEpoch)this._restoreClipboardCaret(blockId,start+plainAt(safe).length);});root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_EVENT_COMPLETED';settleStructuredPaste(event,{ok:true,changed:result.changed,blockId});return;
+          const source=toggle?toggleTitleMarkup(block):String(block.html??''),canonical=this.adapter.richContentOwner.replaceInlineSelection(source,{start,end},safe,{document:root.ownerDocument,preserveSingleBreak:toggle}),result=host.updateContent(blockId,toggle?{title:plainAt(canonical.html),titleHtml:canonical.html}:{html:canonical.html},{readonlyProjection:true});if(result?.ok!==true)throw Error(result?.code||'STRUCTURED_PASTE_NOT_COMMITTED');settleClipboardPresentation(root,()=>{const retain=!editorViewportMoved(viewport);this._syncState(blockId);this.render();return retain&&viewportIntentEpoch(root.ownerDocument)===viewport.intentEpoch?this._restoreClipboardCaret(blockId,start+plainAt(safe).length):'superseded';});root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_EVENT_COMPLETED';settleStructuredPaste(event,{ok:true,changed:result.changed,blockId});return;
           };
           const captured=this.adapter.transactionDescriptor(),activation=this.adapter.transactionOwner.activeDocumentGeneration,offsets=clipboardInlineOffsets(editable,blockId);
           const pasteTargetCurrent=()=>!!offsets&&clipboardBindingCurrent(gesture,captured,activation,editable)&&JSON.stringify(clipboardInlineOffsets(editable,blockId))===JSON.stringify(offsets);
@@ -835,28 +858,22 @@ export class UnifiedEditor {
               const apply=(blocks:StructuredBlock[])=>{
                 const payload=!forced&&imported||{kind:policy.portableKind,version:policy.portableVersion,blocks};
                 if(!payload.blocks.length)throw Error('EMPTY_CLIPBOARD_FRAGMENT');
-                const result=this.adapter.pastePortableRich(payload,target,{...context,current:pasteTargetCurrent,reuseSettledMove:true});
+                const camera=beginClipboardCamera(root,this.adapter,viewport,blockId);let result;
+                try{result=this.adapter.pastePortableRich(payload,target,{...context,current:pasteTargetCurrent,reuseSettledMove:true});}catch(error){finishStructuralViewportMutation(camera);throw error;}
                 const finish=result=>{
                   const retainFocus=result.presentationCurrent!==false&&sameMountedEditor()&&gesture===clipboardGeneration&&!editorViewportMoved(viewport);
+                  const owned=retainFocus?commitStructuralViewportMutation(camera,result.inserted[0]):null;if(!owned)finishStructuralViewportMutation(camera);
+                  const revision=this.adapter.workingRevision,live=()=>sameMountedEditor(activation)&&gesture===clipboardGeneration&&this.adapter.workingRevision===revision&&viewportIntentEpoch(root.ownerDocument)===viewport.intentEpoch;
                   settleClipboardPresentation(root,()=>{
-                    if(!sameMountedEditor())return;
+                    if(!sameMountedEditor(activation))return 'superseded';
                     this._syncState(result.presentationCurrent===false?null:result.inserted[0]);this.render();
-                    if(!retainFocus||viewportIntentEpoch(root.ownerDocument)!==viewport.intentEpoch)return;
-                    const firstId=result.inserted[0];
-                    let firstElement=uiQuery(`[data-block-id="${CSS.escape(firstId)}"]`,root);
-                    if(!firstElement){revealStructuredTablePath(root,this.adapter.structurePath(firstId));firstElement=uiQuery(`[data-block-id="${CSS.escape(firstId)}"]`,root);}
-                    if(firstElement){
-                      // Structural paste has a canonical block selection. Keep that
-                      // selection (and repeat-paste route) independent of camera.
-                      // Inline text/code paste separately retains its actual caret.
-                      root.focus({preventScroll:true});
-                      settleEditorBlockPasteViewport(viewport,firstElement);
-                    }
+                    // Structural selection/identity is independent of the camera.
+                    return settleOwnedClipboardPaste(root,this.adapter,owned,result.inserted[0],live);
                   });
                   if(gesture===clipboardGeneration)root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_EVENT_COMPLETED';
                   settleStructuredPaste(event,{ok:true,inserted:result.inserted,createdIdentities:result.createdIdentities,movedIdentities:result.movedIdentities});
                 };
-                if(result?.then){root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_PENDING';void result.then(finish).catch(failPaste);}else finish(result);
+                if(result?.then){root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_PENDING';void result.then(finish).catch(error=>{finishStructuralViewportMutation(camera);failPaste(error);});}else finish(result);
               };
 
               let nativeImages=false;if(imported&&!forced)this.adapter.treeKernel.walk(imported.blocks,item=>{if(item?.type==='image')nativeImages=true;});
@@ -911,7 +928,7 @@ export class UnifiedEditor {
             if(source.type==='code')patch=replaceCodeRangeWithAnnotations(source.annotations,String(source.codeText??source.html??''),start,end,'',[]);
             else{const field=source.type==='toggle'?'titleHtml':'html',canonical=this.adapter.richContentOwner.replaceInlineSelection(source.type==='toggle'?toggleTitleMarkup(source):String(source[field]??''),{start,end},'',{document:root.ownerDocument,preserveSingleBreak:source.type==='toggle'});patch=source.type==='toggle'?{titleHtml:canonical.html,title:(()=>{const box=root.ownerDocument.createElement('div');box.innerHTML=canonical.html;return readEditableCodeText(box);})()}:{html:canonical.html};}
             const result=host.updateContent(blockId,patch,{readonlyProjection:true});if(result?.ok!==true||!result.changed)throw Error('INLINE_CUT_NOT_COMMITTED');
-            settleClipboardPresentation(root,()=>{const moved=editorViewportMoved(viewport);this._syncState(blockId);this.render();if(!moved&&viewportIntentEpoch(root.ownerDocument)===viewport.intentEpoch)this._restoreClipboardCaret(blockId,start);});
+            settleClipboardPresentation(root,()=>{const moved=editorViewportMoved(viewport);this._syncState(blockId);this.render();return !moved&&viewportIntentEpoch(root.ownerDocument)===viewport.intentEpoch?this._restoreClipboardCaret(blockId,start):'superseded';});
             root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_EVENT_COMPLETED';root.dataset.clipboardSerializer=projection.serializerOwner;
           }).catch(error=>{if(gesture===clipboardGeneration)reportImageError(error);});
           return;
@@ -1017,7 +1034,7 @@ export class UnifiedEditor {
       title.addEventListener('compositionend',()=>{delete title.dataset.composing;commitTitle();},{signal});
     }
   }
-  dispose(){this.root?.ownerDocument.dispatchEvent(new CustomEvent('structured-editor-dismiss-actions',{detail:{documentId:this.adapter.identity().id}}));this.canonicalHost?.cancelDOMGesture?.(this.root,'structured-editor-unmount');this.contentListeners?.abort();this.contentListeners=null;this.boundRoot=null;this.root=null;this.titleListeners?.abort();this.titleListeners=null;this.boundTitle=null;return true;}
+  dispose(){if(this.root)disposeStructuredMeasuredPaint(this.root);this.root?.ownerDocument.dispatchEvent(new CustomEvent('structured-editor-dismiss-actions',{detail:{documentId:this.adapter.identity().id}}));this.canonicalHost?.cancelDOMGesture?.(this.root,'structured-editor-unmount');this.contentListeners?.abort();this.contentListeners=null;this.boundRoot=null;this.root=null;this.titleListeners?.abort();this.titleListeners=null;this.boundTitle=null;return true;}
   descriptor(){return this.canonicalHost?.descriptor?.()||{owner:'UnifiedEditorBootstrap',canonicalPending:true};}
 }
 export function createUnifiedEditorActions({preferences,transientOwner,getEditors}:{preferences:any;transientOwner:any;getEditors:()=>UnifiedEditor[]}){
@@ -1229,7 +1246,7 @@ export function createUnifiedEditorActions({preferences,transientOwner,getEditor
           if(command==='cut'){
             const prefs=preferences.values({family:'structured'}),plain=adapter.projectSystemClipboard({clipboardMode:prefs.clipboardMode,preferences:prefs,document:actionRoot.ownerDocument});
             assertStructuredImageCutProjection(plain);const projection=adapter.clipboardOwner.prepareSystemCut(plain);
-            try{const receipt=await writeStructuredClipboardCopy(actionRoot,projection);if(!valid()||host.mode!=='edit'||adapter.readOnly)throw Error('STRUCTURED_CUT_TARGET_CHANGED');actionRoot.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_PENDING';const boundary=captureStructuredCutBoundary(adapter,actionRoot,projection.canonicalPayload.blocks);await adapter.clipboardOwner.completeSystemCut(projection,receipt,{mode:host.mode,current:clipboardCurrent});settleClipboardPresentation(actionRoot,()=>{close();renderEditors(adapter);settleStructuredCutBoundary(boundary,adapter,actionRoot,id=>revealStructuredTablePath(actionRoot,adapter.structurePath(id)));});actionRoot.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_EVENT_COMPLETED';}
+            try{const receipt=await writeStructuredClipboardCopy(actionRoot,projection);if(!valid()||host.mode!=='edit'||adapter.readOnly)throw Error('STRUCTURED_CUT_TARGET_CHANGED');actionRoot.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_PENDING';const boundary=captureStructuredCutBoundary(adapter,actionRoot,projection.canonicalPayload.blocks);try{await adapter.clipboardOwner.completeSystemCut(projection,receipt,{mode:host.mode,current:clipboardCurrent});}catch(error){cancelStructuredCutBoundary(boundary);throw error;}commitStructuredCutBoundary(boundary,adapter);settleClipboardPresentation(actionRoot,()=>{close();renderEditors(adapter);return viewportIntentEpoch(actionRoot.ownerDocument)===boundary.viewport.intentEpoch?settleStructuredCutBoundary(boundary,adapter,actionRoot,id=>revealStructuredTablePath(actionRoot,adapter.structurePath(id))):'superseded';});actionRoot.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_EVENT_COMPLETED';}
             catch(error){adapter.clipboardOwner.abandonSystemCut(projection);actionRoot.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_FAILED';actionRoot.dataset.clipboardError=String(error?.code||error?.message||error);throw error;}return;
           }
           if(command==='paste'){

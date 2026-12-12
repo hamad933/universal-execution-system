@@ -589,7 +589,7 @@ body[data-focus-mode="true"] .foundation-shell,body[data-focus-mode="true"] #top
  * Never add a second estimated intrinsic size to a mounted cell, its table,
  * or a containing block: a structural remount must not shrink a long source
  * to a placeholder when focus moves to its new sibling. */
-[data-structured-viewport-paint="auto"] .block[data-structured-block-id]:not([data-type="table"],.structured-table-cell-scope *,:has(.structured-table-viewport)){content-visibility:auto;contain-intrinsic-block-size:auto 100px}
+[data-structured-viewport-paint="auto"] .block[data-structured-block-id][data-structured-intrinsic-size="measured"]:not([data-type="table"],.structured-table-cell-scope *,:has(.structured-table-viewport),:has(.block[data-structured-block-id])){content-visibility:auto;contain-intrinsic-block-size:auto var(--structured-intrinsic-block-size)}
 [data-structured-viewport-paint="auto"] .block[data-structured-block-id]:focus-within{content-visibility:visible}
 /* The donor's medium-width right-collapse rule restores the left track even
  * when LEFT is also collapsed. Project the actual pane-owner state instead. */

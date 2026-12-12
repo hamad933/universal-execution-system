@@ -18,7 +18,7 @@ import {localeDirection,resolveSystemLocale} from '../global/preferences/languag
 import {StructuredSelectionKernel} from './selection-kernel.js';
 import {StructuredRichContentOwner} from './rich-content.js';
 import {StructuredBlockRenderer} from './block-renderer.js';
-import {StructuredPresentationBridge,structuredInteractionGapKey,STRUCTURED_INTERACTION_PRESENTATION_CONTRACT} from './presentation-bridge.js';
+import {StructuredPresentationBridge,structuredInteractionGapKey,STRUCTURED_INTERACTION_PRESENTATION_CONTRACT,invalidateStructuredMeasuredPaint} from './presentation-bridge.js';
 
 import {beginStructuralViewportMutation,commitStructuralViewportMutation,finishStructuralViewportMutation,structuredDragScrollPort,writeViewportScroll,revealViewportTarget} from '../global/viewport-intent.js';
 const clone=value=>structuredClone(value);
@@ -270,7 +270,7 @@ export class StructuredSurfaceHost{
     const preferences=this.presentationPreferences?.()||{},empty=(preferences as any).emptyBlockDirection,fallbackDirection=empty==='rtl'||empty==='ltr'?empty:localeDirection(resolveSystemLocale());
     const patches=changed.map(block=>{const row=root.querySelector(`[data-structured-block-id="${CSS.escape(block.id)}"]`),body=row?.querySelector('[data-structured-editable]');return {row,body,rich:this.renderer._richProjection(block,{fallbackDirection})};});
     if(patches.some(p=>!p.body))return false;
-    for(const {row,body,rich} of patches){this.presentationBridge.patchRichContent(body,rich.html);body.dir=rich.direction;body.style.direction=rich.direction;body.dataset.resolvedDirection=rich.direction;row.dataset.resolvedDirection=rich.direction;row.style.setProperty('--structured-block-direction',rich.direction);}
+    for(const {row,body,rich} of patches){invalidateStructuredMeasuredPaint(row);this.presentationBridge.patchRichContent(body,rich.html);body.dir=rich.direction;body.style.direction=rich.direction;body.dataset.resolvedDirection=rich.direction;row.dataset.resolvedDirection=rich.direction;row.style.setProperty('--structured-block-direction',rich.direction);}
     this.refreshDerivedTables(patches.map(patch=>patch.row),current);
     this.adapter.withProjectionRead(()=>this._syncSelectionPresentation(root));return true;
   }

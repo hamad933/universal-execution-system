@@ -12,6 +12,83 @@ import {StructuredBlockRenderer} from './block-renderer.js';
 import {renderEditableStructuredCode,resolveCodeLanguageState,renderStructuredCodeWithAnnotations,applyStructuredCodeViewPreferences,normalizeCodeLanguage} from './code-block.js';
 const escapeAttribute=value=>String(value??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 
+const measuredPaintSessions=new WeakMap();
+const measuredPaintSelector='.block[data-structured-block-id]:not([data-type="table"],.structured-table-cell-scope *,:has(.structured-table-viewport),:has(.block[data-structured-block-id]))';
+export function disposeStructuredMeasuredPaint(root){measuredPaintSessions.get(root)?.dispose();}
+export function invalidateStructuredMeasuredPaint(row){
+ if(!row)return;
+ row.removeAttribute('data-structured-intrinsic-size');row.style.removeProperty('--structured-intrinsic-block-size');
+}
+/** Deferred paint is not a geometry estimator. The first layout of each new
+ * node is real. Only a measured content-box may be used as an intrinsic size.
+ * Dynamic nested objects/media retain ordinary layout ownership. */
+export function bindStructuredMeasuredPaint(root){
+ disposeStructuredMeasuredPaint(root);
+ if(root.dataset.structuredViewportPaint!=='auto')return;
+ const doc=root.ownerDocument,win=doc.defaultView;
+ if(!win?.ResizeObserver)return;
+ const rows=new Set(),dirty=new Set(),known=new WeakMap(),events=new win.AbortController();let width=null,frame=0,closed=false;
+ const eligible=row=>row?.matches?.(measuredPaintSelector)&&root.contains(row)&&!row.closest('[hidden],[inert]')&&!row.querySelector('img,video,audio,canvas,iframe,object');
+ const clear=row=>{invalidateStructuredMeasuredPaint(row);known.delete(row);if(rows.has(row))dirty.add(row);};
+ const remember=(row,inline,block)=>{
+   if(!eligible(row)||!Number.isFinite(inline)||!Number.isFinite(block)||inline<=0||block<=0)return;
+   const prior=known.get(row);if(prior&&Math.abs(prior.inline-inline)<.01&&Math.abs(prior.block-block)<.01&&row.dataset.structuredIntrinsicSize==='measured')return;
+   dirty.delete(row);known.set(row,{inline,block});row.style.setProperty('--structured-intrinsic-block-size',block+'px');row.dataset.structuredIntrinsicSize='measured';
+ };
+ const schedule=()=>{if(closed||frame)return;frame=win.requestAnimationFrame(()=>{
+   frame=0;if(!root.isConnected){dispose();return;}
+   // Batch all reads before writes, and measure only invalidated/new nodes.
+   const measurements=[];
+   for(const row of dirty){if(!eligible(row)||row.dataset.structuredIntrinsicSize==='measured')continue;
+     const style=win.getComputedStyle(row),vertical=/^vertical|^sideways/.test(style.writingMode),box=row.getBoundingClientRect();
+     if(box.width<=0||box.height<=0)continue;
+     let inline=parseFloat(style.inlineSize),block=parseFloat(style.blockSize);
+     if(style.boxSizing==='border-box'){
+       inline-=['paddingInlineStart','paddingInlineEnd','borderInlineStartWidth','borderInlineEndWidth'].reduce((n,key)=>n+(parseFloat(style[key])||0),0);
+       block-=['paddingBlockStart','paddingBlockEnd','borderBlockStartWidth','borderBlockEndWidth'].reduce((n,key)=>n+(parseFloat(style[key])||0),0);
+     }
+     if(!Number.isFinite(inline)||!Number.isFinite(block)||vertical)continue;
+     measurements.push([row,inline,block]);
+   }
+   for(const [row,inline,block] of measurements)remember(row,inline,block);
+ });};
+ const invalidateAll=()=>{for(const row of rows)clear(row);schedule();};
+ const observer=new win.ResizeObserver(entries=>{
+   if(!root.isConnected){dispose();return;}
+   const owner=entries.find(e=>e.target===root),nextWidth=owner?.contentBoxSize?.[0]?.inlineSize??owner?.contentRect.width;
+   if(nextWidth!==undefined){if(width!==null&&Math.abs(width-nextWidth)>.01){width=nextWidth;invalidateAll();return;}width=nextWidth;}
+   for(const e of entries){const row=e.target;if(row===root)continue;
+     if(!eligible(row)){clear(row);observer.unobserve(row);rows.delete(row);dirty.delete(row);continue;}
+     const inline=e.contentBoxSize?.[0]?.inlineSize??e.contentRect.width,block=e.contentBoxSize?.[0]?.blockSize??e.contentRect.height,prior=known.get(row);
+     if(prior&&Math.abs(prior.inline-inline)>.01){clear(row);schedule();continue;}
+     // A skipped subtree's RO entry can be its fallback, never fresh proof.
+     const content=row.firstElementChild;
+     if(row.dataset.structuredIntrinsicSize!=='measured'||content?.checkVisibility?.({contentVisibilityAuto:true}))remember(row,inline,block);
+   }
+ });
+ const enroll=row=>{if(!rows.has(row)&&eligible(row)){rows.add(row);dirty.add(row);observer.observe(row);}};
+ const changes=new win.MutationObserver(records=>{
+   if(!root.isConnected){dispose();return;}
+   for(const record of records){const element=record.target.nodeType===1?record.target:record.target.parentElement,row=element?.closest?.('[data-structured-block-id]');if(row&&rows.has(row))clear(row);
+     if(record.type==='childList'){
+       for(const node of record.removedNodes){if(node.nodeType!==1)continue;for(const removed of [node,...node.querySelectorAll('[data-structured-block-id]')])if(rows.has(removed)&&!root.contains(removed)){observer.unobserve(removed);rows.delete(removed);dirty.delete(removed);}}
+       for(const node of record.addedNodes){if(node.nodeType!==1)continue;enroll(node);for(const child of node.querySelectorAll(measuredPaintSelector))enroll(child);}
+     }
+   }
+   schedule();
+ });
+ const appearance=new win.MutationObserver(invalidateAll);
+ const dispose=()=>{if(closed)return;closed=true;if(frame)win.cancelAnimationFrame(frame);observer.disconnect();changes.disconnect();appearance.disconnect();events.abort();measuredPaintSessions.delete(root);};
+ measuredPaintSessions.set(root,{dispose});observer.observe(root);
+ for(const row of root.querySelectorAll(measuredPaintSelector))enroll(row);
+ changes.observe(root,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['dir','hidden','data-resolved-direction']});
+ appearance.observe(doc.documentElement,{attributes:true,attributeFilter:['dir','lang','style','data-theme','data-ui-scale']});
+ doc.fonts?.addEventListener('loadingdone',invalidateAll,{signal:events.signal});
+ win.addEventListener('resize',invalidateAll,{passive:true,signal:events.signal});
+ // First actual layout remains visible; RO or this batched read seeds it.
+ schedule();
+}
+
 export const STRUCTURED_PRESENTATION_BRIDGE_CONTRACT=Object.freeze({
   id:'StructuredPresentationBridge',
   version:'1.2.0',
@@ -295,6 +372,7 @@ export class StructuredPresentationBridge{
     root.classList.add('structured-surface');root.dataset.presentationOwner=presenter.owner;root.dataset.editorCore='UnifiedEditorCore';root.dataset.structuredMode=projection.mode;
     const flatDeepText=flatNodes.some(node=>node.depth>32)&&!flatNodes.some(node=>node.isToggle||node.tableBlock||node.imageBlock);
     const surfaceKey=root.dataset.editorSurface||'main';
+    disposeStructuredMeasuredPaint(root);
     root.replaceChildren(flatDeepText?presenter.renderDeepTextOutline(blocks,surfaceKey):presenter.renderBlockArray(blocks,surfaceKey,null,0));
     this.toggleProjections.set(root,(block,open)=>{
       const node=nodes.get(block.id),row=root.querySelector<HTMLElement>(`[data-structured-block-id="${CSS.escape(block.id)}"]`);
@@ -313,7 +391,7 @@ export class StructuredPresentationBridge{
     });
     root.dataset.structuredPresentationDocument=projection.documentId;
     restoreStructuredTableScroll(root,tableScroll);
-    presenter.applyCodeViewPreferences(root);bindStructuredMarquee(root,selection);
+    presenter.applyCodeViewPreferences(root);bindStructuredMeasuredPaint(root);bindStructuredMarquee(root,selection);
     return {owner:this.owner,rendered:true,documentId:projection.documentId,mode:projection.mode,blockCount:projection.blockCount,canonicalTruthOwnership:false,interactionPresentation:STRUCTURED_INTERACTION_PRESENTATION_CONTRACT.id,donorCompatibility:this.contract.donorCompatibility};
   }
 
