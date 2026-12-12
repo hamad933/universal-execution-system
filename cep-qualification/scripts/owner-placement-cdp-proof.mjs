@@ -59,6 +59,19 @@ export async function runPlacement({run,call,navigate,chord,escape,seedStructure
     // Quick Notes opens an independent floating editor. Its search window
     // is a separate user-dismissible transient, not the editor host.
     // Dismiss through its actual visible Close button (no CSS/DOM override).
+    // A floating editor may overlap the peer search window. Use a real
+    // hit-tested click to activate the peer before its Close button, as a
+    // user would. Never alter z-index, visibility or DOM to force a test.
+    const activate=await run(async()=>{
+      const pane=document.querySelector('#quickNotesPane'),button=pane?.querySelector('[data-quick-close]');if(!pane)return null;
+      const r=button?.getBoundingClientRect();if(r&&button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))return null;
+      const search=pane.querySelector('[data-quick-search]'),b=search?.getBoundingClientRect(),q=pane.getBoundingClientRect();
+      const candidates=b?[{x:Math.min(b.right-8,q.right-10),y:(b.top+b.bottom)/2},{x:b.left+8,y:(b.top+b.bottom)/2}]:[];
+      for(let y=q.top+10;y<Math.min(q.bottom,innerHeight);y+=18)for(let x=q.left+10;x<Math.min(q.right,innerWidth);x+=18)candidates.push({x,y});
+      const point=candidates.find(v=>v.x>=0&&v.y>=0&&v.x<innerWidth&&v.y<innerHeight&&pane.contains(document.elementFromPoint(v.x,v.y))&&!document.elementFromPoint(v.x,v.y)?.closest('button'));
+      if(!point)throw Error('QUICK_PEER_ACTIVATION_NOT_HITTABLE:'+JSON.stringify({pane:q.toJSON(),close:r?.toJSON()}));return point;
+    });
+    if(activate){await call('Input.dispatchMouseEvent',{type:'mouseMoved',...activate});await call('Input.dispatchMouseEvent',{type:'mousePressed',...activate,button:'left',buttons:1,clickCount:1});await call('Input.dispatchMouseEvent',{type:'mouseReleased',...activate,button:'left',buttons:0,clickCount:1});await run(()=>window.__placement.frame());}
     const close=await run(async()=>{const pane=document.querySelector('#quickNotesPane'),button=pane?.querySelector('[data-quick-close]');if(!pane)return null;const r=button?.getBoundingClientRect();if(!r||!button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))throw Error('QUICK_SEARCH_CLOSE_NOT_HITTABLE');return {x:r.x+r.width/2,y:r.y+r.height/2};});
     if(close){await call('Input.dispatchMouseEvent',{type:'mousePressed',...close,button:'left',buttons:1,clickCount:1});await call('Input.dispatchMouseEvent',{type:'mouseReleased',...close,button:'left',buttons:0,clickCount:1});}
     await run(async()=>{const p=window.__placement;await p.frame();if(document.querySelector('#quickNotesPane')||!p.root()?.isConnected)throw Error('QUICK_EDITOR_NOT_INDEPENDENT_AFTER_DISMISS');});
