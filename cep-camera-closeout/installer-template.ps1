@@ -1,4 +1,4 @@
-# CEP offline structural camera update. No network or database operations.
+# CEP offline clipboard recovery update. No network or database operations.
 [CmdletBinding()]
 param([string]$Root='D:\projects\Enterprise-Projects\CEP-Codex-Serial\repo',[switch]$Apply)
 $ErrorActionPreference='Stop'
@@ -91,8 +91,8 @@ try{
  $stream=[IO.MemoryStream]::new($compressed);$zip=[IO.Compression.ZipArchive]::new($stream,[IO.Compression.ZipArchiveMode]::Read,$true)
  $m=$utf8.GetString((Read-Entry 'manifest.json'))|ConvertFrom-Json
  if($m.base -cne $receipt.baselineMain -or $m.prior -cne $receipt.priorPublished -or $m.target -cne $receipt.releaseMain -or $m.light -cne $receipt.releaseLight){throw 'MANIFEST_IDENTITY_MISMATCH'}
- $owners=@('global/viewport-intent','structured/viewport-anchor','structured/clipboard-intent','structured/presentation-bridge','structured/surface-host','structured/unified-editor','structured/action-surfaces/canonical-block-menu','structured/table-presentation')
- $expected=@(foreach($owner in $owners){'stack/native-typescript/foundation/'+$owner+'.ts';'dist/foundation/'+$owner+'.js'})+@('stack/native-typescript/foundation/extensions.css','dist/foundation/extensions.css')
+ $owners=@('global/viewport-intent','structured/viewport-anchor','structured/clipboard-intent','structured/unified-editor','structured/action-surfaces/canonical-block-menu','structured/table-presentation')
+ $expected=@(foreach($owner in $owners){'stack/native-typescript/foundation/'+$owner+'.ts';'dist/foundation/'+$owner+'.js'})
  if(@($m.files).Count -ne $expected.Count -or $zip.Entries.Count -ne (1+3*$expected.Count)){throw 'MANIFEST_SCOPE_MISMATCH'}
  foreach($rel in $expected){
   $entries=@($m.files|Where-Object {$_.path -ceq $rel});if($entries.Count -ne 1){throw ('MISSING_OR_DUPLICATE_PATH: '+$rel)}

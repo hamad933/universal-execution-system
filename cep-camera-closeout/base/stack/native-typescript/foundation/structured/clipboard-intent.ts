@@ -3,7 +3,13 @@
  * Never retry or abandon a committed transfer because rendering failed. */
 export function settleClipboardPresentation(root,present){
  try{
-   present();
+   const result=present();
+   if(result==='pending'||result==='superseded'){
+     delete root.dataset.clipboardPresentationError;
+     root.dataset.clipboardPresentationReceipt=result==='pending'?'PRESENTATION_PENDING':'PRESENTATION_SUPERSEDED';
+     return false;
+   }
+   if(result===false)throw Error('CLIPBOARD_VIEWPORT_NOT_REVEALED');
    delete root.dataset.clipboardPresentationError;
    root.dataset.clipboardPresentationReceipt='PRESENTATION_SETTLED';
    return true;

@@ -47,8 +47,8 @@ function Invoke-Installer([string]$r,[bool]$apply){
 function Check-Target($r){foreach($f in $m.files){Assert ((Sha (Join-Path $r $f.path)) -ceq $f.afterSha256) ('TARGET_HASH '+$f.path)}}
 try{
  $r=Fixture 'exact';$before=State $r
- $plan=Invoke-Installer $r $false;Assert ($plan.code -eq 0 -and $plan.result.status -eq 'PLAN_PASS' -and $plan.result.plannedChanges -eq 18 -and $plan.result.writesAttempted -eq 0) ('PLAN '+($plan.result|ConvertTo-Json -Compress));Assert ((State $r) -ceq $before) 'PLAN_WROTE'
- $ap=Invoke-Installer $r $true;Assert ($ap.code -eq 0 -and $ap.result.status -eq 'APPLY_READBACK_PASS' -and $ap.result.writesCompleted -eq 18 -and $ap.result.dbWrites -eq 0) ('APPLY '+($ap.result|ConvertTo-Json -Compress));Check-Target $r
+ $plan=Invoke-Installer $r $false;Assert ($plan.code -eq 0 -and $plan.result.status -eq 'PLAN_PASS' -and $plan.result.plannedChanges -eq 12 -and $plan.result.writesAttempted -eq 0) ('PLAN '+($plan.result|ConvertTo-Json -Compress));Assert ((State $r) -ceq $before) 'PLAN_WROTE'
+ $ap=Invoke-Installer $r $true;Assert ($ap.code -eq 0 -and $ap.result.status -eq 'APPLY_READBACK_PASS' -and $ap.result.writesCompleted -eq 12 -and $ap.result.dbWrites -eq 0) ('APPLY '+($ap.result|ConvertTo-Json -Compress));Check-Target $r
  $a=$before|ConvertFrom-Json;$b=(State $r)|ConvertFrom-Json
  foreach($key in @('unrelated','cep.sqlite','cep.sqlite-wal','cep.sqlite-shm','HEAD','branch')){Assert ($a.$key -ceq $b.$key) ('CUSTODY '+$key)}
  $again=State $r;$id=Invoke-Installer $r $true;Assert ($id.code -eq 0 -and $id.result.status -eq 'ALREADY_APPLIED_PASS' -and $id.result.writesAttempted -eq 0) 'IDEMPOTENCE';Assert ((State $r) -ceq $again) 'IDEMPOTENCE_CHANGED'
@@ -69,5 +69,5 @@ try{
  $xstate=State $x;$xr=Invoke-Installer $x $true;Assert ($xr.code -eq 0 -and $xr.result.writesAttempted -eq 0) ('CONTEXT_IDEMPOTENCE '+($xr.result|ConvertTo-Json -Compress));Assert ((State $x) -ceq $xstate) 'CONTEXT_IDEMPOTENCE_WROTE'
  Write-Host 'PASS_INSTALLER_CONTEXT_MERGE_SOURCE_RUNTIME_AND_IDEMPOTENCE'
  $hash=Sha $installer
- Write-Host ('PASS_INSTALLER_REHEARSAL '+(@{file=[IO.Path]::GetFileName($installer);sha256=$hash;bytes=(Get-Item -LiteralPath $installer).Length;changedPaths=18;windowsPowerShell=$PSVersionTable.PSVersion.ToString();cases=@('plan','apply','idempotent','conflict','wrong-branch','wrong-root','context-merge','context-idempotent','custody')}|ConvertTo-Json -Compress))
+ Write-Host ('PASS_INSTALLER_REHEARSAL '+(@{file=[IO.Path]::GetFileName($installer);sha256=$hash;bytes=(Get-Item -LiteralPath $installer).Length;changedPaths=12;windowsPowerShell=$PSVersionTable.PSVersion.ToString();cases=@('plan','apply','idempotent','conflict','wrong-branch','wrong-root','context-merge','context-idempotent','custody')}|ConvertTo-Json -Compress))
 }finally{Remove-Item -LiteralPath $homeDir -Recurse -Force -ErrorAction SilentlyContinue}

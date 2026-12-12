@@ -1,4 +1,4 @@
-import {revealViewportTarget,viewportIntentEpoch,writeViewportScroll,editorCaretVisible} from '../global/viewport-intent.js';
+import {revealViewportTarget,viewportIntentEpoch,writeViewportScroll,editorCaretVisible,activeStructuralViewportMutation,beginStructuralViewportMutation,commitStructuralViewportMutation,finishStructuralViewportMutation} from '../global/viewport-intent.js';
 function semanticViewportIdentity(target:HTMLElement){
   const block=target.closest('[data-structured-block-id],[data-block-id]');
   const blockId=block?.getAttribute('data-structured-block-id')||block?.getAttribute('data-block-id');
@@ -43,7 +43,7 @@ export function editorViewportMoved(capture:ReturnType<typeof captureEditorViewp
   return viewportIntentEpoch(doc)!==capture.intentEpoch||(active!==capture.active&&!(active===doc.body&&!capture.active?.isConnected));
 }
 
-export function restoreEditorViewport(capture:ReturnType<typeof captureEditorViewport>,target:HTMLElement,{reveal=false}={}){
+export function restoreEditorViewport(capture:ReturnType<typeof captureEditorViewport>,target:HTMLElement,{reveal=false,passivePortFallback=false}={}){
   if(!target.isConnected||target.ownerDocument!==capture.target.ownerDocument)return;
   // A semantic block ID can be present in several open editor hosts (Mirror,
   // Library/Learn, or Notes). A stale action must not restore another host's
@@ -60,7 +60,7 @@ export function restoreEditorViewport(capture:ReturnType<typeof captureEditorVie
     revealViewportTarget(target,{scope:capture.editorHost,caret:true});return;
   }
   // An unmatched semantic anchor cannot authorize a rewind of the old ports.
-  if(!sameTarget&&capture.semantic!==null)return;
+  if(!sameTarget&&capture.semantic!==null&&(!passivePortFallback||activeStructuralViewportMutation(capture.editorHost)))return;
   const live=scrollOwners(target),owners:ScrollPosition[]=[];
   for(const previous of capture.owners){
     const exact=live.find(item=>item.element===previous.element);
@@ -112,7 +112,8 @@ export function restoreEditorViewport(capture:ReturnType<typeof captureEditorVie
 export function settleEditorBlockPasteViewport(capture:ReturnType<typeof captureEditorViewport>,target:HTMLElement,{caret=false,realizedPort=null}={}){
  const host=capture?.editorHost,doc=target?.ownerDocument;
  if(!host?.isConnected||!target?.isConnected||doc!==capture.target.ownerDocument||!host.contains(target)||target.closest('[hidden],[inert]')||(target.closest('[data-unified-editor],[data-structured-surface-owner]')??host)!==host||viewportIntentEpoch(doc)!==capture.intentEpoch)return false;
- return revealViewportTarget(target,{scope:host,caret,blockStart:!caret});
+ const image=!caret&&(target.matches('.structured-image-frame')?target:target.matches('[data-type=image]')?target.querySelector(':scope > .blockcontent .structured-image-frame'):null);
+ return revealViewportTarget(image||target,{scope:host,caret,blockStart:!caret,semanticBlock:!caret,imageLead:!!image});
 }
 
 /** Capture a visible semantic anchor without scanning a large document. The caller
@@ -147,7 +148,7 @@ export function restoreEditorRenderViewport(capture:ReturnType<typeof captureEdi
    if(target)break;
   }
  }
- restoreEditorViewport(capture,target??host);
+ restoreEditorViewport(capture,target??host,{passivePortFallback:!target});
 }
 
 /** Capture the canonical removal boundary, not the disappearing DOM rectangle.
@@ -157,19 +158,37 @@ export function captureStructuredCutBoundary(adapter,host,roots){
  const siblings=first?.parent?.children||adapter.transactionOwner.readonlySnapshot().blocks;
  const next=first&&siblings.slice(first.index+1).find(block=>!removed.has(block.id));
  const previous=first&&siblings.slice(0,first.index).reverse().find(block=>!removed.has(block.id));
- return {viewport:captureEditorViewport(host,host),documentId:adapter.identity().id,activation:adapter.transactionOwner.activeDocumentGeneration,anchorIds:[next?.id,previous?.id,first?.parent?.id].filter(Boolean)};
+ const anchors=[next&&{id:next.id,edge:'start'},previous&&{id:previous.id,edge:'end'},first?.parent&&{id:first.parent.id,edge:'container'}].filter(Boolean);
+ const viewport=captureEditorViewport(host,host);
+ const operation=beginStructuralViewportMutation(host,adapter,'cut',first?.block?.id||roots[0]?.id||roots[0]||null);
+ return {viewport,operation,documentId:adapter.identity().id,activation:adapter.transactionOwner.activeDocumentGeneration,anchors,anchorIds:anchors.map(item=>item.id),gap:{parentId:first?.parent?.id||null,index:first?.index||0}};
 }
+export function commitStructuredCutBoundary(boundary,adapter){
+ if(!boundary)return null;
+ const anchor=boundary.anchors.find(item=>adapter.findBlockRef(item.id));
+ return commitStructuralViewportMutation(boundary.operation,anchor?.id||null);
+}
+export function cancelStructuredCutBoundary(boundary){finishStructuralViewportMutation(boundary?.operation);}
 export function settleStructuredCutBoundary(boundary,adapter,host,realize=null){
  if(!boundary||boundary.documentId!==adapter.identity().id||boundary.activation!==adapter.transactionOwner.activeDocumentGeneration||viewportIntentEpoch(host.ownerDocument)!==boundary.viewport.intentEpoch||!host.isConnected||host.closest('[hidden],[inert]'))return false;
  const active=host.ownerDocument.activeElement;
  if(active!==host.ownerDocument.body&&!host.contains(active))return false;
- for(const id of boundary.anchorIds){
+ if(boundary.operation&&activeStructuralViewportMutation(host)!==boundary.operation)return false;
+ for(const {id,edge} of boundary.anchors){
   if(!adapter.findBlockRef(id))continue;
   const selector='[data-structured-block-id="'+CSS.escape(id)+'"],[data-table-cell-scope="'+CSS.escape(id)+'"],[data-table-cell="'+CSS.escape(id)+'"]';
   let target=host.querySelector(selector);if(!target&&realize){realize(id);target=host.querySelector(selector);}
-  if(target&&!target.closest('[hidden],[inert]')){host.focus({preventScroll:true});return settleEditorBlockPasteViewport(boundary.viewport,target);}
+  if(target&&!target.closest('[hidden],[inert]')){
+   // A predecessor ends at the removal boundary; its leading line may be
+   // thousands of pixels away. Respect the actual trailing visible subtree.
+   if(edge==='end'&&!target.matches('[data-type=table]')){
+    const descendants=Array.from(target.querySelectorAll('[data-structured-block-id]')).filter(row=>!row.closest('[hidden],[inert],.structured-table-cell-scope')&&row.getClientRects().length);
+    target=descendants.at(-1)||target;
+   }
+   host.focus({preventScroll:true});
+   if(edge==='container')return true; // valid containing empty slot; never choose an unrelated document root block
+   return revealViewportTarget(target,{scope:host,blockStart:edge==='start',blockEnd:edge==='end',semanticBlock:true});
+  }
  }
- const target=host.querySelector('[data-structured-block-id],[data-structured-editable]');
- if(target){host.focus({preventScroll:true});return settleEditorBlockPasteViewport(boundary.viewport,target);}
- host.focus({preventScroll:true});return true;
+ host.focus({preventScroll:true});return boundary.anchors.length===0;
 }

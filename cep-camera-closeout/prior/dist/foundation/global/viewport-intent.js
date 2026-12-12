@@ -81,7 +81,7 @@ export function beginStructuralViewportMutation(root,adapter,kind,targetId=null)
    // During a structural projection only, the owned camera—not Chrome's
    // passive anchoring of the temporarily replaced DOM—owns the offsets.
    // Release this lease on the next gesture or when the mutation finishes.
-   if(beforeTable&&!root.contains(n)){
+   if((beforeTable||kind==='paste'||kind==='cut')&&!root.contains(n)){
      const value=n.style.getPropertyValue('overflow-anchor'),priority=n.style.getPropertyPriority('overflow-anchor');
      n.style.setProperty('overflow-anchor','none');
      restoreAnchors.push(()=>{if(n.style.getPropertyValue('overflow-anchor')==='none'){if(value)n.style.setProperty('overflow-anchor',value,priority);else n.style.removeProperty('overflow-anchor');}});
@@ -109,7 +109,7 @@ function expireStructuralViewportMutation(mutation){
  finishStructuralViewportMutation(mutation);
 }
 export function resumeStructuralViewportMutation(mutation){
- if(!mutation?.expired||mutation.lateResume||mutation.resumed||mutation.kind!=='create'||mutation.revision===null)return null;
+ if(!mutation?.expired||mutation.lateResume||mutation.resumed||!['create','paste'].includes(mutation.kind)||mutation.revision===null)return null;
  const {root,adapter}=mutation,tx=adapter.transactionDescriptor();
  if(structuralViewportMutations.has(root)||!root.isConnected||root.closest('[hidden],[inert]')||adapter.readOnly||tx.documentId!==mutation.documentId||adapter.transactionOwner.activeDocumentGeneration!==mutation.activation||tx.workingRevision!==mutation.revision||viewportIntentEpoch(root.ownerDocument)!==mutation.epoch)return null;
  const target=root.querySelector('[data-structured-block-id="'+CSS.escape(mutation.targetId)+'"]');
@@ -131,12 +131,14 @@ export function activeStructuralViewportMutation(node){
  return m;
 }
 export function commitStructuralViewportMutation(mutation,targetId){
- if(!mutation)return null;
+ if(!mutation||structuralViewportMutations.get(mutation.root)!==mutation||viewportIntentEpoch(mutation.root.ownerDocument)!==mutation.epoch)return null;
+ const tx=mutation.adapter.transactionDescriptor();
+ if(tx.documentId!==mutation.documentId||mutation.adapter.transactionOwner.activeDocumentGeneration!==mutation.activation){finishStructuralViewportMutation(mutation);return null;}
  mutation.targetId=targetId;mutation.revision=mutation.adapter.workingRevision;
  // Retain the exact committed path through virtual windows while this
  // operation owns presentation, without scrolling either axis to mount it.
  mutation.realizations=new Map();
- const path=mutation.adapter.structurePath(targetId);
+ const path=targetId?mutation.adapter.structurePath(targetId):[];
  for(let i=0;i+1<path.length;i++){
    const table=path[i],cell=path[i+1];if(!table.table||!cell.cell)continue;
    const row=table.table.rows.findIndex(item=>item.id===cell.cell.rowId),column=table.table.columns.findIndex(item=>item.id===cell.cell.columnId);
@@ -343,7 +345,7 @@ function avoidCaretObstruction(element,port,r,editable,movableX,movableY,clearan
 }
 /** Reveal in the actual nested scrollports, inner first. An outer scrollport
  * receives only the part which the inner port can actually display. */
-export function revealViewportTarget(target,{scope=null,caret=false,margin=undefined,blockStart=false,imageLead=false,settleOwner=null}={}){
+export function revealViewportTarget(target,{scope=null,caret=false,margin=undefined,blockStart=false,blockEnd=false,semanticBlock=false,imageLead=false,settleOwner=null}={}){
  if(!liveViewportTarget(target,scope))return false;
  const doc         =target.ownerDocument,win=doc.defaultView;
  if(!win)return false;
@@ -352,8 +354,8 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
  // A structural target need not have a DOM caret. A missing caret geometry
  // must not cancel object reveal or substitute a different editor's selection.
  const useImageLead=imageLead&&target.matches('.structured-image-frame');
- const structuralLeading=blockStart&&(!!settleOwner||!!activeStructuralViewportMutation(target));
- const revealOwner=useCaret?editable:useImageLead||structuralLeading?target:null;
+ const structuralLeading=blockStart&&(semanticBlock||!!settleOwner||!!activeStructuralViewportMutation(target));
+ const revealOwner=useCaret?editable:useImageLead||structuralLeading||blockEnd?target:null;
  const leadingBand=(element,box)=>{
    if(box.width<=0||box.height<=0)return null;
    let left=0,right=doc.documentElement.clientWidth;
@@ -364,32 +366,43 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
    const lo=Math.max(box.left,left),hi=Math.min(box.right,right);
    const x=hi-lo>=1?(lo+hi-1)/2:box.right<=left?Math.max(box.left,box.right-2):Math.min(box.right-1,box.left+1);
    const style=win.getComputedStyle(element),scale=box.height/(element.offsetHeight||box.height||1),line=(parseFloat(style.lineHeight)||parseFloat(style.fontSize)||16)*scale;
-   return {left:x,right:Math.min(box.right,x+1),top:box.top,bottom:Math.min(box.bottom,box.top+Math.max(1,line))};
+   return {left:x,right:Math.min(box.right,x+1),top:blockEnd?Math.max(box.top,box.bottom-Math.max(1,line)):box.top,bottom:blockEnd?box.bottom:Math.min(box.bottom,box.top+Math.max(1,line))};
  };
  const measure=(verifyLeading=false)=>{
    if(useCaret)return caretBox(editable);
    const box=target.getBoundingClientRect();
+   // A compact structural clipboard target can fit as a whole. Preserve that
+   // useful footprint; only oversized targets use their leading region.
+   if(semanticBlock&&!blockEnd&&(blockStart||useImageLead)){
+     let usableWidth=doc.documentElement.clientWidth,usableHeight=doc.documentElement.clientHeight;
+     for(let node=target.parentElement;node;node=node.parentElement){
+       const st=win.getComputedStyle(node),p=scrollport(node,doc);
+       if(/auto|scroll|overlay|hidden|clip/.test(st.overflowX))usableWidth=Math.min(usableWidth,p.right-p.left);
+       if(/auto|scroll|overlay|hidden|clip/.test(st.overflowY))usableHeight=Math.min(usableHeight,p.bottom-p.top);
+     }
+     if(box.width>0&&box.height>0&&box.width<=usableWidth+1&&box.height<=usableHeight+1)return box;
+   }
    // Follow the actual leading working region of non-text objects, including
    // oversized images, rather than requiring their entire footprint to fit.
    if(useImageLead)return leadingBand(target,box);
-   if(!blockStart)return box;
+   if(!blockStart&&!blockEnd)return box;
    // Structural insertion follows the inserted content's real leading line
    // or visual object. Do not synthesize a fixed-height caret or cell strip.
    const editableTarget=target.matches('[data-structured-editable],[data-editable-block]')?target:
      Array.from         (target.querySelectorAll('[data-structured-editable],[data-editable-block]')).find(node=>node.closest('[data-structured-block-id],[data-block-id]')===target);
    if(editableTarget){
      const walker=doc.createTreeWalker(editableTarget,win.NodeFilter.SHOW_TEXT);
-     for(let node=walker.nextNode();node;node=walker.nextNode()){
+     for(let node=blockEnd?walker.lastChild():walker.nextNode();node;node=blockEnd?walker.previousNode():walker.nextNode()){
        if(!node.nodeValue?.trim())continue;
-       const probe=doc.createRange(),offset=node.nodeValue.search(/\S/);probe.setStart(node,offset);probe.setEnd(node,offset+1);
+       const probe=doc.createRange(),offset=blockEnd?node.nodeValue.trimEnd().length-1:node.nodeValue.search(/\S/);probe.setStart(node,offset);probe.setEnd(node,offset+1);
        const line=Array.from(probe.getClientRects()).find(r=>r.height>0);
        if(line)return {left:line.left,right:Math.max(line.right,line.left+1),top:line.top,bottom:line.bottom};
      }
-     if(structuralLeading||verifyLeading)return leadingBand(editableTarget,editableTarget.getBoundingClientRect());
+     if(structuralLeading||blockEnd||verifyLeading)return leadingBand(editableTarget,editableTarget.getBoundingClientRect());
      const b=editableTarget.getBoundingClientRect(),style=win.getComputedStyle(editableTarget),lineHeight=parseFloat(style.lineHeight)||parseFloat(style.fontSize)||b.height;
      return {left:b.left,right:b.right,top:b.top,bottom:Math.min(b.bottom,b.top+lineHeight)};
    }
-   return structuralLeading||verifyLeading?leadingBand(target,box):box;
+   return structuralLeading||blockEnd||verifyLeading?leadingBand(target,box):box;
  };
  // A structural leading line already usable in every port is a no-op, including its hit test.
  if(settleOwner&&revealOwner&&caretGeometryVisible(revealOwner,measure()))return true;
@@ -456,7 +469,7 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
  }
  // A requested caret or structural leading reveal succeeds only if its
  // final working region is actually visible and owned by the target.
- return revealOwner?caretGeometryVisible(revealOwner,measure()):!blockStart||caretGeometryVisible(target,measure(true));
+ return revealOwner?caretGeometryVisible(revealOwner,measure()):!blockStart&&!blockEnd||caretGeometryVisible(target,measure(true));
 }
 export function revealEditorCaret(root){
  const active=root?.ownerDocument.activeElement;

@@ -4,9 +4,9 @@ import {renderBlockCommandMenu} from './block-command-menu.js';
 import {createStructuredTable} from '../table.js';
 import {productText as T,structuredBlockLabel} from '../../global/preferences/language-policy.js';
 import {writeSystemClipboard,assertStructuredImageCutProjection} from '../../global/system-clipboard.js';
-import {captureStructuredCutBoundary,settleStructuredCutBoundary} from '../viewport-anchor.js';
+import {captureStructuredCutBoundary,commitStructuredCutBoundary,cancelStructuredCutBoundary,settleStructuredCutBoundary} from '../viewport-anchor.js';
 import {revealStructuredTablePath} from '../table-row-window.js';
-import {dispatchStructuredPaste,readStructuredSystemPaste} from '../clipboard-intent.js';
+import {dispatchStructuredPaste,readStructuredSystemPaste,settleClipboardPresentation} from '../clipboard-intent.js';
 
 export const BLOCK_MENU_ACTION_IDS=Object.freeze({insertBefore:'insert.before',insertAfter:'insert.after',insertFirstChild:'insert.firstChild',insertLastChild:'insert.lastChild',duplicate:'block.duplicate',up:'block.moveUp',down:'block.moveDown',moveStart:'block.moveStart',moveEnd:'block.moveEnd',indent:'block.indent',outdent:'block.outdent',delete:'block.delete'});
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -44,7 +44,7 @@ export function mountCanonicalBlockMenu({menu,host,blockId,preferences,presentat
  menu.querySelector('[data-block-menu-search]').oninput=filter;
  const placeFlyout=placeAdjacentCommandPanel;bindAdjacentCommandMenus(menu);
  const close=()=>presentation.closeSurface('block-menu',{restore:true,reason:'explicit'});
- const finish=result=>{if(result?.ok===false){workspace?.status(result.reason||result.code,'error');return result;}close();render();if(result?.cutBoundary)settleStructuredCutBoundary(result.cutBoundary,adapter,root,id=>revealStructuredTablePath(root,adapter.structurePath(id)));return result;};
+ const finish=result=>{if(result?.ok===false){workspace?.status(result.reason||result.code,'error');return result;}if(result?.cutBoundary){settleClipboardPresentation(root,()=>{close();render();return viewportIntentEpoch(root.ownerDocument)===result.cutBoundary.viewport.intentEpoch?settleStructuredCutBoundary(result.cutBoundary,adapter,root,id=>revealStructuredTablePath(root,adapter.structurePath(id))):'superseded';});}else{close();render();}return result;};
  const confirm=(actionId,message,execute,onCancel=null)=>{close();return f.wave4Assembly.requestConfirmation({actionId,risk:{actionId,sourceOwner:adapter.owner,destructive:true,confirmationRequired:true,riskCode:'STRUCTURED_SUBTREE_OR_FORMAT_LOSS',canonicalTruth:{owner:adapter.owner,documentId:identity.id,workingRevision:identity.workingRevision,blockId},copy:{title:T('تأكيد التغيير','Confirm change'),message,confirmLabel:T('تأكيد','Confirm'),cancelLabel:T('إلغاء','Cancel')},scope:{family:'structured',documentId:identity.id,blockId}}},{onReceipt:receipt=>{if(receipt?.accepted&&receipt.code==='CONFIRMED'){if(!valid()){onCancel?.();workspace.status(T('تغير المستند؛ أعد فتح الأمر.','Document changed; reopen the command.'),'error');return;}const result=execute();if(result?.then)void result.then(finish,error=>workspace?.status(String(error?.message||error),'error'));else finish(result);}else onCancel?.();}});};
  menu.onpointerdown=e=>{if(!(e.target           ).closest('input,summary'))e.preventDefault();};
  const handleMenuCommand=async event=>{event.stopPropagation();
@@ -128,7 +128,7 @@ export function mountCanonicalBlockMenu({menu,host,blockId,preferences,presentat
     if(!clipboardCurrent()){if(projection.moveToken)adapter.clipboardOwner.abandonSystemCut(projection);throw Error('DOCUMENT_CHANGED_AFTER_COPY');}
     const descriptor=adapter.actionDescriptorOwner.describe('block.delete',context);
     if(!descriptor.enabled){adapter.clipboardOwner.abandonSystemCut(projection);throw Error(descriptor.reason||'STRUCTURED_CUT_TARGET_UNAVAILABLE');}
-    const complete=async(current=clipboardCurrent)=>{try{if(!current()||host.mode!=='edit'||adapter.readOnly)throw Error('STRUCTURED_CUT_TARGET_CHANGED');const cutBoundary=captureStructuredCutBoundary(adapter,root,projection.canonicalPayload.blocks);await adapter.clipboardOwner.completeSystemCut(projection,receipt,{mode:host.mode,current:()=>current()&&host.mode==='edit'&&!adapter.readOnly});return {ok:true,changed:true,cutBoundary};}catch(error){adapter.clipboardOwner.abandonSystemCut(projection);return {ok:false,code:error.message,reason:error.reason||error.message};}};
+    const complete=async(current=clipboardCurrent)=>{try{if(!current()||host.mode!=='edit'||adapter.readOnly)throw Error('STRUCTURED_CUT_TARGET_CHANGED');const cutBoundary=captureStructuredCutBoundary(adapter,root,projection.canonicalPayload.blocks);try{await adapter.clipboardOwner.completeSystemCut(projection,receipt,{mode:host.mode,current:()=>current()&&host.mode==='edit'&&!adapter.readOnly});}catch(error){cancelStructuredCutBoundary(cutBoundary);throw error;}commitStructuredCutBoundary(cutBoundary,adapter);return {ok:true,changed:true,cutBoundary};}catch(error){adapter.clipboardOwner.abandonSystemCut(projection);return {ok:false,code:error.message,reason:error.reason||error.message};}};
     if(descriptor.confirmation?.required){confirm('block.delete',T('نُسخ المحتوى؛ تأكيد حذف الفرع؟','Content copied; remove the subtree?'),()=>complete(valid),()=>adapter.clipboardOwner.abandonSystemCut(projection));return;}
     finish(await complete());return;
    }
