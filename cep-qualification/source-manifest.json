@@ -719,8 +719,8 @@
     },
     {
       "path": "dist/foundation/global/viewport-intent.js",
-      "blob": "f24d2e183b53af8d8486e4cfadcd6504cafefd1f",
-      "size": 26551
+      "blob": "c759fd8351126c297a9276566ceef49e236c8b4d",
+      "size": 26965
     },
     {
       "path": "dist/foundation/global/workspace-host-kernel.js",
@@ -1259,8 +1259,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "c7cc515e1f378d466315e1e9348cacb0e8c94ad1",
-      "size": 149968
+      "blob": "04d4fc6e353287e87b1f01ca040311d034333523",
+      "size": 151652
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -3084,8 +3084,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
-      "blob": "c32c28196aeab8d5286597d261018d75cedd5b28",
-      "size": 26551
+      "blob": "467a7bee2fac1dae3daa48c35464bbfa57f4de8e",
+      "size": 26965
     },
     {
       "path": "stack/native-typescript/foundation/global/workspace-host-kernel.ts",
@@ -3634,8 +3634,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "b586d9c7518dbf1414f59822b79d9682058e3e80",
-      "size": 151789
+      "blob": "fd30998f1edbad01640e1a1e413b42a1d9f71df4",
+      "size": 153473
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",
@@ -4194,8 +4194,8 @@
     },
     {
       "path": "scripts/owner-cell-edit-camera-cdp-proof.mjs",
-      "blob": "88e3d43ecd9b035ae3e7d23e0b5de1dbb11c99a4",
-      "size": 121570
+      "blob": "6d9b223c0e563927476b06f585fa99cbe76c34f6",
+      "size": 122076
     }
   ],
   "candidate": {
@@ -4287,8 +4287,8 @@
   },
   "structuralMutationCandidate": {
     "privateBase": "9a1f8cbb7515b4b44e177d9993a1a50a3b9745cb",
-    "privateCandidate": "27abc685ca960287873020c89560fbeedc126d1c",
-    "scope": "Structural mutation camera with restored immediate offscreen reveal; native chooser/direct and pointerup-to-settled movement witnesses",
+    "privateCandidate": "9a9af829916ad8583dd9245e89c59cef224dc40c",
+    "scope": "Per-scroll-owner structural camera stabilization; all affected independent mounted subscopes reported even after failure",
     "changedProductPaths": [
       "stack/native-typescript/foundation/global/viewport-intent.ts",
       "dist/foundation/global/viewport-intent.js",
@@ -4305,8 +4305,8 @@
       "stack/native-typescript/foundation/structured/viewport-anchor.ts",
       "dist/foundation/structured/viewport-anchor.js"
     ],
-    "previousCandidate": "856fc09a7ee538dcbeedf98ea725c4702cd2fb6a",
-    "previousMountedRun": "49011517725",
-    "extendedProofCommit": "ba9a88223ae82694a4ad9b7d8743c9bbcfbca300"
+    "previousCandidate": "27abc685ca960287873020c89560fbeedc126d1c",
+    "previousMountedRun": "49011950120",
+    "extendedProofCommit": "b7625965cabe21ea6ffc155788218ee840014e49"
   }
 }
