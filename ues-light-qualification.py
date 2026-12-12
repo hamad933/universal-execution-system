@@ -4,7 +4,7 @@ root=pathlib.Path.cwd().resolve()
 prior_path=root.parent/"cep-light-prior"
 spec=importlib.util.spec_from_file_location("official_light",root.parent/"official-release-light.py")
 official=importlib.util.module_from_spec(spec)
-os.environ["CEP_EXPECTED_MAIN"]="924bab6a395a5b5082a0941df8bb2087681806ee"
+os.environ["CEP_EXPECTED_MAIN"]="9a1f8cbb7515b4b44e177d9993a1a50a3b9745cb"
 spec.loader.exec_module(official)
 prior_manifest=json.loads((prior_path/"manifest.json").read_text(encoding="utf-8"))
 prior=(prior_path/"cep.sqlite").read_bytes()
@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory(prefix="cep-release-light-ues-") as td:
  assert official.facts(portable)==current
  (root/"database").mkdir(exist_ok=True)
  official.smoke(seed,stage)
- manifest={"format":"cep-release-light-v1","source_main":"924bab6a395a5b5082a0941df8bb2087681806ee","source_tree":"8d3eba77c37fc408b3517584a5b81fa33d18c651","main_database_bytes":75055104,"seed_bytes":len(seed),"seed_sha256":official.digest(seed),"schema_version":current["schema_version"],"migration_ledger":current["ledger"],"nonempty_tables":current["nonempty_tables"],"excluded_main_paths":[".github/workflows/release-light-sync.yml",".github/workflows/windows-validation.yml",".ues/git-cli-probe.ps1",".ues/git-cli-push.ps1",".ues/repository-native-push.json",".ues/repository-native.json","README.md","database/cep.sqlite"],"qualification":"WINDOWS_LIGHT_SETUP_PROVIDER_HTTP_PASS"}
+ manifest={"format":"cep-release-light-v1","source_main":"9a1f8cbb7515b4b44e177d9993a1a50a3b9745cb","source_tree":"630ce3092deb3dc63a4bbc8514af53ca39a14e9f","main_database_bytes":75055104,"seed_bytes":len(seed),"seed_sha256":official.digest(seed),"schema_version":current["schema_version"],"migration_ledger":current["ledger"],"nonempty_tables":current["nonempty_tables"],"excluded_main_paths":[".github/workflows/release-light-sync.yml",".github/workflows/windows-validation.yml",".ues/git-cli-probe.ps1",".ues/git-cli-push.ps1",".ues/repository-native-push.json",".ues/repository-native.json","README.md","database/cep.sqlite"],"qualification":"WINDOWS_LIGHT_SETUP_PROVIDER_HTTP_PASS"}
  out=pathlib.Path(os.environ["RUNNER_TEMP"])/"cep-light-qualification";out.mkdir()
  (out/"cep.sqlite").write_bytes(seed)
  (out/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf-8",newline="\n")
