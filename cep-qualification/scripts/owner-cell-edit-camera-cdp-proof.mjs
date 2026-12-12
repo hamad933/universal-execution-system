@@ -1257,10 +1257,11 @@ async function supplementalDragPrepare(kind){
    const h=handle.getBoundingClientRect(),b=body.getBoundingClientRect();
    return {from:{x:(h.left+h.right)/2,y:(h.top+h.bottom)/2},to:{x:(b.left+b.right)/2,y:b.top+b.height*fraction}};
  };
- // Fixture selection only. All drag gestures and drop targets remain native.
+ // Determine the clipping geometry from the actual source before block selection removes its caret.
+ const port=p.port(),header=p.header()?.getBoundingClientRect(),c={left:0,top:0,right:innerWidth,bottom:innerHeight};
+ for(let n=handle;n;n=n.parentElement){const st=getComputedStyle(n),r=n.getBoundingClientRect(),sx=r.width/(n.offsetWidth||r.width||1),sy=r.height/(n.offsetHeight||r.height||1);if(/auto|scroll|overlay|hidden|clip/.test(st.overflowX)){c.left=Math.max(c.left,r.left+n.clientLeft*sx);c.right=Math.min(c.right,r.left+(n.clientLeft+n.clientWidth)*sx);}if(/auto|scroll|overlay|hidden|clip/.test(st.overflowY)){c.top=Math.max(c.top,r.top+n.clientTop*sy);c.bottom=Math.min(c.bottom,r.top+(n.clientTop+n.clientHeight)*sy);}}
  p.a.selectBlocks(ids);p.root().focus({preventScroll:true});await p.frame();
  let g=point();
- const c=p.observe().clip,port=p.port(),header=p.header()?.getBoundingClientRect();
  if(!c||!header)throw Error('SUPPLEMENTAL_CLIP');
  const dy=(g.from.y+g.to.y)/2-(Math.max(c.top,header.bottom)+c.bottom)/2;
  if(Math.abs(dy)>1){const sy=port.getBoundingClientRect().height/(port.offsetHeight||1);port.scrollTop+=dy/sy;await p.frame();g=point();}
@@ -1341,7 +1342,8 @@ export async function runCellEditCamera({run,call,navigate,seedStructuredPair,no
  const fixture=await run(installEditFixture,noteId,locale,scale,virtualized,['inspector','inspector-extended','inspector-remaining'].includes(process.env.CEP_CELL_EDIT_KEYS)?'chooser':'ordinary');console.log('CELL_EDIT_FIXTURE',JSON.stringify({surface,fixture,candidate:process.env.GITHUB_SHA}));
  const evidence=join(process.env.RUNNER_TEMP||'.','cep-cell-edit-evidence');mkdirSync(evidence,{recursive:true});
  const screenshot=async label=>{const {data}=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});writeFileSync(join(evidence,surface+'-'+label+'.png'),Buffer.from(data,'base64'));};
- if(process.env.CEP_CELL_EDIT_KEYS==='creation-camera'){await runCreationCamera({run,call,screenshot,surface,reset:(variant,virt)=>run(installEditFixture,noteId,locale,scale,virt,variant)});return;}
+ if(process.env.CEP_CELL_EDIT_KEYS==='supplemental-structural-drag')await runSupplementalStructuralDrag({run,call,screenshot,surface,reset});
+ else if(process.env.CEP_CELL_EDIT_KEYS==='creation-camera'){await runCreationCamera({run,call,screenshot,surface,reset:(variant,virt)=>run(installEditFixture,noteId,locale,scale,virt,variant)});return;}
  if(process.env.CEP_CELL_EDIT_KEYS==='inspector-residual'){await runInspectorResidual({run,call,screenshot,surface,reset:(variant,virt)=>run(installEditFixture,noteId,locale,scale,virt,variant)});return;}
  if(['inspector-extended','inspector-remaining'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runInspectorExtended({run,call,screenshot,surface,reset:()=>run(installEditFixture,noteId,locale,scale,virtualized,'chooser')});return;}
  if(process.env.CEP_CELL_EDIT_KEYS==='inspector'){await runInspectorChooser({run,call,screenshot,surface});return;}
