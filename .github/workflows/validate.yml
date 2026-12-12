@@ -126,19 +126,24 @@ jobs:
           path: ${{ runner.temp }}/cep-light-qualification
           if-no-files-found: error
           retention-days: 7
-      - name: Return exact cumulative delta before bytes
+      - name: Build exact self-contained offline installer
         if: inputs.stage == 'installer-snapshot'
         shell: pwsh
         run: |
-          git archive --format=zip --output="$env:RUNNER_TEMP/cep-installer-base.zip" HEAD cep-installer-base
+          python cep-camera-closeout/build-installer.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-FileHash "$env:RUNNER_TEMP/cep-installer-base.zip" -Algorithm SHA256
-      - name: Upload cumulative delta before bytes
+      - name: Rehearse exact installer in isolated Windows PowerShell
+        if: inputs.stage == 'installer-snapshot'
+        shell: powershell
+        run: |
+          & .\cep-camera-closeout\rehearse-installer.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Deliver rehearsed single PowerShell installer
         if: inputs.stage == 'installer-snapshot'
         uses: actions/upload-artifact@v4
         with:
-          name: cep-installer-base
-          path: ${{ runner.temp }}/cep-installer-base.zip
+          name: cep-structural-camera-offline-installer
+          path: ${{ runner.temp }}/cep-camera-installer/*.ps1
           if-no-files-found: error
           retention-days: 7
 
