@@ -10,7 +10,7 @@ $utf8=[Text.UTF8Encoding]::new($false)
 $lf=[string][char]10
 function Assert($ok,[string]$msg){if(-not $ok){throw $msg}}
 function Sha([string]$p){return (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
-function Git($r,[string[]]$a){& git -C $r @a|Out-Null;if($LASTEXITCODE -ne 0){throw ('GIT_FIXTURE '+($a -join ' '))}}
+function Invoke-FixtureGit($r,[string[]]$a){& git -C $r @a|Out-Null;if($LASTEXITCODE -ne 0){throw ('GIT_FIXTURE '+($a -join ' '))}}
 function Fixture([string]$name){
  $w=Join-Path $homeDir $name;$r=Join-Path $w 'repo'
  New-Item -ItemType Directory -Path $r -Force|Out-Null
@@ -20,8 +20,8 @@ function Fixture([string]$name){
  [IO.File]::WriteAllText((Join-Path $r '00_READ_FIRST.md'),'isolated rehearsal',$utf8)
  [IO.File]::WriteAllText((Join-Path $r 'authority/OWNER_CURRENT_RULES.json'),'{}',$utf8)
  [IO.File]::WriteAllText((Join-Path $r 'local-note.txt'),'original local note',$utf8)
- Git $r @('init','-q');Git $r @('config','core.autocrlf','false');Git $r @('checkout','-q','-b','writer/codex-serial')
- Git $r @('add','.');Git $r @('-c','user.name=CEP Rehearsal','-c','user.email=cep-rehearsal@example.invalid','commit','-q','-m','isolated base')
+ Invoke-FixtureGit $r @('init','-q');Invoke-FixtureGit $r @('config','core.autocrlf','false');Invoke-FixtureGit $r @('checkout','-q','-b','writer/codex-serial')
+ Invoke-FixtureGit $r @('add','.');Invoke-FixtureGit $r @('-c','user.name=CEP Rehearsal','-c','user.email=cep-rehearsal@example.invalid','commit','-q','-m','isolated base')
  [IO.File]::WriteAllText((Join-Path $r 'local-note.txt'),'unrelated dirty local note',$utf8)
  $dbDir=Join-Path $w 'data/operational';New-Item -ItemType Directory -Path $dbDir -Force|Out-Null
  foreach($n in @('cep.sqlite','cep.sqlite-wal','cep.sqlite-shm')){[IO.File]::WriteAllText((Join-Path $dbDir $n),('ISOLATED_SENTINEL_'+$n),$utf8)}
@@ -54,7 +54,7 @@ try{
  Write-Host 'PASS_INSTALLER_EXACT_PLAN_APPLY_IDEMPOTENT_CUSTODY'
  $c=Fixture 'conflict';$first=Join-Path $c $m.files[0].path;[IO.File]::WriteAllText($first,'LOCAL CONFLICT IN EVERY LINE',$utf8);$cb=State $c
  $stop=Invoke-Installer $c $true;Assert ($stop.code -ne 0 -and $stop.result.status -eq 'PREFLIGHT_STOP' -and $stop.result.writesAttempted -eq 0) ('CONFLICT '+($stop.result|ConvertTo-Json -Compress));Assert ((State $c) -ceq $cb) 'CONFLICT_WROTE'
- Git $c @('branch','-m','wrong-branch');$cb=State $c;$wrong=Invoke-Installer $c $true;Assert ($wrong.code -ne 0 -and $wrong.result.writesAttempted -eq 0) 'WRONG_BRANCH';Assert ((State $c) -ceq $cb) 'WRONG_BRANCH_WROTE'
+ Invoke-FixtureGit $c @('branch','-m','wrong-branch');$cb=State $c;$wrong=Invoke-Installer $c $true;Assert ($wrong.code -ne 0 -and $wrong.result.writesAttempted -eq 0) 'WRONG_BRANCH';Assert ((State $c) -ceq $cb) 'WRONG_BRANCH_WROTE'
  $bad=Invoke-Installer $homeDir $true;Assert ($bad.code -ne 0 -and $bad.result.writesAttempted -eq 0) 'WRONG_ROOT'
  Write-Host 'PASS_INSTALLER_CONFLICT_WRONG_BRANCH_WRONG_ROOT_ZERO_WRITES'
  $x=Fixture 'context'
