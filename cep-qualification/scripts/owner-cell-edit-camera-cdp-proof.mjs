@@ -880,18 +880,22 @@ async function outsideCreationCheck(kind,id=null){
  let scrollOwner=null;
  for(let n=active.parentElement;n;n=n.parentElement){const st=getComputedStyle(n);if(/auto|scroll|overlay/.test(st.overflowY)&&n.scrollHeight>n.clientHeight){scrollOwner=n;break;}}
  if(!scrollOwner)throw Error('OUTSIDE_CREATION_SCROLL_OWNER');
- const oldPadding=preceding.style.paddingBottom,oldAnchor=scrollOwner.style.overflowAnchor;
+ // Witness a late passive viewport restoration on the real scroll owner.
+ // Measure displacement before yielding to the product's scroll observer.
+ // No synthetic user input and no fixture/content changes occur here.
  let displaced,settled;
- try{
-   await new Promise(r=>setTimeout(r,140));
-   scrollOwner.style.overflowAnchor='none';
-   preceding.style.paddingBottom=Math.ceil(scrollOwner.clientHeight*1.25)+'px';
+ const oldTop=scrollOwner.scrollTop;
+ await new Promise(r=>setTimeout(r,140));
+ const candidates=[scrollOwner.scrollHeight-scrollOwner.clientHeight,0].sort((a,b)=>Math.abs(b-oldTop)-Math.abs(a-oldTop));
+ for(const top of candidates){
+   scrollOwner.scrollTo({top,left:scrollOwner.scrollLeft,behavior:'instant'});
    displaced=p.observe();
-   if(displaced.visible)throw Error('OUTSIDE_CREATION_LATE_LAYOUT_FALSIFIER_NOT_DISPLACED:'+JSON.stringify({before,displaced}));
-   await p.frame();await p.frame();
-   settled=p.observe();
-   if(!settled.visible||!settled.product||settled.id!==created.id||p.a.workingRevision!==c.revision+1)throw Error('OUTSIDE_CREATION_LATE_LAYOUT_CAMERA:'+JSON.stringify({kind,before,displaced,settled}));
- }finally{preceding.style.paddingBottom=oldPadding;scrollOwner.style.overflowAnchor=oldAnchor;}
+   if(!displaced.visible)break;
+ }
+ if(!displaced||displaced.visible||displaced.id!==created.id||scrollOwner.scrollTop===oldTop)throw Error('OUTSIDE_CREATION_LATE_LAYOUT_FALSIFIER_NOT_DISPLACED:'+JSON.stringify({before,displaced,oldTop,actualTop:scrollOwner.scrollTop}));
+ await p.frame();await p.frame();
+ settled=p.observe();
+ if(!settled.visible||!settled.product||settled.id!==created.id||p.a.workingRevision!==c.revision+1)throw Error('OUTSIDE_CREATION_LATE_LAYOUT_CAMERA:'+JSON.stringify({kind,before,displaced,settled}));
  await p.frame();await p.frame();
  const restored=p.observe(),provider=await p.save();await p.frame();const final=p.observe();
  if(!restored.visible||!final.visible||final.id!==created.id||!p.stable(restored,final))throw Error('OUTSIDE_CREATION_SAVE_CAMERA:'+JSON.stringify({restored,final,provider}));
