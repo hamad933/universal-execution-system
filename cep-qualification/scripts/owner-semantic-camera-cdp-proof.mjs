@@ -533,11 +533,45 @@ async function finishOutsideTravel(stage){
   return result;
  }finally{t.stop();}
 }
+async function injectClipboardPresentationFault(kind){
+ const p=window.__semanticCamera,a=p.a,key=kind==='begin'?'transactionDescriptor':kind==='commit'?'structurePath':'pastePortableRich',original=a[key],own=Object.hasOwn(a,key),state={kind,hits:0};
+ const restore=()=>{if(own)a[key]=original;else delete a[key];};
+ state.restore=restore;p.clipboardFault=state;
+ delete p.root().dataset.clipboardPresentationReceipt;
+ a[key]=function(...args){
+  if(kind==='expiry'){state.hits++;restore();return new Promise(resolve=>setTimeout(resolve,2050)).then(()=>original.apply(this,args));}
+  if(String(new Error().stack).includes(kind==='begin'?'beginStructuralViewportMutation':'commitStructuralViewportMutation')){
+   state.hits++;restore();throw Error('ISOLATED_CLIPBOARD_PRESENTATION_'+kind.toUpperCase());
+  }
+  return original.apply(this,args);
+ };
+}
+async function checkClipboardPresentationFault(){
+ const p=window.__semanticCamera,s=p.clipboardFault;try{
+  const receipt=await p.wait(()=>{const v=p.root().dataset.clipboardPresentationReceipt;return /SETTLED|FAILED|SUPERSEDED/.test(v||'')?v:null;});
+  const result={kind:s.kind,hits:s.hits,receipt,transfer:p.root().dataset.clipboardReceipt,error:p.root().dataset.clipboardPresentationError,preparation:p.root().dataset.clipboardPresentationPreparationError};
+  if(s.hits!==1||receipt!=='PRESENTATION_SETTLED'||result.transfer!=='SYSTEM_CLIPBOARD_EVENT_COMPLETED')throw Error('CLIPBOARD_PRESENTATION_RECOVERY:'+JSON.stringify(result));
+  return result;
+ }finally{s.restore();}
+}
 export async function runOutsideClipboardCamera({run,call,navigate,chord,click,seedStructuredPair,noteGutterOpen,actionsOnly=false}){
  const pair=await run(seedStructuredPair),surface=process.env.CEP_OWNER_ACK_SURFACE||'library',locale=surface==='learn'||surface==='manager'?'ar':'en',scale=surface==='learn'||surface==='manager'?1.25:1,width=surface==='learn'||surface==='quick'?900:1440,height=surface==='learn'||surface==='quick'?800:1000;
  await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
  let noteId=null;if(surface==='library'||surface==='learn')await navigate(surface,pair[surface]);else{if(surface==='manager')await navigate('shell','notes');else await navigate('library',pair.library);noteId=(await run(noteGutterOpen,surface)).id;}
  await run(installFixture,noteId,locale,scale,process.env.CEP_CLIPBOARD_RECOVERY_PROFILE==='copy'?'recovery-copy':true);
+ if(process.env.CEP_CLIPBOARD_RECOVERY_PROFILE==='fault'){
+  const failures=[];
+  for(const fault of ['begin','commit','expiry']){
+   try{
+    await run(prepareOutsideCase,'single',false);await chord('c');
+    await run(async()=>{const p=window.__semanticCamera;await p.wait(()=>/WRITTEN|COMPLETED/.test(p.root().dataset.clipboardReceipt||''));});
+    await run(prepareOutsidePaste,false);await run(injectClipboardPresentationFault,fault);await run(startOutsideTravel);await chord('v');
+    const result=await run(finishOutsideTravel,'paste'),faultProof=await run(checkClipboardPresentationFault);
+    console.log('PASS_CLIPBOARD_PRESENTATION_FAULT',JSON.stringify({surface,fault,faultProof,providerExact:result.providerExact,movement:result.movement}));
+   }catch(error){await run(()=>{const p=window.__semanticCamera;p.clipboardFault?.restore();p.outsideTravel?.stop();});console.log('FAIL_CLIPBOARD_PRESENTATION_FAULT',JSON.stringify({surface,fault,error:String(error?.message||error)}));failures.push({fault,error:String(error?.message||error).slice(0,2000)});}
+  }
+  if(failures.length)throw Error('CLIPBOARD_PRESENTATION_FAULT_MATRIX:'+JSON.stringify(failures));return;
+ }
  if(actionsOnly){
   await run(prepareOutsideCase,'tail',false);await run(startOutsideTravel);await call('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Delete',code:'Delete',windowsVirtualKeyCode:46});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Delete',code:'Delete',windowsVirtualKeyCode:46});console.log('PASS_OUTSIDE_DELETE',JSON.stringify({surface,...await run(finishOutsideTravel,'delete')}));
   await run(prepareOutsideCase,'single',false);await run(prepareOutsidePaste,false);await run(async()=>{const p=window.__semanticCamera,c=p.outside,e=p.editable(c.dest);p.a.clearSelection();e.focus({preventScroll:true});const r=document.createRange();r.selectNodeContents(e);r.collapse(true);getSelection().removeAllRanges();getSelection().addRange(r);await p.frame();c.revision=p.a.workingRevision;});await run(startOutsideTravel);await chord('d');console.log('PASS_OUTSIDE_DUPLICATE',JSON.stringify({surface,...await run(finishOutsideTravel,'duplicate')}));return;
