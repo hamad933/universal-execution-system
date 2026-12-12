@@ -4,158 +4,23 @@ on:
     inputs:
       stage:
         type: choice
-        options: [dependencies, provider, http, mounted, ack-matrix, snapshot, build, light-qualification, installer-snapshot, integrated]
-        default: mounted
+        options: [exact-spatial-paste, ack-matrix]
+        default: exact-spatial-paste
       residual_case:
         type: choice
-        options: [clipboard-presentation-fault, clipboard-recovery, clipboard-copy-recovery, outside-camera-structural-actions, cut-camera, cut-camera-notes, cut-camera-quick, outside-camera-regression, cell-edit-camera-provisional-trace, cell-edit-camera-supplemental, spatial-ack-recovery, spatial-history-durability, writer-b-context, reference-move, large-transfer, qualified-reference, preferences-ui, inert-hosts, dirty-notes-ui, formula-ui, formula-model, cut-camera-boundary-fallback, cut-camera-sticky-parity, semantic-camera, semantic-camera-notes, semantic-camera-quick, cell-placement, html-transfer, cell-edit-camera, cell-edit-camera-virtual, cell-edit-camera-keys, cell-edit-camera-breaks, cell-edit-camera-completion, cell-edit-camera-empty-composition, cell-edit-camera-edges, cell-edit-camera-resume-trace, cell-edit-camera-notes-final, cell-edit-camera-quick-overlap, cell-edit-camera-final-virtual, cell-edit-camera-enter-trace, cell-edit-camera-inspector, cell-edit-camera-inspector-extended, cell-edit-camera-inspector-remaining, cell-edit-camera-inspector-residual, cell-edit-camera-creation]
-        default: spatial-ack-recovery
+        options: [exact-spatial-paste, spatial-ack-recovery]
+        default: exact-spatial-paste
 permissions:
   contents: read
 jobs:
-  cep:
-    if: github.actor == github.repository_owner && inputs.stage != 'integrated'
+  exact:
+    if: github.actor == github.repository_owner
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        surface: ${{ fromJSON(inputs.stage == 'mounted' && inputs.residual_case == 'clipboard-presentation-fault' && '["library","learn","sticky","manager","quick"]' || inputs.stage == 'mounted' && (inputs.residual_case == 'clipboard-recovery' || inputs.residual_case == 'clipboard-copy-recovery' || inputs.residual_case == 'outside-camera-regression' || inputs.residual_case == 'outside-camera-structural-actions') && '["library","learn","sticky","manager","quick"]' || inputs.stage == 'mounted' && inputs.residual_case == 'cell-edit-camera-provisional-trace' && '["learn","quick"]' || inputs.stage == 'mounted' && inputs.residual_case == 'cell-edit-camera-supplemental' && '["library"]' || inputs.stage == 'mounted' && inputs.residual_case == 'cell-edit-camera-creation' && '["library","learn","sticky","manager","quick"]' || inputs.stage == 'mounted' && inputs.residual_case == 'cell-edit-camera-inspector-residual' && '["library","learn","quick"]' || inputs.stage == 'mounted' && inputs.residual_case == 'cell-edit-camera-inspector-remaining' && '["library","learn","quick"]' || inputs.stage == 'mounted' && inputs.residual_case == 'cell-edit-camera-inspector-extended' && '["library","learn","quick"]' || inputs.stage == 'mounted' && inputs.residual_case == 'cell-edit-camera-inspector' && '["library","learn","sticky","manager","quick"]' || inputs.stage == 'mounted' && inputs.residual_case == 'cell-edit-camera-enter-trace' && '["learn"]' || inputs.stage == 'mounted' && inputs.residual_case == 'cell-edit-camera-final-virtual' && '["library","learn"]' || inputs.stage == 'mounted' && inputs.residual_case == 'cell-edit-camera-quick-overlap' && '["quick"]' || inputs.stage == 'mounted' && inputs.residual_case == 'cell-edit-camera-notes-final' && '["sticky","manager","quick"]' || inputs.stage == 'mounted' && inputs.residual_case == 'cell-edit-camera-resume-trace' && '["library","learn"]' || inputs.stage == 'mounted' && (inputs.residual_case == 'cell-edit-camera-keys' || inputs.residual_case == 'cell-edit-camera-breaks' || inputs.residual_case == 'cell-edit-camera-completion' || inputs.residual_case == 'cell-edit-camera-empty-composition' || inputs.residual_case == 'cell-edit-camera-edges' || inputs.residual_case == 'cell-edit-camera-resume-trace' || inputs.residual_case == 'cell-edit-camera-notes-final' || inputs.residual_case == 'cell-edit-camera-quick-overlap' || inputs.residual_case == 'cell-edit-camera-final-virtual' || inputs.residual_case == 'cell-edit-camera-enter-trace' || inputs.residual_case == 'cell-edit-camera-inspector' || inputs.residual_case == 'cell-edit-camera-inspector-extended' || inputs.residual_case == 'cell-edit-camera-inspector-remaining' || inputs.residual_case == 'cell-edit-camera-inspector-residual' || inputs.residual_case == 'cell-edit-camera-creation' || inputs.residual_case == 'cell-edit-camera-supplemental' || inputs.residual_case == 'cell-edit-camera-provisional-trace') && '["library","learn","sticky"]' || inputs.stage == 'mounted' && inputs.residual_case == 'cell-edit-camera-virtual' && '["library","learn"]' || inputs.stage == 'mounted' && inputs.residual_case == 'cell-edit-camera' && '["library","learn","sticky","manager","quick"]' || inputs.stage == 'ack-matrix' && '["visualize","scenarios","labs","enterprise"]' || '["all"]') }}
-    steps:
-      - name: Preserve exact source bytes on isolated checkout
-        shell: pwsh
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.16.0'
-      - name: Resolve exact module dependencies
-        shell: pwsh
-        run: node cep-dependency-scan.mjs
-      - name: Install exact runtime packages
-        if: inputs.stage != 'dependencies' && inputs.stage != 'snapshot'
-        working-directory: cep-qualification
-        shell: pwsh
-        run: npm ci --prefer-offline --no-audit --no-fund
-      - name: Run isolated CEP provider qualification
-        if: inputs.stage == 'provider'
-        shell: pwsh
-        run: |
-          node cep-qualification/ues-provider-proof.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Run actual shared save and history HTTP qualification
-        if: inputs.stage == 'http'
-        shell: pwsh
-        run: |
-          node --expose-gc cep-qualification/ues-http-proof.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Qualify exact emitted caret policy
-        if: inputs.stage == 'mounted' && (inputs.residual_case == 'cell-edit-camera' || inputs.residual_case == 'cell-edit-camera-virtual' || inputs.residual_case == 'cell-edit-camera-keys' || inputs.residual_case == 'cell-edit-camera-breaks' || inputs.residual_case == 'cell-edit-camera-completion' || inputs.residual_case == 'cell-edit-camera-empty-composition' || inputs.residual_case == 'cell-edit-camera-edges' || inputs.residual_case == 'cell-edit-camera-resume-trace' || inputs.residual_case == 'cell-edit-camera-notes-final' || inputs.residual_case == 'cell-edit-camera-quick-overlap' || inputs.residual_case == 'cell-edit-camera-final-virtual' || inputs.residual_case == 'cell-edit-camera-enter-trace' || inputs.residual_case == 'cell-edit-camera-inspector' || inputs.residual_case == 'cell-edit-camera-inspector-extended' || inputs.residual_case == 'cell-edit-camera-inspector-remaining' || inputs.residual_case == 'cell-edit-camera-inspector-residual' || inputs.residual_case == 'cell-edit-camera-creation' || inputs.residual_case == 'cell-edit-camera-supplemental' || inputs.residual_case == 'cell-edit-camera-provisional-trace')
-        working-directory: cep-qualification
-        shell: pwsh
-        run: |
-          node tools/build-runtime.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git diff --exit-code -- dist/foundation/global/viewport-intent.js dist/foundation/structured/table-row-window.js dist/foundation/extensions.css dist/foundation/structured/unified-editor.js
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Run exact mounted CEP residual proof
-        if: inputs.stage == 'mounted' || inputs.stage == 'ack-matrix'
-        shell: pwsh
-        env:
-          CEP_CASE: ${{ inputs.residual_case == 'clipboard-recovery' && (matrix.surface == 'sticky' && 'cut-camera-sticky-parity' || matrix.surface == 'manager' && 'cut-camera-notes' || matrix.surface == 'quick' && 'cut-camera-quick' || 'cut-camera') || (inputs.residual_case == 'clipboard-copy-recovery' || inputs.residual_case == 'clipboard-presentation-fault') && 'outside-camera-regression' || inputs.stage == 'ack-matrix' && 'spatial-ack-recovery' || (inputs.residual_case == 'cell-edit-camera-virtual' || inputs.residual_case == 'cell-edit-camera-keys' || inputs.residual_case == 'cell-edit-camera-breaks' || inputs.residual_case == 'cell-edit-camera-completion' || inputs.residual_case == 'cell-edit-camera-empty-composition' || inputs.residual_case == 'cell-edit-camera-edges' || inputs.residual_case == 'cell-edit-camera-resume-trace' || inputs.residual_case == 'cell-edit-camera-notes-final' || inputs.residual_case == 'cell-edit-camera-quick-overlap' || inputs.residual_case == 'cell-edit-camera-final-virtual' || inputs.residual_case == 'cell-edit-camera-enter-trace' || inputs.residual_case == 'cell-edit-camera-inspector' || inputs.residual_case == 'cell-edit-camera-inspector-extended' || inputs.residual_case == 'cell-edit-camera-inspector-remaining' || inputs.residual_case == 'cell-edit-camera-inspector-residual' || inputs.residual_case == 'cell-edit-camera-creation' || inputs.residual_case == 'cell-edit-camera-supplemental' || inputs.residual_case == 'cell-edit-camera-provisional-trace') && 'cell-edit-camera' || inputs.residual_case }}
-          CEP_CELL_EDIT_KEYS: ${{ inputs.residual_case == 'cell-edit-camera-provisional-trace' && 'provisional-trace' || inputs.residual_case == 'cell-edit-camera-supplemental' && 'supplemental-structural-drag' || inputs.residual_case == 'cell-edit-camera-creation' && 'creation-camera' || inputs.residual_case == 'cell-edit-camera-inspector-residual' && 'inspector-residual' || inputs.residual_case == 'cell-edit-camera-inspector-remaining' && 'inspector-remaining' || inputs.residual_case == 'cell-edit-camera-inspector-extended' && 'inspector-extended' || inputs.residual_case == 'cell-edit-camera-inspector' && 'inspector' || inputs.residual_case == 'cell-edit-camera-enter-trace' && 'enter-trace' || inputs.residual_case == 'cell-edit-camera-final-virtual' && 'final-virtual' || inputs.residual_case == 'cell-edit-camera-quick-overlap' && 'quick-overlap' || inputs.residual_case == 'cell-edit-camera-notes-final' && 'notes-final' || inputs.residual_case == 'cell-edit-camera-resume-trace' && 'resume-trace' || inputs.residual_case == 'cell-edit-camera-edges' && 'edges' || inputs.residual_case == 'cell-edit-camera-empty-composition' && 'empty-composition' || inputs.residual_case == 'cell-edit-camera-completion' && 'completion' || inputs.residual_case == 'cell-edit-camera-breaks' && 'breaks' || inputs.residual_case == 'cell-edit-camera-keys' && '1' || '0' }}
-          CEP_OWNER_ACK_SURFACE: ${{ matrix.surface }}
-          CEP_CLIPBOARD_RECOVERY_PROFILE: ${{ inputs.residual_case == 'clipboard-presentation-fault' && 'fault' || inputs.residual_case == 'clipboard-recovery' && 'plain' || inputs.residual_case == 'clipboard-copy-recovery' && 'copy' || '' }}
-        run: |
-          node cep-qualification/ues-mounted-proof.mjs $env:CEP_CASE
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Retain isolated cell-edit visual witnesses
-        if: always() && inputs.stage == 'mounted' && (inputs.residual_case == 'cell-edit-camera' || inputs.residual_case == 'cell-edit-camera-virtual' || inputs.residual_case == 'cell-edit-camera-keys' || inputs.residual_case == 'cell-edit-camera-breaks' || inputs.residual_case == 'cell-edit-camera-completion' || inputs.residual_case == 'cell-edit-camera-empty-composition' || inputs.residual_case == 'cell-edit-camera-edges' || inputs.residual_case == 'cell-edit-camera-resume-trace' || inputs.residual_case == 'cell-edit-camera-notes-final' || inputs.residual_case == 'cell-edit-camera-quick-overlap' || inputs.residual_case == 'cell-edit-camera-final-virtual' || inputs.residual_case == 'cell-edit-camera-enter-trace' || inputs.residual_case == 'cell-edit-camera-inspector' || inputs.residual_case == 'cell-edit-camera-inspector-extended' || inputs.residual_case == 'cell-edit-camera-inspector-remaining' || inputs.residual_case == 'cell-edit-camera-inspector-residual' || inputs.residual_case == 'cell-edit-camera-creation' || inputs.residual_case == 'cell-edit-camera-supplemental' || inputs.residual_case == 'cell-edit-camera-provisional-trace')
-        uses: actions/upload-artifact@v4
-        with:
-          name: cep-cell-edit-camera-${{ matrix.surface }}
-          path: ${{ runner.temp }}/cep-cell-edit-evidence
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Pack exact staged CEP source and proof files
-        if: inputs.stage == 'snapshot'
-        shell: pwsh
-        run: |
-          $root = Join-Path $env:GITHUB_WORKSPACE 'cep-qualification'
-          if (Test-Path "$root\database\cep.sqlite") { throw 'Unexpected database custody' }
-          git status --porcelain
-          git archive --format=zip --output="$env:RUNNER_TEMP\cep-qualification-source.zip" HEAD cep-qualification
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-FileHash "$env:RUNNER_TEMP\cep-qualification-source.zip" -Algorithm SHA256
-      - name: Return staged exact source archive
-        if: inputs.stage == 'snapshot'
-        uses: actions/upload-artifact@v4
-        with:
-          name: cep-qualification-source
-          path: ${{ runner.temp }}/cep-qualification-source.zip
-          if-no-files-found: error
-          retention-days: 7
-      - name: Build the exact staged Product with deterministic outputs
-        if: inputs.stage == 'build'
-        working-directory: cep-qualification
-        shell: powershell
-        run: |
-          & .\scripts\build.ps1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $changes = @(git status --porcelain=v1 --untracked-files=normal -- dist stack)
-          if ($changes.Count -gt 0) {
-            $changes | ForEach-Object { Write-Host $_ }
-            throw 'DETERMINISTIC_PRODUCT_BUILD_MISMATCH'
-          }
-          Write-Host 'PASS_UES_DETERMINISTIC_PRODUCT_BUILD'
-
-      - name: Run exact existing release-light seed setup and HTTP owner
-        if: inputs.stage == 'light-qualification'
-        working-directory: cep-qualification
-        shell: pwsh
-        run: |
-          python ../ues-light-qualification.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Return qualified light manifest and seed
-        if: inputs.stage == 'light-qualification'
-        uses: actions/upload-artifact@v4
-        with:
-          name: cep-light-qualification
-          path: ${{ runner.temp }}/cep-light-qualification
-          if-no-files-found: error
-          retention-days: 7
-      - name: Build exact self-contained offline installer
-        if: inputs.stage == 'installer-snapshot'
-        shell: pwsh
-        run: |
-          python cep-camera-closeout/build-installer.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Rehearse exact installer in isolated Windows PowerShell
-        if: inputs.stage == 'installer-snapshot'
-        shell: powershell
-        run: |
-          & .\cep-camera-closeout\rehearse-installer.ps1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Deliver rehearsed single PowerShell installer
-        if: inputs.stage == 'installer-snapshot'
-        uses: actions/upload-artifact@v4
-        with:
-          name: cep-structural-camera-offline-installer
-          path: ${{ runner.temp }}/cep-camera-installer/*.ps1
-          if-no-files-found: error
-          retention-days: 7
-
-  final-integrated:
-    if: github.actor == github.repository_owner && inputs.stage == 'integrated'
-    runs-on: windows-2025
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        scope: [build-provider, cell-placement, semantic-camera, semantic-camera-notes, semantic-camera-quick]
+        surface: ${{ fromJSON(inputs.stage == 'ack-matrix' && '["visualize","labs","enterprise","scenarios"]' || '["library","visualize","labs","enterprise","scenarios"]') }}
     steps:
       - name: Preserve exact source bytes
         shell: pwsh
@@ -167,29 +32,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Install exact runtime packages
+      - name: Install pinned runtime
         working-directory: cep-qualification
-        shell: pwsh
         run: npm ci --prefer-offline --no-audit --no-fund
-      - name: Verify exact source and qualify deterministic build
-        if: matrix.scope == 'build-provider'
-        working-directory: cep-qualification
-        shell: powershell
-        run: |
-          & .\scripts\build.ps1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $changes = @(git status --porcelain=v1 --untracked-files=normal -- dist stack)
-          if ($changes.Count -gt 0) { $changes; throw 'DETERMINISTIC_PRODUCT_BUILD_MISMATCH' }
-          Write-Host 'PASS_UES_DETERMINISTIC_PRODUCT_BUILD'
-          node ues-provider-proof.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Actual shared HTTP SQLite and durable history
-        if: matrix.scope == 'shared-http'
+      - name: Build exact isolated source delta
         shell: pwsh
-        run: node --expose-gc cep-qualification/ues-http-proof.mjs
-      - name: Integration-sensitive mounted Windows proof
-        if: matrix.scope != 'shared-http' && matrix.scope != 'build-provider'
+        run: node cep-exact-spatial-paste-build.mjs
+      - name: Retain exact candidate delta
+        if: matrix.surface == 'library'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cep-exact-spatial-paste-delta
+          path: ${{ runner.temp }}/cep-exact-spatial-paste-delta
+          if-no-files-found: error
+          retention-days: 7
+      - name: Actual Windows headed Chrome and official isolated SQLite
         shell: pwsh
         env:
-          CEP_CASE: ${{ matrix.scope }}
+          CEP_OWNER_ACK_SURFACE: ${{ matrix.surface }}
+          CEP_CASE: ${{ inputs.residual_case }}
         run: node cep-qualification/ues-mounted-proof.mjs $env:CEP_CASE

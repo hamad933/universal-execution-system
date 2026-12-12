@@ -864,7 +864,7 @@ export function mountVisualizeFourViewComposition({stage,workspace,registry,adap
       return enqueueSpatialClipboardPaste(clipboardSession,captured,scope,current,save,admit,async()=>{
         const intent=spatialClipboardIntent(captured),result=adapter.transferTypedSelection({fragment:captured.fragment,intent,destinationRefs,destinationOrder,...(position?{position}:{})});
         if(!result.ok)return result;
-        recordSpatialClipboardMutation(captured,intent,result,scope);
+        recordSpatialClipboardMutation(captured,intent,result,scope);window.CEPFoundation?.spatialTools?.completePasteAnchor?.(position);
         
         let restorePasteFocus=()=>{};
         return await settleSpatialTransferPresentation(captured,scope,save,current,()=>{

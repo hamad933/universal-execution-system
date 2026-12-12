@@ -20,7 +20,7 @@ export function spatialPasteWorldPoint(view,clientPoint){
  return world&&[world.x,world.y].every(Number.isFinite)?Object.freeze({x:world.x,y:world.y,exact:true}):null;
 }
 export function spatialPasteDestination(view,point=null,extraPositions={}){
- if(point&&[point.x,point.y].every(Number.isFinite))return Object.freeze({x:point.x,y:point.y,exact:true});
+ if(point&&[point.x,point.y].every(Number.isFinite))return point.exact===true&&Object.isFrozen(point)?point:Object.freeze({x:point.x,y:point.y,exact:true});
  if(!view?.svg?.isConnected||!view.model?.world)return null;
  const fallback=spatialSpawnPosition(view,undefined,extraPositions);
  return Object.freeze({...fallback,exact:false});

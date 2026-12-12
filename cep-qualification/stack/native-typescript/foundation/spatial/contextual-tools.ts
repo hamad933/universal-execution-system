@@ -27,12 +27,13 @@ export function mountSpatialContextualTools(f:any){
  const creationOwner=domain||f.m0Composition?.adapter,previousCreationPosition=creationOwner?.creationPosition;const positionForCreation=()=>{const v=view();if(surface==='scenarios'&&(!v?.model?.world||v.presentationOnly)){if(!scaffolding)creationPoint=null;return null;}const scope=domain?.definition?.id||domain?.enterpriseId,position=spatialSpawnPosition(v,scaffolding?null:creationPoint,domain?.spatialPresentation?.[scope]?.positions);if(!scaffolding)creationPoint=null;return {...position,...(v?.model.camera?{camera:structuredClone(v.model.camera)}:{})};};if(creationOwner)creationOwner.creationPosition=positionForCreation;
  // Store an explicit point in world coordinates, scoped to the active
  // presentation. Scope changes and subsequent pointer gestures supersede it.
- let pastePoint=null,pastePointScope=null;
+ let pastePoint=null,pastePointScope=null,pastePointSelection=null;
  const pasteScope=v=>JSON.stringify([surface,domain?.definition?.id||domain?.enterpriseId||creationOwner?.activeMapId||null,domain?.definition?.revision||domain?.revisionId||null,creationOwner?.activeViewMode||null,v?.presentationOnly?v.navigationScope||'ordered':'spatial']);
  const syncPasteScope=v=>{const key=pasteScope(v);if(key!==pastePointScope){pastePoint=null;creationPoint=null;pastePointScope=key;}return key;};
  const clearPastePoint=v=>{if(v===view()){syncPasteScope(v);pastePoint=null;creationPoint=null;}};
- const capturePastePoint=(v,x,y)=>{if(v!==view()||v?.presentationOnly)return null;syncPasteScope(v);pastePoint=spatialPasteWorldPoint(v,{x,y});return pastePoint;};
- const takePasteAnchor=(v=view())=>{if(v!==view()||v?.presentationOnly)return null;syncPasteScope(v);const point=pastePoint;pastePoint=null;creationPoint=null;const scope=domain?.definition?.id||domain?.enterpriseId;return spatialPasteDestination(v,point,domain?.spatialPresentation?.[scope]?.positions);};
+ const capturePastePoint=(v,x,y)=>{if(v!==view()||v?.presentationOnly)return null;syncPasteScope(v);pastePoint=spatialPasteWorldPoint(v,{x,y});pastePointSelection=JSON.stringify(v.model.selectionKernel.selectedRefs());return pastePoint;};
+ const takePasteAnchor=(v=view())=>{if(v!==view()||v?.presentationOnly)return null;syncPasteScope(v);const point=pastePointSelection===JSON.stringify(v.model.selectionKernel.selectedRefs())?pastePoint:null;creationPoint=null;const scope=domain?.definition?.id||domain?.enterpriseId;return spatialPasteDestination(v,point,domain?.spatialPresentation?.[scope]?.positions);};
+ const completePasteAnchor=anchor=>{if(anchor&&anchor===pastePoint){pastePoint=null;pastePointSelection=null;}};
  const ids=()=>[...(connectionView()?.model.selection||[])];
  const typedRefs=()=>connectionView()?.model.selectionKernel.selectedRefs?.()||ids().map(id=>({kind:'node',id}));
  const scenarioPhaseIds=()=>surface==='scenarios'?new Set((domain?.definition?.phases||[]).map(phase=>'phase:'+phase.id)):new Set();
@@ -320,7 +321,7 @@ export function mountSpatialContextualTools(f:any){
   return enqueueSpatialClipboardPaste(clipboardSession,captured,scope,currentScope,saveTransfer,admit,async()=>{
    const v=view(),doc=v.host.ownerDocument,retainFocus=!!(v.host.contains(activeBefore)||activeBefore===doc.body&&clipboardSession.activePasteTarget===target),intent=spatialClipboardIntent(captured),input=labRemovalInput();
    const result=domain.transferSelection({fragment:captured.fragment,intent,frame:input.frame,scopeId:input.scopeId,expectedVersion:input.expectedVersion,...(surface==='enterprise'?{expectedRelationVersion:input.expectedRelationVersion}:{}),destinationRefs:refs,destinationPair:pair,anchor:anchor||takePasteAnchor(v)});
-   if(result?.ok===false)return result;recordSpatialClipboardMutation(captured,intent,result,scope);
+   if(result?.ok===false)return result;recordSpatialClipboardMutation(captured,intent,result,scope);completePasteAnchor(anchor);
    return await settleSpatialTransferPresentation(captured,scope,saveTransfer,currentScope,async()=>{
     v.model.selectionKernel.clear({source:'structural-clipboard-remount'});v.selectedCollectionId=null;v.setSelectedEdge(null);if(surface==='labs')domain.select(null);else if(domain.selection?.id)clearStructuralDomain();
     f.m0Composition?.presentation?.refresh?.();
@@ -421,5 +422,5 @@ export function mountSpatialContextualTools(f:any){
  document.addEventListener('keydown',selectionShortcut);
  document.addEventListener('keydown',clipboardShortcut);
  const dispose=()=>{handles.dispose();spatialNavigator.dispose();connectionGesture.dispose();document.removeEventListener('keydown',removalHistoryShortcut,true);document.removeEventListener('keydown',selectionShortcut);document.removeEventListener('keydown',clipboardShortcut);if(structuralSurface){document.removeEventListener('copy',labCopyEvent);document.removeEventListener('cut',labCutEvent);document.removeEventListener('paste',labPasteEvent);document.removeEventListener('pointerdown',abandonRetainedPaste,true);document.removeEventListener('focusin',abandonRetainedPaste,true);}disposed=true;collections.dispose();if(creationOwner?.creationPosition===positionForCreation)creationOwner.creationPosition=previousCreationPosition;mountedView?.host?.querySelector('[data-spatial-selection-tools]')?.remove();mountedView=null;style.remove();if(f.spatialTools===binding)f.spatialTools=null;};
- const binding={view,semanticRefs,clearPastePoint,capturePastePoint,takePasteAnchor,navigator:spatialNavigator,refreshNavigation,render:(v=view())=>{render(v);if(surface!=='visualize')projectSpatialTypedInspector(document.querySelector<HTMLElement>('#domainContext'),f);},context,actions,cancelGesture:()=>collections.cancelGesture(view()),dispose};f.spatialTools=binding;binding.render(view());return binding;
+ const binding={view,semanticRefs,clearPastePoint,capturePastePoint,takePasteAnchor,completePasteAnchor,navigator:spatialNavigator,refreshNavigation,render:(v=view())=>{render(v);if(surface!=='visualize')projectSpatialTypedInspector(document.querySelector<HTMLElement>('#domainContext'),f);},context,actions,cancelGesture:()=>collections.cancelGesture(view()),dispose};f.spatialTools=binding;binding.render(view());return binding;
 }

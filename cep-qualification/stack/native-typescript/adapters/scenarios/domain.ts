@@ -172,11 +172,12 @@ export class W03ScenarioDomain {
       this.definition=next;
       if(relation){relation.nodes=nextPhases.flatMap(phase=>phase.elements.map(item=>({...priorNodes.get(item.id),id:item.id,label:item.title||item.id})));if(newRelations.length)acceptedRelations=relation.commitBatch(newRelations,relation.version,{notify:false});}
     }catch(error){this.definition=before;this.selection=selectionBefore;if(relation)relation.nodes=relationNodesBefore;throw error;}
-    if(nextPresentation){this.spatialPresentation=nextPresentation;this.workingPersistenceBinding?.changed?.();}
+    if(nextPresentation)this.spatialPresentation=nextPresentation;
     this.lifecycle='DIRTY';this.validationStatus='UNVALIDATED';this.bindingStatus='UNBOUND';
     const selected=createdIds.at(-1);this.selection=selected?.startsWith('phase:')?{kind:'phase',id:selected.slice(6)}:selected?{kind:'element',id:selected}:null;
     if(newRelations.length)relation.emit();
     if(this.version===versionBefore)this.version++;
+    if(nextPresentation)this.workingPersistenceBinding?.changed?.();
     const relationIds=fragment.relations.flatMap((edge,index)=>explicit.has(edge.id)?[intent==='copy'?acceptedRelations[index].id:edge.id]:[]);return {ok:true,mutated:true,selectionIds:createdIds,relationIds,spatialRevealIds,receipt:this._receipt('scenarios.author',{operation:'transferSelection',intent,selectedIds:createdIds,selectedRelationIds:relationIds}),snapshot:this.snapshot()};
   }
   _assertMutable(){if(this.storageState==='unavailable')throw Error('SCENARIO_STORAGE_UNAVAILABLE');if(this.pendingPublication||this.publicationPending)throw Error('W03_PUBLICATION_PENDING');if(this.lifecycle==='PUBLISHED')throw Error('SCENARIO_PUBLISHED_REVISION_IMMUTABLE')}
