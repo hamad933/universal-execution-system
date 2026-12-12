@@ -719,8 +719,8 @@
     },
     {
       "path": "dist/foundation/global/viewport-intent.js",
-      "blob": "1af43258c402671f139cc50fab66495bb7049aa4",
-      "size": 23222
+      "blob": "f346abaa61654424b8e6e8819f35fd8f6f38a11a",
+      "size": 23185
     },
     {
       "path": "dist/foundation/global/workspace-host-kernel.js",
@@ -1259,8 +1259,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "47aea6b3808c8501f67aa0776de772216730f923",
-      "size": 147300
+      "blob": "cca2c535005c1350ad4969f02248ef4e3c3b0805",
+      "size": 148351
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -3084,8 +3084,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
-      "blob": "605db7eaf1c1eca4f2911966459fe52aac8bc535",
-      "size": 23222
+      "blob": "891972fcd84c119598aa41c0dcf514c769335629",
+      "size": 23185
     },
     {
       "path": "stack/native-typescript/foundation/global/workspace-host-kernel.ts",
@@ -3634,8 +3634,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "74b95fa7469dc71407ce2f6f1689a47f804eaa1a",
-      "size": 149121
+      "blob": "181e7f1ffece4fa2e2109ca1a6e24091d14dbc04",
+      "size": 150172
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",
@@ -4194,8 +4194,8 @@
     },
     {
       "path": "scripts/owner-cell-edit-camera-cdp-proof.mjs",
-      "blob": "60af343e396db859ed3ba8bb3b582213b1b0c0b2",
-      "size": 97688
+      "blob": "3c1a9d788956ef7456e81c2111b02e7bcbdb1cdd",
+      "size": 104037
     }
   ],
   "candidate": {
@@ -4251,5 +4251,31 @@
         "after": "980f746f8a366cc4f245470a37f94c420fa87f49"
       }
     ]
+  },
+  "blockCreationCameraCandidate": {
+    "base": "f643b2fdb839f50b5b42bc7b00a0180033eddde8",
+    "product": [
+      {
+        "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
+        "blob": "181e7f1ffece4fa2e2109ca1a6e24091d14dbc04",
+        "size": 150172
+      },
+      {
+        "path": "dist/foundation/structured/unified-editor.js",
+        "blob": "cca2c535005c1350ad4969f02248ef4e3c3b0805",
+        "size": 148351
+      },
+      {
+        "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
+        "blob": "891972fcd84c119598aa41c0dcf514c769335629",
+        "size": 23185
+      },
+      {
+        "path": "dist/foundation/global/viewport-intent.js",
+        "blob": "f346abaa61654424b8e6e8819f35fd8f6f38a11a",
+        "size": 23185
+      }
+    ],
+    "scope": "unified explicit block creation: chooser and native structural keyboard; bounded layout settlement"
   }
 }

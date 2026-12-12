@@ -32,6 +32,114 @@ const uiQuery=                                   (selector       ,root          
 const uiQueryAll=                                   (selector       ,root           =document)=>root.querySelectorAll   (selector);
 const targetElement=(target                 )                 =>eventTargetElement(target)                    ;
 function escapeAttribute(value){return String(value??'').replace(/[&<>"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[char]));}
+/** Follow one committed creation, across actual layout settlement. This is
+ * deliberately not a permanent scroll follower: newer input, selection,
+ * activation, revision or focus cancels it, and all observers are bounded. */
+function settleStructuredCreationCamera(root,adapter,block,{current,focusId=block.type==='table'?block.children?.[0]?.children?.[0]?.id||block.id:block.id,focusOffset=0,immediate=false}){
+  const doc=root.ownerDocument,win=doc.defaultView,initialFocus=doc.activeElement;
+  const findRow=id=>Array.from(root.querySelectorAll('[data-structured-block-id="'+CSS.escape(id)+'"]')).find(row=>(row.closest('[data-unified-editor],[data-structured-surface-owner]')||root)===root);
+  const ownEditable=row=>row&&Array.from(row.querySelectorAll('[contenteditable=true][data-structured-editable],[contenteditable=true][data-editable-block]')).find(e=>e.closest('[data-structured-block-id]')===row);
+  let focusTarget=null,waitingImage=null,stopWatch=null;
+  const activeCurrent=()=>{
+    if(!current())return false;
+    const active=doc.activeElement,selection=doc.getSelection();
+    if(focusTarget?.isConnected){
+      return active===focusTarget&&(!focusTarget.isContentEditable||(selection?.isCollapsed&&focusTarget.contains(selection.focusNode)&&inlineOffset(focusTarget,selection.focusNode,selection.focusOffset)===focusOffset&&focusTarget.dataset.composing!=='true'));
+    }
+    return focusTarget?active===doc.body:active===initialFocus||active===doc.body;
+  };
+  const settle=()=>{
+    if(!activeCurrent())return null;
+    let inserted=findRow(block.id);
+    if(!inserted){revealStructuredTablePath(root,adapter.structurePath(block.id));inserted=findRow(block.id);}
+    if(!inserted||!activeCurrent())return null;
+    let focusRow=focusId===block.id?inserted:findRow(focusId);
+    if(!focusRow&&focusId!==block.id){revealStructuredTablePath(root,adapter.structurePath(focusId));focusRow=findRow(focusId);}
+    const editable=ownEditable(focusRow);
+    if(!focusTarget?.isConnected){
+      focusTarget=editable||inserted.querySelector('[data-structured-object-trigger=image]')||root;
+      focusTarget.focus({preventScroll:true});
+      if(editable&&doc.activeElement===editable){
+        ensureInlineCaret(editable);
+        const point=inlinePoint(editable,focusOffset),range=doc.createRange();
+        range.setStart(point.node,point.offset);range.collapse(true);
+        const native=doc.getSelection();native?.removeAllRanges();native?.addRange(range);
+      }
+    }
+    if(editable&&doc.activeElement===editable){
+      if(!editorCaretVisible(editable))revealEditorCaret(root);
+      return editable;
+    }
+    const imageFrame=block.type==='image'?inserted.querySelector('.structured-image-frame'):null;
+    if(imageFrame){
+      const image=imageFrame.querySelector('img');
+      if(image&&!image.complete&&image!==waitingImage){
+        waitingImage=image;
+        image.addEventListener('load',()=>{if(activeCurrent()&&waitingImage===image&&image.isConnected)watch();},{once:true});
+        // Only the explicitly created image is allowed to escape lazy loading.
+        image.loading='eager';
+      }
+      const bounds=imageFrame.getBoundingClientRect();
+      if(bounds.width>0&&bounds.height>0)revealViewportTarget(imageFrame,{scope:root,imageLead:true});
+      else revealViewportTarget(inserted,{scope:root,blockStart:true});
+      return imageFrame;
+    }
+    revealViewportTarget(inserted,{scope:root,blockStart:true});
+    return inserted;
+  };
+  const watch=()=>{
+    stopWatch?.();
+    if(!activeCurrent())return;
+    let closed=false,frame=0,timer=0,followUp=2;
+    const events=new win.AbortController(),observed=new Set();
+    let resize=null,mutation=null;
+    const stop=()=>{
+      if(closed)return;
+      closed=true;if(frame)win.cancelAnimationFrame(frame);if(timer)win.clearTimeout(timer);
+      events.abort();resize?.disconnect();mutation?.disconnect();
+    };
+    stopWatch=stop;
+    const schedule=()=>{
+      if(closed)return;
+      if(!activeCurrent()){stop();return;}
+      if(!frame)frame=win.requestAnimationFrame(tick);
+    };
+    const observe=target=>{
+      if(!resize)return;
+      const next=new Set();
+      for(let node=root;node;node=node.parentElement)next.add(node);
+      for(let node=target;node&&root.contains(node);node=node.parentElement)next.add(node);
+      for(const node of observed)if(!next.has(node)){resize.unobserve(node);observed.delete(node);}
+      for(const node of next)if(!observed.has(node)){resize.observe(node);observed.add(node);}
+    };
+    const tick=()=>{
+      frame=0;
+      if(!activeCurrent()){stop();return;}
+      const target=settle();
+      if(!activeCurrent()){stop();return;}
+      observe(target);
+      if(followUp>0){followUp--;schedule();}
+    };
+    resize=new win.ResizeObserver(schedule);observe(null);
+    mutation=new win.MutationObserver(schedule);
+    mutation.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style','hidden']});
+    const options={capture:true,passive:true,signal:events.signal};
+    const cancelUser=event=>{if(event.isTrusted)stop();};
+    for(const type of ['pointerdown','wheel','touchstart','keydown','beforeinput'])doc.addEventListener(type,cancelUser,options);
+    doc.addEventListener('scroll',event=>{
+      const node=event.target;
+      if(node===doc||node?.contains?.(root)||root.contains(node))schedule();
+    },options);
+    for(const type of ['load','transitionend','animationend'])root.addEventListener(type,schedule,options);
+    win.addEventListener('resize',schedule,options);
+    // A bounded lifecycle, not a fixed frame-count assumption. Late image
+    // decode may rearm only the same still-current, explicitly created image.
+    timer=win.setTimeout(stop,1800);
+    schedule();
+  };
+  if(immediate)settle();
+  watch();
+}
 async function writeStructuredClipboardCopy(root,projection){
   root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_PENDING';delete root.dataset.clipboardError;
   try{
@@ -428,7 +536,19 @@ export class UnifiedEditor {
       }
       const routed=host.routeKeydown(event,{...(editable?this._caretContext(editable,blockId):{blockId,offset:0,anchorOffset:0,focusOffset:0,beforeText:'',afterText:'',atStart:true,atEnd:true,target:root}),mode:this.state.surface.mode,target:editable||root});
       const result=routed?.result;
-      if(result?.handled&&!/^history\./.test(String(result.command||''))){this.suppressContentCommit=true;try{this._syncState(blockId);this.render();const next=result.target?.blockId||result.result?.meta?.focusId||blockId;this._restoreClipboardCaret(next,result.target?.offset??result.result?.meta?.focusOffset??0,result.target);}finally{this.suppressContentCommit=false}event.stopPropagation();}
+      if(result?.handled&&!/^history\./.test(String(result.command||''))){
+        this.suppressContentCommit=true;
+        try{
+          const next=result.target?.blockId||result.result?.meta?.focusId||blockId,offset=result.target?.offset??result.result?.meta?.focusOffset??0;
+          const created=result.command==='block.insert'&&result.result?.changed&&next!==blockId?this.adapter.findBlockRef(next)?.block:null;
+          const doc=root.ownerDocument,epoch=viewportIntentEpoch(doc),identity=this.adapter.identity().id,activation=this.adapter.transactionOwner.activeDocumentGeneration,revision=this.adapter.workingRevision;
+          this._syncState(blockId);this.render();
+          if(created){
+            const current=()=>this.root===root&&root.isConnected&&!root.closest('[hidden],[inert]')&&this.state.surface.mode==='edit'&&!this.adapter.readOnly&&this.adapter.identity().id===identity&&this.adapter.transactionOwner.activeDocumentGeneration===activation&&this.adapter.workingRevision===revision&&viewportIntentEpoch(doc)===epoch;
+            settleStructuredCreationCamera(root,this.adapter,created,{current,focusId:next,focusOffset:offset,immediate:true});
+          }else this._restoreClipboardCaret(next,offset,result.target);
+        }finally{this.suppressContentCommit=false}event.stopPropagation();
+      }
       if(result?.suppressed&&['Tab','Enter'].includes(event.key)){event.preventDefault();(window       ).CEPFoundation?.workspace?.status(result.availability?.reason||result.code,'info');}
       if(result?.handled&&/^history\.(undo|redo)$/.test(String(result.command||''))){event.stopPropagation();
         const finish=receipt=>{
@@ -949,89 +1069,9 @@ export function createUnifiedEditorActions({preferences,transientOwner,getEditor
         if(result?.changed){
           const cameraEpoch=viewportIntentEpoch(originRoot.ownerDocument);
           closeStructuredInsertionChooser({restore:false,reason:'inserted'});renderEditors();
-          const insertedPath=host.adapter.structurePath(block.id),cellInsertion=insertedPath.some(part=>part.type==='table-cell');
-          if(cellInsertion){
-            // A canonical cell insertion is a fresh structural camera intent,
-            // not a passive table-scroll restoration. Its row may have been
-            // unmounted by the render and its true height may settle later.
-            const doc=originRoot.ownerDocument,win=doc.defaultView,cameraRevision=host.adapter.workingRevision;
-            const current=()=>activationCurrent()&&viewportIntentEpoch(doc)===cameraEpoch&&host.adapter.workingRevision===cameraRevision;
-            const findRow=id=>Array.from(originRoot.querySelectorAll('[data-structured-block-id="'+CSS.escape(id)+'"]')).find(row=>(row.closest('[data-unified-editor],[data-structured-surface-owner]')||originRoot)===originRoot);
-            const ownEditable=row=>row&&Array.from(row.querySelectorAll('[contenteditable=true][data-structured-editable],[contenteditable=true][data-editable-block]')).find(e=>e.closest('[data-structured-block-id]')===row);
-            const firstTableBlock=block.type==='table'?block.children?.[0]?.children?.[0]?.id:null;
-            const focusId=firstTableBlock||block.id,initialFocus=doc.activeElement;
-            let focusTarget=null,waitingImage=null,remaining=4,frame=0;
-            const schedule=()=>{if(!frame&&remaining>0&&current())frame=win.requestAnimationFrame(settle);};
-            const settle=()=>{
-              frame=0;
-              if(!current())return;
-              const active=doc.activeElement,selection=doc.getSelection();
-              if(focusTarget?.isConnected){
-                if(active!==focusTarget)return;
-                if(focusTarget.isContentEditable&&(!selection?.isCollapsed||!focusTarget.contains(selection.focusNode)||inlineOffset(focusTarget,selection.focusNode,selection.focusOffset)!==0))return;
-              }else if(focusTarget?active!==doc.body:active!==initialFocus&&active!==doc.body)return;
-              let inserted=findRow(block.id);
-              if(!inserted){
-                revealStructuredTablePath(originRoot,host.adapter.structurePath(block.id));
-                inserted=findRow(block.id);
-              }
-              if(inserted&&current()){
-                let focusRow=focusId===block.id?inserted:findRow(focusId);
-                if(!focusRow&&firstTableBlock){
-                  revealStructuredTablePath(originRoot,host.adapter.structurePath(focusId));
-                  focusRow=findRow(focusId);
-                }
-                const editable=ownEditable(focusRow);
-                // Keep the existing first-cell editing destination for a new
-                // nested table, never an unrelated descendant or editor.
-                if(!focusTarget?.isConnected){
-                  focusTarget=editable||inserted.querySelector('[data-structured-object-trigger=image]')||originRoot;
-                  focusTarget.focus({preventScroll:true});
-                  if(editable&&doc.activeElement===editable){
-                    ensureInlineCaret(editable);
-                    const point=inlinePoint(editable,0),range=doc.createRange();
-                    range.setStart(point.node,point.offset);range.collapse(true);
-                    const native=doc.getSelection();native?.removeAllRanges();native?.addRange(range);
-                  }
-                }
-                if(editable&&doc.activeElement===editable){
-                  if(!editorCaretVisible(editable))revealEditorCaret(originRoot);
-                }else{
-                  // A newly inserted image follows its real leading band,
-                  // including frozen headers. Decode can settle after the
-                  // ordinary render frames; only this image's load may wake
-                  // its still-current, bounded insertion intent.
-                  const imageFrame=block.type==='image'?inserted.querySelector('.structured-image-frame'):null;
-                  if(imageFrame){
-                    const image=imageFrame.querySelector('img');
-                    if(image&&!image.complete&&image!==waitingImage){
-                      waitingImage=image;
-                      image.addEventListener('load',()=>{if(current()&&waitingImage===image&&image.isConnected){remaining=Math.max(remaining,2);schedule();}},{once:true});
-                      // An explicitly created image must not wait for lazy
-                      // viewport intersection while it has zero geometry.
-                      // Only this new mounted image is promoted to eager.
-                      image.loading='eager';
-                    }
-                    const bounds=imageFrame.getBoundingClientRect();
-                    if(bounds.width>0&&bounds.height>0)revealViewportTarget(imageFrame,{scope:originRoot,imageLead:true});
-                    else revealViewportTarget(inserted,{scope:originRoot,blockStart:true});
-                  }else revealViewportTarget(inserted,{scope:originRoot,blockStart:true});
-                }
-              }
-              // Row windows and structural renders reconcile asynchronously.
-              // Recheck only this committed target, for a bounded number of
-              // layout frames; a newer gesture/revision/activation wins.
-              remaining--;schedule();
-            };
-            schedule();
-            return;
-          }
-          requestAnimationFrame(()=>{
-            if(!originRoot.isConnected||originRoot.closest('[hidden],[inert]')||owner.activeDocumentGeneration!==activation||host.adapter.identity().id!==identity.id||viewportIntentEpoch(originRoot.ownerDocument)!==cameraEpoch)return;
-            const inserted=originRoot.querySelector(`[data-structured-block-id="${CSS.escape(block.id)}"]`);
-            inserted?.querySelector             ('[data-structured-editable="true"],[data-structured-object-trigger=image]')?.focus({preventScroll:true});
-            if(inserted)revealViewportTarget(inserted,{scope:originRoot,caret:true});
-          });
+          const cameraRevision=host.adapter.workingRevision;
+          const current=()=>activationCurrent()&&viewportIntentEpoch(originRoot.ownerDocument)===cameraEpoch&&host.adapter.workingRevision===cameraRevision;
+          settleStructuredCreationCamera(originRoot,host.adapter,block,{current});
         }
       }catch(error){
         const code=String(error.message||error);

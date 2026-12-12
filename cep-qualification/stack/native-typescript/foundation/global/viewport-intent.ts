@@ -222,7 +222,7 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
  const useCaret=editable&&target.contains(editable)&&editable.matches('[contenteditable=true]')&&editable.contains(doc.getSelection()?.focusNode);
  // A structural target need not have a DOM caret. A missing caret geometry
  // must not cancel object reveal or substitute a different editor's selection.
- const useImageLead=imageLead&&target.matches('.structured-image-frame')&&target.closest('[data-table-cell]');
+ const useImageLead=imageLead&&target.matches('.structured-image-frame');
  const revealOwner=useCaret?editable:useImageLead?target:null;
  const measure=()=>{
    if(useCaret)return caretBox(editable);

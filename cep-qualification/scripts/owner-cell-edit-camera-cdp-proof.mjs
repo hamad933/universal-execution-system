@@ -859,6 +859,77 @@ async function runInspectorResidual({run,call,screenshot,surface,reset}){
  console.log('PASS_INSPECTOR_RESIDUAL_SCOPE',JSON.stringify({surface,candidate:process.env.GITHUB_SHA}));
 }
 
+// Actual native creation on the mounted host, plus a controlled late-layout
+// falsifier. The temporary style is never saved or written to the provider.
+async function outsideCreationPrepare(){
+ const p=window.__cellEdit,before=await p.place('plain',true);
+ p.creation={id:before.id,revision:p.a.workingRevision,blocks:p.a.snapshot().blocks.map(b=>b.id)};
+ return before;
+}
+async function outsideCreationCheck(kind,id=null){
+ const p=window.__cellEdit,c=p.creation,blocks=p.a.snapshot().blocks;
+ const deadline=performance.now()+2500;
+ while(p.a.workingRevision===c.revision&&performance.now()<deadline)await new Promise(r=>setTimeout(r,20));
+ const actual=p.a.snapshot().blocks,created=kind==='replace'?actual.find(b=>b.id===id):actual.find(b=>!c.blocks.includes(b.id));
+ if(!created||p.a.workingRevision!==c.revision+1||created.type!==(kind==='replace'?'h2':'paragraph')||actual.length!==c.blocks.length+(kind==='replace'?0:1))throw Error('OUTSIDE_CREATION_MODEL:'+JSON.stringify({kind,created,old:c,actual:actual.map(b=>({id:b.id,type:b.type}))}));
+ await p.frame();
+ const before=p.observe();
+ if(!before.visible||!before.product||before.id!==created.id||!before.collapsed)throw Error('OUTSIDE_CREATION_INITIAL_CAMERA:'+JSON.stringify({kind,before,created:created.id}));
+ const preceding=p.find(c.id),active=document.activeElement;
+ if(!preceding||!active?.isContentEditable||preceding.contains(active))throw Error('OUTSIDE_CREATION_FIXTURE_OWNER');
+ let scrollOwner=null;
+ for(let n=active.parentElement;n;n=n.parentElement){const st=getComputedStyle(n);if(/auto|scroll|overlay/.test(st.overflowY)&&n.scrollHeight>n.clientHeight){scrollOwner=n;break;}}
+ if(!scrollOwner)throw Error('OUTSIDE_CREATION_SCROLL_OWNER');
+ const oldPadding=preceding.style.paddingBottom,oldAnchor=scrollOwner.style.overflowAnchor;
+ let displaced,settled;
+ try{
+   await new Promise(r=>setTimeout(r,140));
+   scrollOwner.style.overflowAnchor='none';
+   preceding.style.paddingBottom=Math.ceil(scrollOwner.clientHeight*1.25)+'px';
+   displaced=p.observe();
+   if(displaced.visible)throw Error('OUTSIDE_CREATION_LATE_LAYOUT_FALSIFIER_NOT_DISPLACED:'+JSON.stringify({before,displaced}));
+   await p.frame();await p.frame();
+   settled=p.observe();
+   if(!settled.visible||!settled.product||settled.id!==created.id||p.a.workingRevision!==c.revision+1)throw Error('OUTSIDE_CREATION_LATE_LAYOUT_CAMERA:'+JSON.stringify({kind,before,displaced,settled}));
+ }finally{preceding.style.paddingBottom=oldPadding;scrollOwner.style.overflowAnchor=oldAnchor;}
+ await p.frame();await p.frame();
+ const restored=p.observe(),provider=await p.save();await p.frame();const final=p.observe();
+ if(!restored.visible||!final.visible||final.id!==created.id||!p.stable(restored,final))throw Error('OUTSIDE_CREATION_SAVE_CAMERA:'+JSON.stringify({restored,final,provider}));
+ return {kind,id:created.id,before,displaced,settled,restored,final,provider,lateLayoutFalsifier:true};
+}
+async function outsideReplacePrepare(id){
+ const p=window.__cellEdit,o=p.observe();
+ if(o.id!==id||!o.visible||!o.collapsed)throw Error('OUTSIDE_REPLACE_PRECONDITION');
+ const blocks=p.a.snapshot().blocks,index=blocks.findIndex(b=>b.id===id);
+ p.creation={id:blocks[index-1].id,revision:p.a.workingRevision,blocks:blocks.map(b=>b.id)};
+ return {id,previous:p.creation.id};
+}
+async function outsideGapPrepare(){
+ const p=window.__cellEdit,blocks=p.a.snapshot().blocks,index=blocks.findIndex(b=>b.id===p.plainId)+1;
+ const gaps=[...p.root().querySelectorAll('button[data-structured-insertion-trigger]')].filter(e=>!e.closest('[data-structured-block-id]')&&Number(e.dataset.structuredIndex)===index);
+ const gap=gaps.find(e=>!e.dataset.structuredParentId)||gaps[0];if(!gap)throw Error('OUTSIDE_TOP_LEVEL_GAP_MISSING:'+index);
+ gap.focus({preventScroll:true});gap.scrollIntoView({block:'center',inline:'nearest'});await p.frame();
+ const r=gap.getBoundingClientRect(),x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
+ if(!gap.contains(document.elementFromPoint(x,y)))throw Error('OUTSIDE_TOP_LEVEL_GAP_HIT');
+ p.creation={id:p.plainId,revision:p.a.workingRevision,blocks:blocks.map(b=>b.id)};
+ return {x,y};
+}
+async function runCreationCamera({run,call,screenshot,surface,reset}){
+ const click=async p=>{await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:p.x,y:p.y});await call('Input.dispatchMouseEvent',{type:'mousePressed',x:p.x,y:p.y,button:'left',buttons:1,clickCount:1});await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:p.x,y:p.y,button:'left',buttons:0,clickCount:1});};
+ const key=async(key,code,vk,text)=>{await call('Input.dispatchKeyEvent',{type:'keyDown',key,code,text,unmodifiedText:text,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk});await call('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:vk});};
+ await reset('ordinary',true);await run(outsideCreationPrepare);await key('Enter','Enter',13,'\r');
+ const enter=await run(outsideCreationCheck,'enter');console.log('PASS_OUTSIDE_CREATION_ENTER',JSON.stringify({surface,...enter}));await screenshot('outside-creation-enter');
+ await run(outsideReplacePrepare,enter.id);await key('/','Slash',191,'/');
+ let option=await run(chooserOption,'h2');if(!option.available)throw Error('OUTSIDE_REPLACE_OPTION');await click(option);
+ console.log('PASS_OUTSIDE_CREATION_REPLACE',JSON.stringify({surface,...await run(outsideCreationCheck,'replace',enter.id)}));await screenshot('outside-creation-replace');
+ await reset('ordinary',true);await click(await run(outsideGapPrepare));option=await run(chooserOption,'paragraph');if(!option.available)throw Error('OUTSIDE_GAP_OPTION');await click(option);
+ console.log('PASS_OUTSIDE_CREATION_GAP',JSON.stringify({surface,...await run(outsideCreationCheck,'gap')}));await screenshot('outside-creation-gap');
+ // Existing table-cell chooser and native typing are retained as affected
+ // shared-consumer regressions rather than replaying unrelated suites.
+ await reset('chooser',true);await runInspectorChooser({run,call,screenshot,surface});
+ console.log('PASS_CREATION_CAMERA_SCOPE',JSON.stringify({surface,candidate:process.env.GITHUB_SHA,provider:'ISOLATED_OFFICIAL_SQLITE'}));
+}
+
 export async function runCellEditCamera({run,call,navigate,seedStructuredPair,noteGutterOpen}){
  const surface=process.env.CEP_OWNER_ACK_SURFACE||'library';
  const config={library:['en',1,1440,1000,true],learn:['ar',1.25,900,800,true],sticky:['en',1,1440,1000,false],manager:['ar',1.25,1440,1000,false],quick:['en',1,900,800,false]}[surface];
@@ -869,6 +940,7 @@ export async function runCellEditCamera({run,call,navigate,seedStructuredPair,no
  const fixture=await run(installEditFixture,noteId,locale,scale,virtualized,['inspector','inspector-extended','inspector-remaining'].includes(process.env.CEP_CELL_EDIT_KEYS)?'chooser':'ordinary');console.log('CELL_EDIT_FIXTURE',JSON.stringify({surface,fixture,candidate:process.env.GITHUB_SHA}));
  const evidence=join(process.env.RUNNER_TEMP||'.','cep-cell-edit-evidence');mkdirSync(evidence,{recursive:true});
  const screenshot=async label=>{const {data}=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});writeFileSync(join(evidence,surface+'-'+label+'.png'),Buffer.from(data,'base64'));};
+ if(process.env.CEP_CELL_EDIT_KEYS==='creation-camera'){await runCreationCamera({run,call,screenshot,surface,reset:(variant,virt)=>run(installEditFixture,noteId,locale,scale,virt,variant)});return;}
  if(process.env.CEP_CELL_EDIT_KEYS==='inspector-residual'){await runInspectorResidual({run,call,screenshot,surface,reset:(variant,virt)=>run(installEditFixture,noteId,locale,scale,virt,variant)});return;}
  if(['inspector-extended','inspector-remaining'].includes(process.env.CEP_CELL_EDIT_KEYS)){await runInspectorExtended({run,call,screenshot,surface,reset:()=>run(installEditFixture,noteId,locale,scale,virtualized,'chooser')});return;}
  if(process.env.CEP_CELL_EDIT_KEYS==='inspector'){await runInspectorChooser({run,call,screenshot,surface});return;}
