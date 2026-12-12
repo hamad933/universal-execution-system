@@ -148,7 +148,7 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
         image.loading='eager';
       }
       const bounds=imageFrame.getBoundingClientRect();
-      report(bounds.width>0&&bounds.height>0?reveal(imageFrame,{imageLead:true}):reveal(inserted,{blockStart:true,semanticBlock:clipboard}));
+      report(bounds.width>0&&bounds.height>0?reveal(imageFrame,{imageLead:true,semanticBlock:clipboard}):reveal(inserted,{blockStart:true,semanticBlock:clipboard}));
       return imageFrame;
     }
     report(reveal(inserted,{blockStart:true,semanticBlock:clipboard,margin:clipboard?undefined:0}));
@@ -215,9 +215,11 @@ function settleOwnedClipboardPaste(root,adapter,operation,id,current){
  if(!operation||activeStructuralViewportMutation(root)!==operation||!current())return 'superseded';
  const block=adapter.findBlockRef(id)?.block;if(!block)return false;
  root.focus({preventScroll:true});
+ const selectionKey=JSON.stringify(adapter.selectedFragmentIdentity());
+ const stillCurrent=()=>current()&&JSON.stringify(adapter.selectedFragmentIdentity())===selectionKey;
  let initial='pending',returned=false;
- const report=state=>{initial=state;if(returned&&current())settleClipboardPresentation(root,()=>state==='settled'?true:state==='failed'?false:state);};
- settleStructuredCreationCamera(root,adapter,block,{current,immediate:true,focus:false,clipboard:true,onPresentation:report});
+ const report=state=>{initial=state;if(returned&&stillCurrent())settleClipboardPresentation(root,()=>state==='settled'?true:state==='failed'?false:state);};
+ settleStructuredCreationCamera(root,adapter,block,{current:stillCurrent,immediate:true,focus:false,clipboard:true,onPresentation:report});
  returned=true;
  return initial==='settled'?true:initial==='failed'?false:initial;
 }

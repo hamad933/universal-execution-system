@@ -1,18 +1,18 @@
 {
   "base": "0e321736b4352055c0d5cf228c2ed0cb3e74788e",
-  "target": "37f1cdf125bda5fdc234299efb6dabcec436afd1",
+  "target": "79a00955a8fc7b498028271ce370bf33e33f9611",
   "files": [
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
       "before": "4769d89e829c3b55d2a8731fe8e5e960000e82ba",
-      "after": "7678b7869b0ec62bf988db7f07d16aa7e1494b6d",
-      "size": 36064
+      "after": "fb865c9dc433feabf3eaf1fbf219ea04d881fede",
+      "size": 36853
     },
     {
       "path": "dist/foundation/global/viewport-intent.js",
       "before": "b67ee6db4145810c58a3b1f72b352782dd8e9a0a",
-      "after": "cdbcf035d59bee4013cf24b553f31d0ff101d3b3",
-      "size": 36064
+      "after": "83da44fe75541cb11443642658b48fba5a7dce12",
+      "size": 36853
     },
     {
       "path": "stack/native-typescript/foundation/structured/viewport-anchor.ts",
@@ -77,14 +77,14 @@
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
       "before": "663bde13954de2eb2f524383f84de0be8573819b",
-      "after": "8369d4516f80c1aebe3b219b30569f5e698a9f0d",
-      "size": 159339
+      "after": "b69abdc7d5d817def25c7641e98e3b356ee64e50",
+      "size": 159557
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
       "before": "1f9495ee919a50c2b818bb8c1b5fc767da2f0aa0",
-      "after": "39c5732540b272be9536dd9997d4305836abd265",
-      "size": 157518
+      "after": "758f5a02e82888bc8eb0fa6dc3726b49ad58e23d",
+      "size": 157736
     },
     {
       "path": "stack/native-typescript/foundation/structured/action-surfaces/canonical-block-menu.ts",

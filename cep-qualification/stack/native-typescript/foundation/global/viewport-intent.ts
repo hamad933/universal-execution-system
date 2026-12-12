@@ -371,6 +371,17 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
  const measure=(verifyLeading=false)=>{
    if(useCaret)return caretBox(editable);
    const box=target.getBoundingClientRect();
+   // A compact structural clipboard target can fit as a whole. Preserve that
+   // useful footprint; only oversized targets use their leading region.
+   if(semanticBlock&&!blockEnd&&(blockStart||useImageLead)){
+     let usableWidth=doc.documentElement.clientWidth,usableHeight=doc.documentElement.clientHeight;
+     for(let node=target.parentElement;node;node=node.parentElement){
+       const st=win.getComputedStyle(node),p=scrollport(node,doc);
+       if(/auto|scroll|overlay|hidden|clip/.test(st.overflowX))usableWidth=Math.min(usableWidth,p.right-p.left);
+       if(/auto|scroll|overlay|hidden|clip/.test(st.overflowY))usableHeight=Math.min(usableHeight,p.bottom-p.top);
+     }
+     if(box.width>0&&box.height>0&&box.width<=usableWidth+1&&box.height<=usableHeight+1)return box;
+   }
    // Follow the actual leading working region of non-text objects, including
    // oversized images, rather than requiring their entire footprint to fit.
    if(useImageLead)return leadingBand(target,box);

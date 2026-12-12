@@ -719,8 +719,8 @@
     },
     {
       "path": "dist/foundation/global/viewport-intent.js",
-      "blob": "cdbcf035d59bee4013cf24b553f31d0ff101d3b3",
-      "size": 36064
+      "blob": "83da44fe75541cb11443642658b48fba5a7dce12",
+      "size": 36853
     },
     {
       "path": "dist/foundation/global/workspace-host-kernel.js",
@@ -1259,8 +1259,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "39c5732540b272be9536dd9997d4305836abd265",
-      "size": 157518
+      "blob": "758f5a02e82888bc8eb0fa6dc3726b49ad58e23d",
+      "size": 157736
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -1884,8 +1884,8 @@
     },
     {
       "path": "scripts/owner-semantic-camera-cdp-proof.mjs",
-      "blob": "94826855e805130bedb9c4ab6a3476f81ac798f4",
-      "size": 71654
+      "blob": "d2b009378c7dc80b68fe820920e2c8962ebdf6ed",
+      "size": 71656
     },
     {
       "path": "scripts/owner-spatial-ack-cdp-proof.mjs",
@@ -3084,8 +3084,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
-      "blob": "7678b7869b0ec62bf988db7f07d16aa7e1494b6d",
-      "size": 36064
+      "blob": "fb865c9dc433feabf3eaf1fbf219ea04d881fede",
+      "size": 36853
     },
     {
       "path": "stack/native-typescript/foundation/global/workspace-host-kernel.ts",
@@ -3634,8 +3634,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "8369d4516f80c1aebe3b219b30569f5e698a9f0d",
-      "size": 159339
+      "blob": "b69abdc7d5d817def25c7641e98e3b356ee64e50",
+      "size": 159557
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",
@@ -4326,7 +4326,7 @@
   "outsideCameraRegression": {
     "productBaseline": "0e321736b4352055c0d5cf228c2ed0cb3e74788e",
     "scope": "Outside-table cut predecessor and measured-paint long/multi native/contextual paste; per-write travel + durable provider oracle",
-    "privateCandidate": "37f1cdf125bda5fdc234299efb6dabcec436afd1",
+    "privateCandidate": "79a00955a8fc7b498028271ce370bf33e33f9611",
     "changedProductPaths": [
       "stack/native-typescript/foundation/global/viewport-intent.ts",
       "dist/foundation/global/viewport-intent.js",

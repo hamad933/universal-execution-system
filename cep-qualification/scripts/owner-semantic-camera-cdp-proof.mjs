@@ -463,9 +463,10 @@ async function prepareOutsidePaste(repeated=false){
  const p=window.__semanticCamera,c=p.outside;
  // Make the actual long source prefix materialize before positioning at its
  // trailing destination; the old renderer then loses this actual measurement.
- p.find(c.prefix).scrollIntoView({block:'start',inline:'nearest'});await p.frame();
- const id=repeated?c.destination2:c.destination,row=p.find(id);row.scrollIntoView({block:'center',inline:'nearest'});await p.frame();
+ const id=repeated?c.destination2:c.destination,row=p.find(id);
  getSelection().removeAllRanges();p.a.selectBlocks([id]);p.root().focus({preventScroll:true});await p.frame();
+ p.find(c.prefix).scrollIntoView({block:'start',inline:'nearest'});await p.frame();
+ row.scrollIntoView({block:'center',inline:'nearest'});await p.frame();
  if(c.contextual)p.root().dispatchEvent(new CustomEvent('structured-action-surface-request',{detail:{blockId:id,multi:true,invoker:row}}));
  await p.frame();c.dest=id;c.beforeIds=p.a.snapshot().blocks.map(b=>b.id);c.revision=p.a.workingRevision;
  const g=p.leading(id);if(!g?.inside)throw Error('OUTSIDE_DESTINATION_NOT_VISIBLE:'+JSON.stringify(g));
