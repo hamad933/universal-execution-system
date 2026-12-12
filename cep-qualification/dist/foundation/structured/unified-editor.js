@@ -39,7 +39,7 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
   const doc=root.ownerDocument,win=doc.defaultView,initialFocus=doc.activeElement;
   const findRow=id=>Array.from(root.querySelectorAll('[data-structured-block-id="'+CSS.escape(id)+'"]')).find(row=>(row.closest('[data-unified-editor],[data-structured-surface-owner]')||root)===root);
   const ownEditable=row=>row&&Array.from(row.querySelectorAll('[contenteditable=true][data-structured-editable],[contenteditable=true][data-editable-block]')).find(e=>e.closest('[data-structured-block-id]')===row);
-  let focusTarget=null,waitingImage=null,stopWatch=null;
+  let focusTarget=null,waitingImage=null,stopWatch=null,needsGeometryFrame=false,pass=0;
   const activeCurrent=()=>{
     if(!current())return false;
     const active=doc.activeElement,selection=doc.getSelection();
@@ -48,7 +48,30 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
     }
     return focusTarget?active===doc.body:active===initialFocus||active===doc.body;
   };
+  // Compare the target with each actual scrollport, not the changing
+  // dimensions of unrelated ancestors or the whole virtualized table.
+  // Far-offscreen content inside a table can be realized immediately;
+  // the containing document must not chase provisional row measurements.
+  const samples=new WeakMap();
+  const reveal=(target,options)=>{
+    const table=target.closest('.structured-table-viewport');
+    let virtual=false;
+    for(let n=table;n&&root.contains(n);n=n.parentElement)if(n.matches('.structured-table-viewport')&&(n.dataset.tableWindow!==undefined||n.dataset.tableColumnWindow!==undefined)){virtual=true;break;}
+    if(!virtual)return revealViewportTarget(target,{scope:root,...options});
+    return revealViewportTarget(target,{scope:root,...options,margin:0,settleOwner:(owner,r,port)=>{
+      const values=[r.top-port.top,r.bottom-port.top,r.left-port.left,r.right-port.left,port.bottom-port.top,port.right-port.left,owner.scrollTop,owner.scrollLeft];
+      const key=values.map(v=>Math.round(v*2)/2).join(':');
+      const prior=samples.get(owner),stable=prior?.key===key&&prior.pass!==pass;
+      samples.set(owner,{key,pass});
+      // An offscreen destination more than a full usable table viewport
+      // away requires an inner reveal even while its outer layout settles.
+      const far=owner.matches('.structured-table-viewport')&&(r.top-port.bottom>=port.bottom-port.top||port.top-r.bottom>=port.bottom-port.top||r.left-port.right>=port.right-port.left||port.left-r.right>=port.right-port.left);
+      if(stable||far)return true;
+      needsGeometryFrame=true;return false;
+    }});
+  };
   const settle=()=>{
+    pass++;needsGeometryFrame=false;
     if(!activeCurrent())return null;
     let inserted=findRow(block.id);
     if(!inserted){revealStructuredTablePath(root,adapter.structurePath(block.id));inserted=findRow(block.id);}
@@ -67,7 +90,7 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       }
     }
     if(focus&&editable&&doc.activeElement===editable){
-      if(!editorCaretVisible(editable))revealEditorCaret(root);
+      if(!editorCaretVisible(editable))reveal(editable,{caret:true});
       return editable;
     }
     const imageFrame=block.type==='image'?inserted.querySelector('.structured-image-frame'):null;
@@ -80,11 +103,11 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
         image.loading='eager';
       }
       const bounds=imageFrame.getBoundingClientRect();
-      if(bounds.width>0&&bounds.height>0)revealViewportTarget(imageFrame,{scope:root,imageLead:true});
-      else revealViewportTarget(inserted,{scope:root,blockStart:true});
+      if(bounds.width>0&&bounds.height>0)reveal(imageFrame,{imageLead:true});
+      else reveal(inserted,{blockStart:true});
       return imageFrame;
     }
-    revealViewportTarget(inserted,{scope:root,blockStart:true,margin:0});
+    reveal(inserted,{blockStart:true,margin:0});
     return inserted;
   };
   const watch=()=>{
@@ -118,7 +141,7 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       const target=settle();
       if(!activeCurrent()){stop();return;}
       observe(target);
-      if(followUp>0){followUp--;schedule();}
+      if(followUp>0||needsGeometryFrame){if(followUp>0)followUp--;schedule();}
     };
     resize=new win.ResizeObserver(schedule);observe(null);
     mutation=new win.MutationObserver(schedule);

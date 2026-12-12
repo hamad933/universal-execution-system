@@ -1109,10 +1109,13 @@ async function runStructuralRoutes({run,call,screenshot,surface,reset}){
  if(failures.length)throw Error('STRUCTURAL_ROUTES_REMAIN:'+JSON.stringify(failures));
 }
 async function runCreationCamera({run,call,screenshot,surface,reset}){
- await runStructuralTravel({run,call,screenshot,surface,reset});
- await runStructuralRoutes({run,call,screenshot,surface,reset});
+ const failures=[];
+ const witness=async(name,fn)=>{try{await fn();}catch(e){failures.push({name,error:String(e.message||e).slice(0,6000)});console.log('FAIL_CREATION_SUBSCOPE',JSON.stringify({surface,name,error:String(e.message||e).slice(0,6000)}));}};
+ await witness('enter-travel',()=>runStructuralTravel({run,call,screenshot,surface,reset}));
+ await witness('structural-routes',()=>runStructuralRoutes({run,call,screenshot,surface,reset}));
  const click=async p=>{await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:p.x,y:p.y});await call('Input.dispatchMouseEvent',{type:'mousePressed',x:p.x,y:p.y,button:'left',buttons:1,clickCount:1});await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:p.x,y:p.y,button:'left',buttons:0,clickCount:1});};
  const key=async(key,code,vk,text)=>{await call('Input.dispatchKeyEvent',{type:'keyDown',key,code,text,unmodifiedText:text,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk});await call('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:vk});};
+ await witness('outside-creation',async()=>{
  await reset('ordinary',true);await run(outsideCreationPrepare);await key('Enter','Enter',13,'\r');
  const enter=await run(outsideCreationCheck,'enter');console.log('PASS_OUTSIDE_CREATION_ENTER',JSON.stringify({surface,...enter}));await screenshot('outside-creation-enter');
  await run(outsideReplacePrepare,enter.id);await key('/','Slash',191,'/');
@@ -1120,9 +1123,11 @@ async function runCreationCamera({run,call,screenshot,surface,reset}){
  console.log('PASS_OUTSIDE_CREATION_REPLACE',JSON.stringify({surface,...await run(outsideCreationCheck,'replace',enter.id)}));await screenshot('outside-creation-replace');
  await reset('ordinary',true);await click(await run(outsideGapPrepare));option=await run(chooserOption,'paragraph');if(!option.available)throw Error('OUTSIDE_GAP_OPTION');await click(option);
  console.log('PASS_OUTSIDE_CREATION_GAP',JSON.stringify({surface,...await run(outsideCreationCheck,'gap')}));await screenshot('outside-creation-gap');
+ });
  // Existing table-cell chooser and native typing are retained as affected
  // shared-consumer regressions rather than replaying unrelated suites.
- await reset('chooser',true);await runInspectorChooser({run,call,screenshot,surface});
+ await witness('long-cell-inspector',async()=>{await reset('chooser',true);await runInspectorChooser({run,call,screenshot,surface});});
+ if(failures.length)throw Error('CREATION_CAMERA_SCOPE_REMAINS:'+JSON.stringify(failures));
  console.log('PASS_CREATION_CAMERA_SCOPE',JSON.stringify({surface,candidate:process.env.GITHUB_SHA,provider:'ISOLATED_OFFICIAL_SQLITE'}));
 }
 

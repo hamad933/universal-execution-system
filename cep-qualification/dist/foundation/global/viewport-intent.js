@@ -264,7 +264,7 @@ function avoidCaretObstruction(element,port,r,editable,movableX,movableY,clearan
 }
 /** Reveal in the actual nested scrollports, inner first. An outer scrollport
  * receives only the part which the inner port can actually display. */
-export function revealViewportTarget(target,{scope=null,caret=false,margin=undefined,blockStart=false,imageLead=false}={}){
+export function revealViewportTarget(target,{scope=null,caret=false,margin=undefined,blockStart=false,imageLead=false,settleOwner=null}={}){
  if(!liveViewportTarget(target,scope))return false;
  const doc         =target.ownerDocument,win=doc.defaultView;
  if(!win)return false;
@@ -273,7 +273,7 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
  // A structural target need not have a DOM caret. A missing caret geometry
  // must not cancel object reveal or substitute a different editor's selection.
  const useImageLead=imageLead&&target.matches('.structured-image-frame');
- const revealOwner=useCaret?editable:useImageLead?target:null;
+ const revealOwner=useCaret?editable:useImageLead||blockStart&&settleOwner?target:null;
  const measure=()=>{
    if(useCaret)return caretBox(editable);
    const box=target.getBoundingClientRect();
@@ -333,6 +333,10 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
    const r=visible();if(!r)return false;
    const movableX=(page||/auto|scroll|overlay/.test(style.overflowX))&&element.scrollWidth>element.clientWidth;
    const movableY=(page||/auto|scroll|overlay/.test(style.overflowY))&&element.scrollHeight>element.clientHeight;
+   // Virtual-row realization can temporarily displace a target relative to
+   // an outer viewport. The structural lifecycle must qualify this owner
+   // before scrolling it; passive and ordinary caret policies are unchanged.
+   if(settleOwner&&(movableX||movableY)&&!settleOwner(element,r,revealOwner?frozenCaretPort(element,doc,port,r,revealOwner):port))return false;
    if(movableX&&port.sx>0){const shift=minimalViewportShift(r.left,r.right,port.left,port.right,r.left,r.right,clearance(r,port,false),rtl);if(Math.abs(shift)>0.5)writeViewportScroll(element,element.scrollLeft-shift/port.sx,element.scrollTop);}
    const pinnedOwnCaret=revealOwner&&ownsPinnedHeader(element,doc,port,revealOwner);
    if(movableY&&port.sy>0&&!pinnedOwnCaret){
