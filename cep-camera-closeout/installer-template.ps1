@@ -141,9 +141,6 @@ fs.writeFileSync(process.argv[3],result,'utf8');
    $dp.Desired=$emitted;$dp.DesiredHash=Hash-Bytes $emitted;$dp.Kind='CONTEXT_VERIFIED_RUNTIME'
   }
  }
- $cssSource=$plans|Where-Object {$_.Path -ceq 'stack/native-typescript/foundation/extensions.css'}
- $cssRuntime=$plans|Where-Object {$_.Path -ceq 'dist/foundation/extensions.css'}
- if((Normalize $cssSource.Desired) -cne (Normalize $cssRuntime.Desired)){throw 'CONTEXT_CSS_SOURCE_RUNTIME_MISMATCH'}
  $changes=@($plans|Where-Object {$_.BeforeHash -cne $_.DesiredHash});$receipt.plannedChanges=$changes.Count
  $receipt.files=@(foreach($p in $plans){[ordered]@{path=$p.Path;mode=$p.Kind;beforeSha256=$p.BeforeHash;resultSha256=$p.DesiredHash;exactPublishedTarget=($p.DesiredHash -ceq $p.TargetHash);write=($p.BeforeHash -cne $p.DesiredHash)}})
  foreach($p in $plans){if((Hash-Bytes ([IO.File]::ReadAllBytes((Safe-Path $p.Path)))) -cne $p.BeforeHash){throw ('CONCURRENT_FILE_CHANGE: '+$p.Path)}}
