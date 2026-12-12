@@ -916,7 +916,7 @@ export class VisualizeDomainAdapter{
     }
     if(['TREE','PATH'].includes(mode)&&dest.length>1&&(crossMap||dest.some(id=>!ids.has(id))))return {ok:false,code:'VISUALIZE_CLIPBOARD_DESTINATION_AMBIGUOUS'};
     const mapping=new Map(source.map(n=>[n.id,moving?n.id:'local-vz-'+crypto.randomUUID()])),groupMapping=new Map(groups.map(g=>[g.id,moving?g.id:'spatial-collection-'+crypto.randomUUID()])),edgeMapping=new Map();
-    const first=spatialPasteOrigin(source,groups),positioned=['GRAPH','CANVAS'].includes(mode);
+    const first=spatialPasteOrigin(source,groups),positioned=['PATH','GRAPH','CANVAS'].includes(mode);
     const preferred=positioned?(position||(target?this.availableWorkingPosition(target):this.creationPosition?.()||this.availableWorkingPosition({x:first.x+152,y:first.y}))):first;
     const groupIds=new Set(groups.map(group=>group.id));
     const {dx,dy}=spatialPasteTranslation(source,groups,preferred,positioned?{groups:this.model.collections.filter(group=>!moving||!groupIds.has(group.id)),nodes:this.model.nodes.filter(node=>visible.has(node.id)&&(!moving||!ids.has(node.id)))}:null);
@@ -939,7 +939,8 @@ export class VisualizeDomainAdapter{
     const stagedGroups=groups.map(g=>{const bounds=spatialCollectionBounds(g,source),id=groupMapping.get(g.id);return {...clone(g),id,name:moving?g.name:g.name+' · copy',nodeIds:g.nodeIds.map(id=>mapping.get(id)),bounds:{...bounds,x:bounds.x+dx,y:bounds.y+dy}};});
     const stagedById=new Map(staged.map(n=>[n.id,n])),stagedGroupById=new Map(stagedGroups.map(g=>[g.id,g]));
     let nextNodes=moving?this.model.nodes.map(n=>stagedById.get(n.id)||n):[...this.model.nodes,...staged],nextGroups=moving?this.model.collections.map(g=>stagedGroupById.get(g.id)||g):[...this.model.collections,...stagedGroups];
-    if(mode==='PATH'){
+    // A free-space move changes only PATH presentation geometry, not step order.
+    if(mode==='PATH'&&!(moving&&position?.exact===true&&!dest.length)){
       const order=this.workingPathProjection().map(r=>r.representationId),selectedOrder=(fragment.pathOrder||(crossView?source.map(n=>n.id):order.filter(id=>ids.has(id)))).map(id=>mapping.get(id)),rest=moving?order.filter(id=>!ids.has(id)):order.slice(),at=target?rest.indexOf(target.id):rest.length;if(at<0)return {ok:false,code:'VISUALIZE_PATH_INVALID_DROP_TARGET'};
       const indexes=new Map(rest.slice(0,at).concat(selectedOrder,rest.slice(at)).map((id,i)=>[id,i]));nextNodes=nextNodes.map(n=>indexes.has(n.id)?{...n,presentationState:{...n.presentationState,localPathOrder:indexes.get(n.id)}}:n);
     }
