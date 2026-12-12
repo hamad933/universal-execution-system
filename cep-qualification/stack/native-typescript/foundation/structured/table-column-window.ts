@@ -17,7 +17,7 @@ type RenderColumn=(index:number)=>HTMLTableCellElement|undefined;
 
 /** Column coordinates are logical and stable. Wide tables keep spacer sizes
  * from the authored widths and mount only the current horizontal window. */
-export function mountTableColumnWindow(viewport:HTMLElement,table:HTMLTableElement,colgroup:HTMLElement,columns:{id:string;size?:number}[],columnSpans:(TableWindowSpan|ScopedTableColumnSpan)[]=[]){
+export function mountTableColumnWindow(viewport:HTMLElement,table:HTMLTableElement,colgroup:HTMLElement,columns:{id:string;size?:number}[],columnSpans:(TableWindowSpan|ScopedTableColumnSpan)[]=[],initialViewport=null){
   const doc=table.ownerDocument,offsets=[0],count=columns.length;
   let connectedSpans:TableWindowSpan[]=[],rowSignature:string|null=null;
   for(const column of columns)offsets.push(offsets.at(-1)!+(column.size??96));
@@ -61,9 +61,10 @@ export function mountTableColumnWindow(viewport:HTMLElement,table:HTMLTableEleme
     pending=false;
     if(viewport.dataset.tableResizeActive)return;
     const structural=activeStructuralViewportMutation(viewport),mountOnly=!!structural;
-    const left=requested===undefined||mountOnly?Math.abs(viewport.scrollLeft):offsets[requested];
+    const initial=!viewport.isConnected?initialViewport:null;
+    const left=requested===undefined||mountOnly?(initial?.inline??Math.abs(viewport.scrollLeft)):offsets[requested];
     const first=Math.max(0,indexAt(left)-4);
-    const end=Math.min(count,indexAt(left+Math.max(520,viewport.clientWidth))+5);
+    const end=Math.min(count,indexAt(left+Math.max(520,initial?.layoutWidth??viewport.clientWidth))+5);
     for(const [row] of rows)if(row.closest('table')!==table)rows.delete(row);
     const rowIndices=[...rows.values()].map(entry=>entry.index);
     const mounted=rowIndices.some(index=>!Number.isSafeInteger(index))?null:(rowIndices as number[]).sort((a,b)=>a-b);
@@ -73,7 +74,7 @@ export function mountTableColumnWindow(viewport:HTMLElement,table:HTMLTableEleme
       const owner=tableOwnedAncestor(node,'[data-table-absolute-column]',table),pinned=Number(owner?.dataset.tableAbsoluteColumn);
       return Number.isSafeInteger(pinned)&&pinned>=0&&pinned<count?[pinned]:[];
     });
-    const placement=structural?.realizations?.get(viewport.parentElement?.dataset.structuredTable);
+    const placement=structural?.realizations?.get(viewport.parentElement?.dataset.structuredTable)||initial?.placement;
     if(placement)retained.push(placement.column);
     if(mountOnly&&requested!==undefined)retained.push(requested);
     const indices=tableWindowIndices(first,end,retained,connectedSpans),key=indices.join(',');

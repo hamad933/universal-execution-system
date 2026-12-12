@@ -8,10 +8,13 @@ import {activeStructuralViewportMutation,editorCaretVisible,revealEditorCaret,vi
 type RowWindowOptions={
   rowCount:number;columnCount:number;initialHeights:number[];renderRow:(index:number)=>HTMLTableRowElement;pinnedRows?:number[];rowSpans?:TableWindowSpan[];rowIndex?:ReadonlyMap<string,number>;onRowsChanged?:()=>void
 };
-export function mountTableRowWindow(viewport:HTMLElement,body:HTMLTableSectionElement,{rowCount,columnCount,initialHeights,renderRow,pinnedRows=[],rowSpans=[],rowIndex,onRowsChanged}:RowWindowOptions){
+export function mountTableRowWindow(viewport:HTMLElement,body:HTMLTableSectionElement,{rowCount,columnCount,initialHeights,renderRow,pinnedRows=[],rowSpans=[],rowIndex,onRowsChanged}:RowWindowOptions,initialViewport=null){
   const doc=body.ownerDocument,heights=[...initialHeights],rows=new Map<number,HTMLTableRowElement>();
   viewport.style.overflowAnchor='none';
   const measuredRows=new Map<string,{height:number;initial:number}>();
+  if(initialViewport?.columnLayout===viewport.dataset.tableColumnLayout){
+    for(const [id,value] of initialViewport?.measured||[]){const index=rowIndex?.get(id);if(index!==undefined&&initialHeights[index]===value.initial){heights[index]=value.height;measuredRows.set(id,value);}}
+  }
   const overscan=6,spacers=new Map<string,HTMLTableRowElement>();
   const connectedSpans=connectedTableWindowSpans(rowSpans);
   let pending=false,offsets:number[]=[];
@@ -58,9 +61,10 @@ export function mountTableRowWindow(viewport:HTMLElement,body:HTMLTableSectionEl
     const currentEdit=adjustScroll&&editFollow&&editFollow.active===active&&viewport.contains(active)&&editFollow.epoch===viewportIntentEpoch(doc)&&active.dataset.composing!=='true'&&active.contains(doc.getSelection()?.focusNode)?editFollow:null;
     if(adjustScroll&&editFollow&&!currentEdit)editFollow=null;
     const keepCaret=changed&&adjustScroll&&active&&viewport.contains(active)&&editorCaretVisible(active);
-    const first=Math.max(0,firstAt(viewport.scrollTop)-overscan);
-    const end=Math.min(rowCount,firstAt(viewport.scrollTop+Math.max(360,viewport.clientHeight))+1+overscan);
-    const retained=[...pinnedRows],placement=structural?.realizations?.get(viewport.parentElement?.dataset.structuredTable);
+    const initial=!viewport.isConnected?initialViewport:null,top=initial?.top??viewport.scrollTop,height=initial?.clientHeight??viewport.clientHeight;
+    const first=Math.max(0,firstAt(top)-overscan);
+    const end=Math.min(rowCount,firstAt(top+Math.max(360,height))+1+overscan);
+    const retained=[...pinnedRows],placement=structural?.realizations?.get(viewport.parentElement?.dataset.structuredTable)||initial?.placement;
     if(placement)retained.push(placement.row);
     const table=body.closest('table')!;
     for(const node of [doc.activeElement,doc.getSelection()?.anchorNode,doc.getSelection()?.focusNode]){
@@ -159,15 +163,15 @@ export function mountTableRowWindow(viewport:HTMLElement,body:HTMLTableSectionEl
 
 export function captureStructuredTableScroll(root:ParentNode){
   return [...root.querySelectorAll<HTMLElement>('[data-structured-table] > .structured-table-viewport')]
-    .filter(viewport=>viewport.scrollTop!==0||viewport.scrollLeft!==0)
+    .filter(viewport=>viewport.scrollTop!==0||viewport.scrollLeft!==0||!!activeStructuralViewportMutation(viewport)?.realizations?.has(viewport.parentElement?.dataset.structuredTable))
     .map(viewport=>{
       const scale=tableLayoutScale(viewport),top=viewport.getBoundingClientRect().top+viewport.clientTop*scale;
       const row=viewport.scrollTop>0&&[...viewport.querySelectorAll<HTMLElement>(':scope > table > tbody > tr[data-table-absolute-row]')]
         .find(candidate=>candidate.getBoundingClientRect().bottom>top);
       const anchor=row?{id:row.dataset.tableRow!,offset:(top-row.getBoundingClientRect().top)/scale}:undefined;
       const measurement={measured:[] as Array<[string,{height:number;initial:number}]>};
-      if(anchor)viewport.dispatchEvent(new CustomEvent('structured-table-scroll-snapshot',{detail:measurement}));
-      return {id:viewport.parentElement!.dataset.structuredTable!,top:viewport.scrollTop,inline:Math.abs(viewport.scrollLeft),anchor,measured:measurement.measured,columnLayout:viewport.dataset.tableColumnLayout,layoutWidth:viewport.clientWidth};
+      if(anchor||viewport.dataset.tableWindow!==undefined)viewport.dispatchEvent(new CustomEvent('structured-table-scroll-snapshot',{detail:measurement}));
+      return {id:viewport.parentElement!.dataset.structuredTable!,top:viewport.scrollTop,inline:Math.abs(viewport.scrollLeft),anchor,measured:measurement.measured,columnLayout:viewport.dataset.tableColumnLayout,layoutWidth:viewport.clientWidth,clientHeight:viewport.clientHeight};
     });
 }
 

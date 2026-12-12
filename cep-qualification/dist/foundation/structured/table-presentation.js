@@ -139,7 +139,7 @@ function renderTableCommands(doc         ,eligible                          ){
     tools.append(commands);return tools;
 }
 
-export function renderStructuredTable(doc         ,block                ,editable        ,renderCell                                    ,documentId        ){
+export function renderStructuredTable(doc         ,block                ,editable        ,renderCell                                    ,documentId        ,projectionSeed=null){
   const definition=block.table ,container=doc.createElement('div');
   container.className='structured-table';
   container.dataset.structuredTable=block.id;
@@ -161,7 +161,7 @@ export function renderStructuredTable(doc         ,block                ,editabl
   const columnIndex=new Map(definition.columns.map((column,index)=>[column.id,index]));
   const rowIndex=new Map(definition.rows.map((row,index)=>[row.id,index]));
   const columnSpans=definition.merges.filter(merge=>merge.columnIds.length>1).map(merge=>({columns:[columnIndex.get(merge.columnIds[0]) ,columnIndex.get(merge.columnIds.at(-1) ) ]         ,rows:[rowIndex.get(merge.rowIds[0]) ,rowIndex.get(merge.rowIds.at(-1) ) ]         }));
-  const columnWindow=definition.columns.length>=80?mountTableColumnWindow(viewport,table,colgroup,definition.columns,columnSpans):null;
+  const columnWindow=definition.columns.length>=80?mountTableColumnWindow(viewport,table,colgroup,definition.columns,columnSpans,projectionSeed):null;
   if(!columnWindow)for(const column of definition.columns){
     const col=doc.createElement('col');col.dataset.tableColumn=column.id;
     if(column.size!==undefined)col.style.width=column.size+'px';
@@ -217,7 +217,7 @@ export function renderStructuredTable(doc         ,block                ,editabl
     const rowSpans=definition.merges.filter(merge=>merge.rowIds.length>1).map(merge=>[rowIndex.get(merge.rowIds[0]) ,rowIndex.get(merge.rowIds.at(-1) ) ]         );
     mountTableRowWindow(viewport,body,{
       rowCount,columnCount:definition.columns.length,initialHeights:definition.rows.map(row=>row.size??44),renderRow,pinnedRows:frozen<0?[]:[frozen],rowSpans,rowIndex,onRowsChanged:()=>columnWindow?.syncRows()
-    });
+    },projectionSeed);
   }else{for(let index=0;index<rowCount;index++)body.append(renderRow(index));columnWindow?.syncRows();}
   return container;
 }

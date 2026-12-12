@@ -69,9 +69,10 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       // An existing virtual table can expose a distant provisional row or
       // a temporary exterior extent while its column and row windows remount.
       // A far provisional box in that same table is not proof of a far target.
-      const far=!sameTable&&mutation?.kind!=='move'&&owner.matches('.structured-table-viewport')&&(r.top-port.bottom>=port.bottom-port.top||port.top-r.bottom>=port.bottom-port.top||r.left-port.right>=port.right-port.left||port.left-r.right>=port.right-port.left);
+      const combined=sameTable?.dataset.tableWindow!==undefined&&sameTable?.dataset.tableColumnWindow!==undefined;
+      const far=!combined&&mutation?.kind!=='move'&&owner.matches('.structured-table-viewport')&&(r.top-port.bottom>=port.bottom-port.top||port.top-r.bottom>=port.bottom-port.top||r.left-port.right>=port.right-port.left||port.left-r.right>=port.right-port.left);
       const exterior=[];let exteriorChanged=false;
-      if(sameTable&&Math.abs(sameTable.clientHeight-oldTable.height)<=1&&Math.abs(sameTable.clientWidth-oldTable.width)<=1){
+      if(!owner.matches('.structured-table-viewport')&&sameTable&&Math.abs(sameTable.clientHeight-oldTable.height)<=1&&Math.abs(sameTable.clientWidth-oldTable.width)<=1){
         for(const [outer,snapshot] of mutation.beforePorts){
           if(!outer.isConnected||!outer.contains(sameTable)||outer===sameTable||outer.matches('.structured-table-viewport'))continue;
           const box=outer.getBoundingClientRect();exterior.push(box.top,box.bottom,box.left,box.right,outer.scrollHeight,outer.scrollWidth,outer.scrollTop,outer.scrollLeft);
