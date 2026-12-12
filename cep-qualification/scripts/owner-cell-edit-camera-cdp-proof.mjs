@@ -26,6 +26,10 @@ async function installEditFixture(noteId,locale,scale,virtualized,variant='ordin
  if(variant.startsWith('drag-')){
    bodyCell.children[0].html='Source ZQ';
    const parent={id:prefix+'-drag-parent',type:'paragraph',html:'Parent ZQ',dir:'auto',children:[]};
+   if(variant==='drag-multi'){
+     bodyCell.children[0].children=[{id:prefix+'-drag-child',type:'paragraph',html:'Nested retained child'}];
+     bodyCell.children.push({id:prefix+'-drag-second',type:'paragraph',html:'Second selected root'});
+   }
    if(variant==='drag-nonempty')parent.children.push({id:prefix+'-drag-existing',type:'paragraph',html:'Existing child'});
    if(variant==='drag-cross'){
      bodyCell.children.push({id:prefix+'-source-sibling',type:'paragraph',html:'Retained source sibling'});
@@ -1239,12 +1243,75 @@ async function runWideStructuralWindow({run,call,screenshot,surface,reset}){
  if(!m.comfortable||m.movement.some(x=>x.missing||!x.clamp&&(x.maxY>2||x.maxX>2)))throw Error('WIDE_STRUCTURAL_TRAVEL_EXCESS:'+JSON.stringify(m.movement));
  await call('Input.insertText',{text:'WIDE_STRUCTURAL_ZQ'});const provider=await run(completionEnterText,'WIDE_STRUCTURAL_ZQ');console.log('PASS_WIDE_STRUCTURAL_WINDOW',JSON.stringify({surface,variant,mount,position,movement:m.movement,provider}));await screenshot('wide-structural-window');
 }
+async function supplementalDragPrepare(kind){
+ const p=window.__cellEdit;
+ if(kind==='multi'||kind==='invalid'||kind==='noop')await p.place('comfortable',true);
+ const source=p.a.findBlockRef(p.bodyId),ids=kind==='multi'||kind==='return'?p.a.findBlockRef(kind==='multi'?p.bodyCellId:p.dragParentId).block.children.filter(b=>b.id!==p.dragParentId).map(b=>b.id):[p.bodyId];
+ if(kind==='multi'&&ids.length!==2||kind==='return'&&ids.length!==2)throw Error('MULTI_FIXTURE_IDS:'+JSON.stringify(ids));
+ const parent=p.a.findBlockRef(p.dragParentId);
+ const destId=kind==='invalid'?source.block.children[0]?.id:kind==='noop'?p.bodyId:p.dragParentId;
+ const fraction=kind==='return'||kind==='noop'?.15:.5;
+ const handle=p.find(p.bodyId)?.querySelector(':scope > .handlecol [data-structured-block-handle="true"]'),body=p.editable(destId);
+ if(!handle||!body)throw Error('SUPPLEMENTAL_TARGET_MISSING:'+kind);
+ const point=()=>{
+   const h=handle.getBoundingClientRect(),b=body.getBoundingClientRect();
+   return {from:{x:(h.left+h.right)/2,y:(h.top+h.bottom)/2},to:{x:(b.left+b.right)/2,y:b.top+b.height*fraction}};
+ };
+ // Fixture selection only. All drag gestures and drop targets remain native.
+ p.a.selectBlocks(ids);p.root().focus({preventScroll:true});await p.frame();
+ let g=point();
+ const c=p.observe().clip,port=p.port(),header=p.header()?.getBoundingClientRect();
+ if(!c||!header)throw Error('SUPPLEMENTAL_CLIP');
+ const dy=(g.from.y+g.to.y)/2-(Math.max(c.top,header.bottom)+c.bottom)/2;
+ if(Math.abs(dy)>1){const sy=port.getBoundingClientRect().height/(port.offsetHeight||1);port.scrollTop+=dy/sy;await p.frame();g=point();}
+ if(!body.contains(document.elementFromPoint(g.to.x,g.to.y))||p.policy.structuredDragScrollPort(p.root(),g.to.x,g.to.y))throw Error('SUPPLEMENTAL_HIT_OR_EDGE:'+JSON.stringify({kind,g,hit:document.elementFromPoint(g.to.x,g.to.y)?.outerHTML.slice(0,200)}));
+ const parentId=kind==='return'?p.bodyCellId:p.dragParentId,index=kind==='return'?parent.index:parent.block.children.length,depth=kind==='return'?parent.depth:parent.depth+1;
+ p.structuralDrag={kind,sourceId:p.bodyId,parentId,index,depth,blocks:p.a.snapshot().blocks,revision:p.a.workingRevision,from:g.from,to:g.to,ids,history:p.a.transactionDescriptor().historyIndex};
+ return g;
+}
+async function supplementalDragPreview(kind){
+ const p=window.__cellEdit,c=p.structuralDrag;await p.frame();
+ const target=JSON.parse(p.root().dataset.structuredDropTarget||'null'),reason=p.root().dataset.structuredDropReason;
+ if(kind==='invalid'){if(target||!reason)throw Error('INVALID_TARGET_ACCEPTED:'+JSON.stringify({target,reason}));return {target,reason};}
+ if(kind==='noop'){if(target&&(target.parentId!==p.bodyCellId||target.index!==p.a.findBlockRef(p.bodyId).index))throw Error('NOOP_WRONG_TARGET:'+JSON.stringify({target,reason}));return {target,reason};}
+ if(!target||target.parentId!==c.parentId||target.index!==c.index||target.depth!==c.depth)throw Error('SUPPLEMENTAL_PREVIEW_EXACT:'+JSON.stringify({kind,target,expected:{parentId:c.parentId,index:c.index,depth:c.depth},reason}));
+ return {target,reason};
+}
+async function supplementalDragCheck(kind){
+ const p=window.__cellEdit,c=p.structuralDrag;await p.frame();await p.frame();
+ const expected=structuredClone(c.blocks),find=(arr,id)=>{for(let i=0;i<arr.length;i++){if(arr[i].id===id)return {b:arr[i],arr,i};const r=find(arr[i].children||[],id);if(r)return r;}return null;};
+ const unchanged=kind==='invalid'||kind==='noop';
+ if(!unchanged){
+   const moved=c.ids.map(id=>find(expected,id).b);
+   for(const id of c.ids){const f=find(expected,id);f.arr.splice(f.i,1);}
+   const parent=find(expected,c.parentId).b;parent.children??=[];parent.children.splice(kind==='return'?0:c.index,0,...moved);
+ }
+ const revision=p.a.workingRevision,history=p.a.transactionDescriptor().historyIndex,exact=p.equal(expected,p.a.snapshot().blocks);
+ if(!exact||revision!==c.revision+(unchanged?0:1)||history!==c.history+(unchanged?0:1))throw Error('SUPPLEMENTAL_MODEL_EXACT:'+JSON.stringify({kind,exact,revision,history,expectedRevision:c.revision+(unchanged?0:1)}));
+ return {kind,ids:c.ids,unchanged,exact,provider:await p.save()};
+}
+async function runSupplementalStructuralDrag({run,call,screenshot,surface,reset}){
+ for(const kind of ['multi','return','invalid','noop']){
+   if(kind!=='return')await reset(kind==='noop'?'drag-empty':'drag-multi',true);
+   const g=await run(supplementalDragPrepare,kind);
+   await call('Input.dispatchMouseEvent',{type:'mouseMoved',...g.from});await run(structuralDragHandleHit);
+   await call('Input.dispatchMouseEvent',{type:'mousePressed',...g.from,button:'left',buttons:1,clickCount:1});
+   for(let i=1;i<=6;i++)await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:g.from.x+(g.to.x-g.from.x)*i/6,y:g.from.y+(g.to.y-g.from.y)*i/6,buttons:1});
+   const preview=await run(supplementalDragPreview,kind);
+   await run(beginStructuralTravel,'drag',(await run(()=>window.__cellEdit.bodyId)));
+   await call('Input.dispatchMouseEvent',{type:'mouseReleased',...g.to,button:'left',buttons:0,clickCount:1});
+   const result=await run(supplementalDragCheck,kind),id=await run(()=>window.__cellEdit.bodyId),m=await run(finishStructuralTravel,'drag',id);
+   if(!m.comfortable||m.movement.some(x=>x.missing||!x.clamp&&(x.maxY>2||x.maxX>2)))throw Error('SUPPLEMENTAL_TRAVEL:'+JSON.stringify({kind,movement:m.movement,comfortable:m.comfortable}));
+   console.log('PASS_SUPPLEMENTAL_STRUCTURAL_DRAG',JSON.stringify({surface,kind,preview,result,movement:m.movement}));await screenshot('supplemental-'+kind);
+ }
+}
 async function runCreationCamera({run,call,screenshot,surface,reset}){
  const failures=[];
  const witness=async(name,fn)=>{try{await fn();}catch(e){failures.push({name,error:String(e.message||e).slice(0,6000)});console.log('FAIL_CREATION_SUBSCOPE',JSON.stringify({surface,name,error:String(e.message||e).slice(0,6000)}));}};
  await witness('enter-travel',()=>runStructuralTravel({run,call,screenshot,surface,reset}));
  await witness('structural-routes',()=>runStructuralRoutes({run,call,screenshot,surface,reset}));
  await witness('active-edge-drag',()=>runActiveEdgeDrag({run,call,screenshot,surface,reset}));
+ if(surface==='library')await witness('supplemental-structural-drag',()=>runSupplementalStructuralDrag({run,call,screenshot,surface,reset}));
  if(surface==='library'||surface==='learn')await witness('wide-structural-window',()=>runWideStructuralWindow({run,call,screenshot,surface,reset}));
  const click=async p=>{await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:p.x,y:p.y});await call('Input.dispatchMouseEvent',{type:'mousePressed',x:p.x,y:p.y,button:'left',buttons:1,clickCount:1});await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:p.x,y:p.y,button:'left',buttons:0,clickCount:1});};
  const key=async(key,code,vk,text)=>{await call('Input.dispatchKeyEvent',{type:'keyDown',key,code,text,unmodifiedText:text,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk});await call('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:vk});};
