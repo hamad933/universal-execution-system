@@ -719,8 +719,8 @@
     },
     {
       "path": "dist/foundation/global/viewport-intent.js",
-      "blob": "c3eb144e3e14e6adcf9c251f4197810ca1410c0d",
-      "size": 33496
+      "blob": "77a147d1317164d3114be2fafb90ab3b5bf033a6",
+      "size": 34845
     },
     {
       "path": "dist/foundation/global/workspace-host-kernel.js",
@@ -1259,8 +1259,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "811616076f4889066df7dfe7020964fe3e9ebbc6",
-      "size": 154053
+      "blob": "fdec087a9c70585b3fe3c0654df48e3f1ab8c427",
+      "size": 154525
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -3084,8 +3084,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
-      "blob": "4beef4f4e957f957164c075e731b9ee744dfe683",
-      "size": 33496
+      "blob": "fa7e05795c2f6f6615a9c598e61d6efe0ce67eec",
+      "size": 34845
     },
     {
       "path": "stack/native-typescript/foundation/global/workspace-host-kernel.ts",
@@ -3634,8 +3634,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "8be568e7cdee94171e8a709616c9eb1bce1127f5",
-      "size": 155874
+      "blob": "d10690db75ad5f612040aa9dc2e78b3901916239",
+      "size": 156346
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",
@@ -4194,8 +4194,8 @@
     },
     {
       "path": "scripts/owner-cell-edit-camera-cdp-proof.mjs",
-      "blob": "a4ea3c7854c4570409764b72539a05b6ec30164f",
-      "size": 141602
+      "blob": "154a09cabcd963203a1edfc8d8397ed8cfd12519",
+      "size": 150738
     }
   ],
   "candidate": {
@@ -4287,8 +4287,8 @@
   },
   "structuralMutationCandidate": {
     "privateBase": "9a1f8cbb7515b4b44e177d9993a1a50a3b9745cb",
-    "privateCandidate": "4552eb6fa49674f41d8ba055c1214d167d9693da",
-    "scope": "Combined-window seed, atomic restore, retained exact path, bounded structural camera with pre-commit clipped-source distinction",
+    "privateCandidate": "7d23311401f61e3d601ef373a5b726ee98c5535b",
+    "scope": "Structural mutation camera plus independent offscreen, occlusion and owned delayed image lease closeout",
     "changedProductPaths": [
       "stack/native-typescript/foundation/global/viewport-intent.ts",
       "dist/foundation/global/viewport-intent.js",
@@ -4309,8 +4309,14 @@
       "stack/native-typescript/foundation/structured/table-presentation.ts",
       "dist/foundation/structured/table-presentation.js"
     ],
-    "previousCandidate": "9a9af829916ad8583dd9245e89c59cef224dc40c",
+    "previousCandidate": "4552eb6fa49674f41d8ba055c1214d167d9693da",
     "previousMountedRun": "49012365488",
     "extendedProofCommit": "b7625965cabe21ea6ffc155788218ee840014e49"
+  },
+  "structuralMutationCloseout": {
+    "priorCandidate": "4552eb6fa49674f41d8ba055c1214d167d9693da",
+    "privateCandidate": "7d23311401f61e3d601ef373a5b726ee98c5535b",
+    "proofBlob": "154a09cabcd963203a1edfc8d8397ed8cfd12519",
+    "controlledCallbackDelay": true
   }
 }

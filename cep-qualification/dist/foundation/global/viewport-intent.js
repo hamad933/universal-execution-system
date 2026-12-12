@@ -92,7 +92,7 @@ export function beginStructuralViewportMutation(root,adapter,kind,targetId=null)
  structuralViewportMutations.set(root,mutation);
  const cancel=event=>{if(event.isTrusted)finishStructuralViewportMutation(mutation);};
  for(const type of ['pointerdown','wheel','touchstart','keydown','beforeinput'])doc.addEventListener(type,cancel,{capture:true,passive:true,signal:events.signal});
- mutation.timer=win.setTimeout(()=>finishStructuralViewportMutation(mutation),1800);
+ mutation.timer=win.setTimeout(()=>expireStructuralViewportMutation(mutation),1800);
  return mutation;
 }
 export function finishStructuralViewportMutation(mutation){
@@ -101,14 +101,33 @@ export function finishStructuralViewportMutation(mutation){
  mutation.events?.abort();mutation.root.ownerDocument.defaultView.clearTimeout(mutation.timer);
  for(const restore of mutation.restoreAnchors||[])restore();
 }
+// Expiry is distinct from cancellation. Only the explicitly created image
+// may take one fresh late-layout lease, and never supersede a newer intent.
+function expireStructuralViewportMutation(mutation){
+ if(structuralViewportMutations.get(mutation.root)!==mutation)return;
+ mutation.expired=true;
+ finishStructuralViewportMutation(mutation);
+}
+export function resumeStructuralViewportMutation(mutation){
+ if(!mutation?.expired||mutation.lateResume||mutation.resumed||mutation.kind!=='create'||mutation.revision===null)return null;
+ const {root,adapter}=mutation,tx=adapter.transactionDescriptor();
+ if(structuralViewportMutations.has(root)||!root.isConnected||root.closest('[hidden],[inert]')||adapter.readOnly||tx.documentId!==mutation.documentId||adapter.transactionOwner.activeDocumentGeneration!==mutation.activation||tx.workingRevision!==mutation.revision||viewportIntentEpoch(root.ownerDocument)!==mutation.epoch)return null;
+ const target=root.querySelector('[data-structured-block-id="'+CSS.escape(mutation.targetId)+'"]');
+ if(!target||target.closest('[hidden],[inert]')||(target.closest('[data-unified-editor],[data-structured-surface-owner]')||root)!==root)return null;
+ mutation.resumed=true;
+ const resumed=beginStructuralViewportMutation(root,adapter,mutation.kind,mutation.targetId);
+ resumed.lateResume=true;
+ return commitStructuralViewportMutation(resumed,mutation.targetId);
+}
 export function activeStructuralViewportMutation(node){
  const root=node?.closest?.('[data-unified-editor],[data-structured-surface-owner]');
  const m=root&&structuralViewportMutations.get(root);
  if(!m)return null;
  const a=m.adapter,tx=a.transactionDescriptor();
- if(!root.isConnected||root.closest('[hidden],[inert]')||a.readOnly||tx.documentId!==m.documentId||a.transactionOwner.activeDocumentGeneration!==m.activation||viewportIntentEpoch(root.ownerDocument)!==m.epoch||m.revision!==null&&tx.workingRevision!==m.revision||root.ownerDocument.defaultView.performance.now()>m.expires){
+ if(!root.isConnected||root.closest('[hidden],[inert]')||a.readOnly||tx.documentId!==m.documentId||a.transactionOwner.activeDocumentGeneration!==m.activation||viewportIntentEpoch(root.ownerDocument)!==m.epoch||m.revision!==null&&tx.workingRevision!==m.revision ){
    finishStructuralViewportMutation(m);return null;
  }
+ if(root.ownerDocument.defaultView.performance.now()>m.expires){expireStructuralViewportMutation(m);return null;}
  return m;
 }
 export function commitStructuralViewportMutation(mutation,targetId){
@@ -125,7 +144,7 @@ export function commitStructuralViewportMutation(mutation,targetId){
  }
  const win=mutation.root.ownerDocument.defaultView;
  mutation.expires=win.performance.now()+1800;
- win.clearTimeout(mutation.timer);mutation.timer=win.setTimeout(()=>finishStructuralViewportMutation(mutation),1800);
+ win.clearTimeout(mutation.timer);mutation.timer=win.setTimeout(()=>expireStructuralViewportMutation(mutation),1800);
  return mutation;
 }
 export function liveViewportTarget(target,scope){
@@ -333,24 +352,25 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
  // A structural target need not have a DOM caret. A missing caret geometry
  // must not cancel object reveal or substitute a different editor's selection.
  const useImageLead=imageLead&&target.matches('.structured-image-frame');
- const revealOwner=useCaret?editable:useImageLead||blockStart&&settleOwner?target:null;
+ const revealOwner=useCaret?editable:useImageLead||blockStart?target:null;
+ const leadingBand=(element,box)=>{
+   if(box.width<=0||box.height<=0)return null;
+   let left=0,right=doc.documentElement.clientWidth;
+   for(let node=element.parentElement;node;node=node.parentElement){
+     const style=win.getComputedStyle(node),port=scrollport(node,doc);
+     if(/auto|scroll|overlay|hidden|clip/.test(style.overflowX)){left=Math.max(left,port.left);right=Math.min(right,port.right);}
+   }
+   const lo=Math.max(box.left,left),hi=Math.min(box.right,right);
+   const x=hi-lo>=1?(lo+hi-1)/2:box.right<=left?Math.max(box.left,box.right-2):Math.min(box.right-1,box.left+1);
+   const style=win.getComputedStyle(element),scale=box.height/(element.offsetHeight||box.height||1),line=(parseFloat(style.lineHeight)||parseFloat(style.fontSize)||16)*scale;
+   return {left:x,right:Math.min(box.right,x+1),top:box.top,bottom:Math.min(box.bottom,box.top+Math.max(1,line))};
+ };
  const measure=()=>{
    if(useCaret)return caretBox(editable);
    const box=target.getBoundingClientRect();
-   if(useImageLead){
-     // A tall image cannot fit as a whole. The committed creation target is
-     // its actual leading image band, not any arbitrary visible portion.
-     if(box.width<=0||box.height<=0)return null;
-     let left=0,right=doc.documentElement.clientWidth;
-     for(let node=target.parentElement;node;node=node.parentElement){
-       const style=win.getComputedStyle(node),port=scrollport(node,doc);
-       if(/auto|scroll|overlay|hidden|clip/.test(style.overflowX)){left=Math.max(left,port.left);right=Math.min(right,port.right);}
-     }
-     const lo=Math.max(box.left,left),hi=Math.min(box.right,right);
-     const x=hi-lo>=1?(lo+hi-1)/2:box.right<=left?Math.max(box.left,box.right-2):Math.min(box.right-1,box.left+1);
-     const scale=box.height/(target.offsetHeight||box.height||1),line=(parseFloat(win.getComputedStyle(target).lineHeight)||16)*scale;
-     return {left:x,right:Math.min(box.right,x+1),top:box.top,bottom:Math.min(box.bottom,box.top+Math.max(1,line))};
-   }
+   // Follow the actual leading working region of non-text objects, including
+   // oversized images, rather than requiring their entire footprint to fit.
+   if(useImageLead)return leadingBand(target,box);
    if(!blockStart)return box;
    // Structural insertion follows the inserted content's real leading line
    // or visual object. Do not synthesize a fixed-height caret or cell strip.
@@ -364,10 +384,9 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
        const line=Array.from(probe.getClientRects()).find(r=>r.height>0);
        if(line)return {left:line.left,right:Math.max(line.right,line.left+1),top:line.top,bottom:line.bottom};
      }
-     const b=editableTarget.getBoundingClientRect(),style=win.getComputedStyle(editableTarget),lineHeight=parseFloat(style.lineHeight)||parseFloat(style.fontSize)||b.height;
-     return {left:b.left,right:b.right,top:b.top,bottom:Math.min(b.bottom,b.top+lineHeight)};
+     return leadingBand(editableTarget,editableTarget.getBoundingClientRect());
    }
-   return box;
+   return leadingBand(target,box);
  };
  // A structural leading line already usable in every port is a no-op, including its hit test.
  if(settleOwner&&revealOwner&&caretGeometryVisible(revealOwner,measure()))return true;
@@ -432,8 +451,8 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
    if(revealOwner){const current=visible();if(!current)return false;if(avoidCaretObstruction(element,frozenCaretPort(element,doc,port,current,revealOwner),current,revealOwner,movableX,movableY&&!pinnedOwnCaret,clearance,win.getComputedStyle(element).direction==='rtl',permit)===false)return false;}
    inner.push({element,x:clipsX,y:clipsY});
  }
- // A real caret reveal succeeds only if the final native geometry is visible;
- // keep structural insertion/selection semantics independent of this oracle.
+ // A requested caret or structural leading reveal succeeds only if its
+ // final working region is actually visible and owned by the target.
  return !revealOwner||caretGeometryVisible(revealOwner,measure());
 }
 export function revealEditorCaret(root){

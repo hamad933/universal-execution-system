@@ -1,4 +1,4 @@
-import {beginStructuralViewportMutation,commitStructuralViewportMutation,finishStructuralViewportMutation,activeStructuralViewportMutation,bindEditorCaretFollow,editorCaretVisible,revealEditorCaret,revealViewportTarget,viewportIntentEpoch} from '../global/viewport-intent.js';
+import {beginStructuralViewportMutation,commitStructuralViewportMutation,finishStructuralViewportMutation,activeStructuralViewportMutation,resumeStructuralViewportMutation,bindEditorCaretFollow,editorCaretVisible,revealEditorCaret,revealViewportTarget,viewportIntentEpoch} from '../global/viewport-intent.js';
 import type {ContentPaneRequest,ContentPaneHandle} from './content-pane.js';
 import {bindStructuredImages,chooseStructuredImage,confirmClipboardAssets,isStructuredImageFile,loadStructuredImageFile,renderStructuredImage,resolvePortableClipboardImages,structuredImageImportMessage} from './image.js';
 import type {StructuredBlock} from '../structured.js';
@@ -40,7 +40,8 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
   const findRow=id=>Array.from(root.querySelectorAll('[data-structured-block-id="'+CSS.escape(id)+'"]')).find(row=>(row.closest('[data-unified-editor],[data-structured-surface-owner]')||root)===root);
   const ownEditable=row=>row&&Array.from(row.querySelectorAll('[contenteditable=true][data-structured-editable],[contenteditable=true][data-editable-block]')).find(e=>e.closest('[data-structured-block-id]')===row);
   let focusTarget=null,waitingImage=null,stopWatch=null,needsGeometryFrame=false,pass=0;
-  const activeCurrent=()=>{
+  let operation=activeStructuralViewportMutation(root);
+  const logicalCurrent=()=>{
     if(!current())return false;
     const active=doc.activeElement,selection=doc.getSelection();
     if(focusTarget?.isConnected){
@@ -48,6 +49,7 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
     }
     return focusTarget?active===doc.body:active===initialFocus||active===doc.body;
   };
+  const activeCurrent=()=>logicalCurrent()&&(!operation||activeStructuralViewportMutation(root)===operation);
   // Compare the target with each actual scrollport, not the changing
   // dimensions of unrelated ancestors or the whole virtualized table.
   // Far-offscreen content inside a table can be realized immediately;
@@ -128,7 +130,13 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       const image=imageFrame.querySelector('img');
       if(image&&!image.complete&&image!==waitingImage){
         waitingImage=image;
-        image.addEventListener('load',()=>{if(activeCurrent()&&waitingImage===image&&image.isConnected)watch();},{once:true});
+        image.addEventListener('load',()=>{
+          if(!logicalCurrent()||waitingImage!==image||!image.isConnected)return;
+          if(operation&&activeStructuralViewportMutation(root)!==operation){
+            const resumed=resumeStructuralViewportMutation(operation);if(!resumed)return;operation=resumed;
+          }
+          if(activeCurrent())watch();
+        },{once:true});
         // Only the explicitly created image is allowed to escape lazy loading.
         image.loading='eager';
       }
@@ -186,7 +194,7 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
     for(const type of ['load','transitionend','animationend'])root.addEventListener(type,schedule,options);
     win.addEventListener('resize',schedule,options);
     // A bounded lifecycle, not a fixed frame-count assumption. Late image
-    // decode may rearm only the same still-current, explicitly created image.
+    // decode may rearm only with a current operation or one fresh, owned late lease.
     timer=win.setTimeout(stop,1800);
     schedule();
   };
