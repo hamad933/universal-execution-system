@@ -352,7 +352,8 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
  // A structural target need not have a DOM caret. A missing caret geometry
  // must not cancel object reveal or substitute a different editor's selection.
  const useImageLead=imageLead&&target.matches('.structured-image-frame');
- const revealOwner=useCaret?editable:useImageLead||blockStart?target:null;
+ const structuralLeading=blockStart&&(!!settleOwner||!!activeStructuralViewportMutation(target));
+ const revealOwner=useCaret?editable:useImageLead||structuralLeading?target:null;
  const leadingBand=(element,box)=>{
    if(box.width<=0||box.height<=0)return null;
    let left=0,right=doc.documentElement.clientWidth;
@@ -365,7 +366,7 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
    const style=win.getComputedStyle(element),scale=box.height/(element.offsetHeight||box.height||1),line=(parseFloat(style.lineHeight)||parseFloat(style.fontSize)||16)*scale;
    return {left:x,right:Math.min(box.right,x+1),top:box.top,bottom:Math.min(box.bottom,box.top+Math.max(1,line))};
  };
- const measure=()=>{
+ const measure=(verifyLeading=false)=>{
    if(useCaret)return caretBox(editable);
    const box=target.getBoundingClientRect();
    // Follow the actual leading working region of non-text objects, including
@@ -384,9 +385,11 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
        const line=Array.from(probe.getClientRects()).find(r=>r.height>0);
        if(line)return {left:line.left,right:Math.max(line.right,line.left+1),top:line.top,bottom:line.bottom};
      }
-     return leadingBand(editableTarget,editableTarget.getBoundingClientRect());
+     if(structuralLeading||verifyLeading)return leadingBand(editableTarget,editableTarget.getBoundingClientRect());
+     const b=editableTarget.getBoundingClientRect(),style=win.getComputedStyle(editableTarget),lineHeight=parseFloat(style.lineHeight)||parseFloat(style.fontSize)||b.height;
+     return {left:b.left,right:b.right,top:b.top,bottom:Math.min(b.bottom,b.top+lineHeight)};
    }
-   return leadingBand(target,box);
+   return structuralLeading||verifyLeading?leadingBand(target,box):box;
  };
  // A structural leading line already usable in every port is a no-op, including its hit test.
  if(settleOwner&&revealOwner&&caretGeometryVisible(revealOwner,measure()))return true;
@@ -453,7 +456,7 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
  }
  // A requested caret or structural leading reveal succeeds only if its
  // final working region is actually visible and owned by the target.
- return !revealOwner||caretGeometryVisible(revealOwner,measure());
+ return revealOwner?caretGeometryVisible(revealOwner,measure()):!blockStart||caretGeometryVisible(target,measure(true));
 }
 export function revealEditorCaret(root){
  const active=root?.ownerDocument.activeElement;

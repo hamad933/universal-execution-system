@@ -1361,14 +1361,14 @@ async function runCloseoutLateImage({run,call,screenshot,surface,reset}){
      const eligible=image=>image instanceof HTMLImageElement&&image.isConnected&&p.root().contains(image)&&image.closest('.structured-image-frame');
      p.lateImage={captured:null,restore:()=>{Object.defineProperty(HTMLImageElement.prototype,'complete',descriptor);EventTarget.prototype.addEventListener=old;}};
      Object.defineProperty(HTMLImageElement.prototype,'complete',{...descriptor,get:function(){return eligible(this)?false:descriptor.get.call(this);}});
-     EventTarget.prototype.addEventListener=function(type,fn,opts){if(type==='load'&&eligible(this)&&typeof fn==='function'&&String(fn).includes('waitingImage')){p.lateImage.captured={image:this,fn};return;}return old.call(this,type,fn,opts);};
+     EventTarget.prototype.addEventListener=function(type,fn,opts){if(type==='load'&&eligible(this)&&typeof fn==='function'&&String(fn).includes('waitingImage')){const operation=p.policy.activeStructuralViewportMutation(p.root());if(operation)p.lateImage.captured={image:this,fn,operation};return;}return old.call(this,type,fn,opts);};
    });
    try{
      const imagePath=createTallImageFile();await call('Page.setInterceptFileChooserDialog',{enabled:true});await click(option);
      const {root}=await call('DOM.getDocument',{}),{nodeId}=await call('DOM.querySelector',{nodeId:root.nodeId,selector:'body > input[type=file][hidden][accept*="image/"]'});
      if(!nodeId)throw Error('LATE_IMAGE_NATIVE_PICKER');await call('DOM.setFileInputFiles',{nodeId,files:[imagePath]});
      const created=await run(chooserCheck,'image',false);
-     const prepared=await run(async()=>{const p=window.__cellEdit,l=p.lateImage;const deadline=performance.now()+1200;while(!l.captured&&performance.now()<deadline)await p.frame();l.restore();if(!l.captured)throw Error('LATE_IMAGE_CALLBACK_NOT_CAPTURED');const op=p.policy.activeStructuralViewportMutation(p.root());if(!op)throw Error('LATE_IMAGE_INITIAL_OPERATION_MISSING');l.operation=op;await new Promise(r=>setTimeout(r,1900));if(p.policy.activeStructuralViewportMutation(p.root()))throw Error('LATE_IMAGE_LEASE_NOT_EXPIRED');return {id:op.targetId,epoch:op.epoch,revision:op.revision};});
+     const prepared=await run(async()=>{const p=window.__cellEdit,l=p.lateImage;const deadline=performance.now()+1200;while(!l.captured&&performance.now()<deadline)await p.frame();l.restore();if(!l.captured)throw Error('LATE_IMAGE_CALLBACK_NOT_CAPTURED');const op=l.captured.operation;if(!op)throw Error('LATE_IMAGE_INITIAL_OPERATION_MISSING');l.operation=op;const remaining=Math.max(0,op.expires-performance.now()+75);await new Promise(r=>setTimeout(r,remaining));if(p.policy.activeStructuralViewportMutation(p.root()))throw Error('LATE_IMAGE_LEASE_NOT_EXPIRED');return {id:op.targetId,epoch:op.epoch,revision:op.revision};});
      if(prepared.id!==created.id)throw Error('LATE_IMAGE_WRONG_ID');
      if(stale){const at=await run(()=>{const p=window.__cellEdit,r=p.port().getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+Math.min(r.height/2,150)};});await call('Input.dispatchMouseEvent',{type:'mouseWheel',x:at.x,y:at.y,deltaX:0,deltaY:90});await run(()=>window.__cellEdit.frame());}
      const receipt=await run(async stale=>{

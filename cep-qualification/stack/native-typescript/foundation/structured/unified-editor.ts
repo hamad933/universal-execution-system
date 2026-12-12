@@ -91,9 +91,12 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       }
       const values=[r.top-port.top,r.bottom-port.top,r.left-port.left,r.right-port.left,port.bottom-port.top,port.right-port.left,owner.scrollTop,owner.scrollLeft,owner.scrollHeight,owner.scrollWidth];
       const key=values.map(v=>Math.round(v*2)/2).join(':');
-      const prior=samples.get(owner),stable=prior?.key===key&&prior.pass!==pass;
-      samples.set(owner,{key,pass});
-      if(stable||far)return true;
+      const prior=samples.get(owner),same=prior?.key===key&&prior.pass!==pass;
+      const count=same?prior.count+1:1;
+      samples.set(owner,{key,pass,count});
+      // A distant provisional row is not authority to scroll immediately.
+      // Require repeated actual layout samples, including the far case.
+      if(count>=3)return true;
       needsGeometryFrame=true;return false;
     }});
   };
