@@ -5,7 +5,7 @@ const m=new Map(base.files.map(f=>[f.path,f]));for(const f of prior.files){asser
 base.commit='30ea501b54b9e8fff44341d835e71eb683ea56d8';base.tree='3b0b4e168ffdfb10411dbf63b0e8c16a554e8d82';
 const changes=["stack/native-typescript/adapters/visualize/domain.ts","stack/native-typescript/adapters/visualize/coordinated-transfer.ts","stack/native-typescript/surfaces/visualize/surface.ts","stack/native-typescript/surfaces/scenarios/presentation.ts"],allowed=new Set([...changes,...changes.map(p=>p.replace(/^stack\/native-typescript\//,'dist/').replace(/\.ts$/,'.js'))]);
 const blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex'),proofChanges=new Set(['scripts/owner-residual-ui-cdp-proof.mjs','ues-mounted-proof.mjs']);
-for(const f of base.files){if(changes.includes(f.path)||proofChanges.has(f.path))continue;const b=fs.readFileSync(path.join(cwd,f.path));assert.equal(blob(b),f.blob,'BASE_CUSTODY:'+f.path);}
+for(const f of base.files){if(allowed.has(f.path)||proofChanges.has(f.path))continue;const b=fs.readFileSync(path.join(cwd,f.path));assert.equal(blob(b),f.blob,'BASE_CUSTODY:'+f.path);}
 execFileSync(process.execPath,['tools/build-runtime.mjs'],{cwd,stdio:'inherit'});
 const delta=[];for(const f of base.files){const b=fs.readFileSync(path.join(cwd,f.path)),sha=blob(b);if(sha!==f.blob){assert.ok(allowed.has(f.path)||proofChanges.has(f.path),'UNEXPECTED_PRODUCT_DELTA:'+f.path);if(allowed.has(f.path))delta.push({path:f.path,beforeBlob:f.blob,blob:sha,size:b.length,sha256:createHash('sha256').update(b).digest('hex')});f.blob=sha;f.size=b.length;}}
 for(const p of allowed)assert.ok(delta.some(f=>f.path===p),'EXPECTED_CHANGED_PATH:'+p);

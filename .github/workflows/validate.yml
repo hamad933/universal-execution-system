@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: ${{ fromJSON(inputs.stage == 'spatial-residual' && '["graph","path","canvas","topology"]' || inputs.stage == 'ordered-residual' && '["scenario-timeline","scenario-flow","scenario-canvas","cross-view"]' || inputs.stage == 'cross-view-residual' && '["cross-view"]' || '["graph","path","canvas","topology","tree","scenario-timeline","scenario-flow","scenario-canvas","cross-view"]') }}
+        mode: ${{ fromJSON(inputs.stage == 'spatial-residual' && '["graph","path","canvas","topology"]' || inputs.stage == 'ordered-residual' && '["scenario-timeline","scenario-flow","scenario-canvas","topology"]' || inputs.stage == 'cross-view-residual' && '["cross-view"]' || '["graph","path","canvas","topology","tree","scenario-timeline","scenario-flow","scenario-canvas","cross-view"]') }}
     steps:
       - shell: pwsh
         run: git config --global core.autocrlf false
@@ -37,7 +37,7 @@ jobs:
       - name: Build scoped parity delta from owner-consumed source
         run: node cep-view-parity-build.mjs
       - name: Retain exact delta
-        if: matrix.mode == 'graph'
+        if: matrix.mode == 'topology'
         uses: actions/upload-artifact@v4
         with:
           name: cep-view-parity-delta

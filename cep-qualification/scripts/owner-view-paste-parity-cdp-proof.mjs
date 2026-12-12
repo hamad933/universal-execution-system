@@ -15,7 +15,7 @@ export async function runViewPasteParity({run,call,navigate,chord,click,seedOwne
      if(!r.ok)throw Error('TREE_FIXTURE_PARENT:'+JSON.stringify(r));d.workingPersistenceBinding?.changed?.();f.m0Composition.presentation.render();await settle();
    }else if(surface==='scenarios'){
      const r=f.registry.execute('scenarios.author',{op:'addPhase',phase:{id:'empty',name:'Empty paste destination',elements:[]},expectedVersion:d.version});
-     if(r?.ok===false||!d.definition.phases.some(p=>p.id==='empty'&&p.elements.length===0))throw Error('EMPTY_PHASE_FIXTURE:'+JSON.stringify(r));f.m0Composition.presentation.render();
+     if(r?.ok===false||!d.definition.phases.some(p=>p.id==='empty'&&p.elements.length===0))throw Error('EMPTY_PHASE_FIXTURE:'+JSON.stringify(r));f.m0Composition.presentation.refresh();
      document.querySelector('[data-view="'+mode.slice(9)+'"]').click();await settle();
    }else{f.m0Composition.binding.setView('CANVAS');await settle();}
    const s=await save();if(!s.persisted)throw Error('SEED_NOT_COMMITTED:'+JSON.stringify(s));
