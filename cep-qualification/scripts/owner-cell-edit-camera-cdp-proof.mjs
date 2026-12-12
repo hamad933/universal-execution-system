@@ -1252,7 +1252,7 @@ async function supplementalDragPrepare(kind){
  const destId=kind==='invalid'?source.block.children[0]?.id:kind==='noop'?p.bodyId:p.dragParentId;
  const fraction=kind==='return'||kind==='noop'?.15:.5;
  const handle=p.find(p.bodyId)?.querySelector(':scope > .handlecol [data-structured-block-handle="true"]'),body=p.editable(destId);
- if(!handle||!body)throw Error('SUPPLEMENTAL_TARGET_MISSING:'+kind);
+ if(!handle||!body||handle.disabled||handle.dataset.structuredDragEnabled!=='true')throw Error('SUPPLEMENTAL_TARGET_MISSING:'+kind);
  const point=()=>{
    const h=handle.getBoundingClientRect(),b=body.getBoundingClientRect();
    return {from:{x:(h.left+h.right)/2,y:(h.top+h.bottom)/2},to:{x:(b.left+b.right)/2,y:b.top+b.height*fraction}};
@@ -1261,6 +1261,7 @@ async function supplementalDragPrepare(kind){
  const port=p.port(),header=p.header()?.getBoundingClientRect(),c={left:0,top:0,right:innerWidth,bottom:innerHeight};
  for(let n=handle;n;n=n.parentElement){const st=getComputedStyle(n),r=n.getBoundingClientRect(),sx=r.width/(n.offsetWidth||r.width||1),sy=r.height/(n.offsetHeight||r.height||1);if(/auto|scroll|overlay|hidden|clip/.test(st.overflowX)){c.left=Math.max(c.left,r.left+n.clientLeft*sx);c.right=Math.min(c.right,r.left+(n.clientLeft+n.clientWidth)*sx);}if(/auto|scroll|overlay|hidden|clip/.test(st.overflowY)){c.top=Math.max(c.top,r.top+n.clientTop*sy);c.bottom=Math.min(c.bottom,r.top+(n.clientTop+n.clientHeight)*sy);}}
  p.a.selectBlocks(ids);p.root().focus({preventScroll:true});await p.frame();
+ const selected=p.a.selectedFragmentIdentity().blockIds;if(!p.equal(selected,ids))throw Error('SUPPLEMENTAL_SELECTION_EXACT:'+JSON.stringify({selected,ids}));
  let g=point();
  if(!c||!header)throw Error('SUPPLEMENTAL_CLIP');
  const dy=(g.from.y+g.to.y)/2-(Math.max(c.top,header.bottom)+c.bottom)/2;
@@ -1297,7 +1298,7 @@ async function runSupplementalStructuralDrag({run,call,screenshot,surface,reset}
    const g=await run(supplementalDragPrepare,kind);
    await call('Input.dispatchMouseEvent',{type:'mouseMoved',...g.from});await run(structuralDragHandleHit);
    await call('Input.dispatchMouseEvent',{type:'mousePressed',...g.from,button:'left',buttons:1,clickCount:1});
-   for(let i=1;i<=6;i++)await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:g.from.x+(g.to.x-g.from.x)*i/6,y:g.from.y+(g.to.y-g.from.y)*i/6,buttons:1});
+   for(let i=1;i<=6;i++)await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:g.from.x+(g.to.x-g.from.x)*i/6,y:g.from.y+(g.to.y-g.from.y)*i/6,button:'left',buttons:1});
    const preview=await run(supplementalDragPreview,kind);
    await run(beginStructuralTravel,'drag',(await run(()=>window.__cellEdit.bodyId)));
    await call('Input.dispatchMouseEvent',{type:'mouseReleased',...g.to,button:'left',buttons:0,clickCount:1});
