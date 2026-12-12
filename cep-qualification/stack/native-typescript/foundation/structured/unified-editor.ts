@@ -83,7 +83,12 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       // Keep the stability gate, but do not require its enclosing extent
       // to return to the old value before the necessary reveal.
       const clippedSourceCreation=mutation?.kind==='create'&&mutation.beforeSourceClipped;
-      if(!far&&!clippedSourceCreation&&sameTable&&Math.abs(sameTable.clientHeight-oldTable.height)<=1&&Math.abs(sameTable.clientWidth-oldTable.width)<=1){
+      // Enter retains the same capped table and its source row. A changing exterior
+      // extent is a provisional projection, even when the source was clipped or
+      // the target's temporary rectangle is far away. Other insertion routes can
+      // genuinely introduce a new offscreen structure and retain direct reveal.
+      const keyboardCreation=mutation?.inputRoute==='enter';
+      if((keyboardCreation||!far&&!clippedSourceCreation)&&sameTable&&Math.abs(sameTable.clientHeight-oldTable.height)<=1&&Math.abs(sameTable.clientWidth-oldTable.width)<=1){
         for(const [outer,snapshot] of mutation.beforePorts){
           if(!outer.isConnected||!outer.contains(sameTable)||outer===sameTable||outer.matches('.structured-table-viewport'))continue;
           if(outer.clientHeight===snapshot.clientHeight&&outer.clientWidth===snapshot.clientWidth&&(Math.abs(outer.scrollHeight-snapshot.height)>1||Math.abs(outer.scrollWidth-snapshot.width)>1)){needsGeometryFrame=true;return false;}
@@ -91,12 +96,9 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       }
       const values=[r.top-port.top,r.bottom-port.top,r.left-port.left,r.right-port.left,port.bottom-port.top,port.right-port.left,owner.scrollTop,owner.scrollLeft,owner.scrollHeight,owner.scrollWidth];
       const key=values.map(v=>Math.round(v*2)/2).join(':');
-      const prior=samples.get(owner),same=prior?.key===key&&prior.pass!==pass;
-      const count=same?prior.count+1:1;
-      samples.set(owner,{key,pass,count});
-      // A distant provisional row is not authority to scroll immediately.
-      // Require repeated actual layout samples, including the far case.
-      if(count>=3)return true;
+      const prior=samples.get(owner),stable=prior?.key===key&&prior.pass!==pass;
+      samples.set(owner,{key,pass});
+      if(stable||far&&!keyboardCreation)return true;
       needsGeometryFrame=true;return false;
     }});
   };
@@ -599,6 +601,7 @@ export class UnifiedEditor {
         return;
       }
       const cameraMutation=event.key==='Enter'&&!event.isComposing&&!(event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey)?beginStructuralViewportMutation(root,this.adapter,'create',blockId):null;
+      if(cameraMutation)cameraMutation.inputRoute='enter';
       const routed=host.routeKeydown(event,{...(editable?this._caretContext(editable,blockId):{blockId,offset:0,anchorOffset:0,focusOffset:0,beforeText:'',afterText:'',atStart:true,atEnd:true,target:root}),mode:this.state.surface.mode,target:editable||root});
       const result=routed?.result;
       if(cameraMutation&&!(result?.handled&&result.command==='block.insert'&&result.result?.changed))finishStructuralViewportMutation(cameraMutation);

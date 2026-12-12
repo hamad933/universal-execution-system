@@ -1,6 +1,6 @@
 {
   "base": "9a1f8cbb7515b4b44e177d9993a1a50a3b9745cb",
-  "target": "e269f20585b428443dd8117e10af0a274c89a473",
+  "target": "10e44a066c542d1dcdfe1dda37f85754a2412df7",
   "files": [
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
@@ -37,8 +37,8 @@
       },
       "after": {
         "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-        "blob": "2e07c3338f5ff9ac486027bb3175c05651bdc4e8",
-        "size": 156538
+        "blob": "663bde13954de2eb2f524383f84de0be8573819b",
+        "size": 156840
       }
     },
     {
@@ -50,8 +50,8 @@
       },
       "after": {
         "path": "dist/foundation/structured/unified-editor.js",
-        "blob": "67d5981ccb31211826035b27e59ce49907f985b9",
-        "size": 154717
+        "blob": "1f9495ee919a50c2b818bb8c1b5fc767da2f0aa0",
+        "size": 155019
       }
     },
     {

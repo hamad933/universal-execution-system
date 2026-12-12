@@ -1259,8 +1259,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "67d5981ccb31211826035b27e59ce49907f985b9",
-      "size": 154717
+      "blob": "1f9495ee919a50c2b818bb8c1b5fc767da2f0aa0",
+      "size": 155019
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -3634,8 +3634,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "2e07c3338f5ff9ac486027bb3175c05651bdc4e8",
-      "size": 156538
+      "blob": "663bde13954de2eb2f524383f84de0be8573819b",
+      "size": 156840
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",
@@ -4287,7 +4287,7 @@
   },
   "structuralMutationCandidate": {
     "privateBase": "9a1f8cbb7515b4b44e177d9993a1a50a3b9745cb",
-    "privateCandidate": "e269f20585b428443dd8117e10af0a274c89a473",
+    "privateCandidate": "10e44a066c542d1dcdfe1dda37f85754a2412df7",
     "scope": "Wait for stable real virtual geometry before far reveal; preserve full-fragment paste; owned late image and structural occlusion",
     "changedProductPaths": [
       "stack/native-typescript/foundation/global/viewport-intent.ts",
@@ -4315,7 +4315,7 @@
   },
   "structuralMutationCloseout": {
     "priorCandidate": "7d23311401f61e3d601ef373a5b726ee98c5535b",
-    "privateCandidate": "e269f20585b428443dd8117e10af0a274c89a473",
+    "privateCandidate": "10e44a066c542d1dcdfe1dda37f85754a2412df7",
     "proofBlob": "5703f92ddd4569d56127236e06466f846369a9cb",
     "failedRun": 49020233463,
     "failedIntegrated": 49020303926,
