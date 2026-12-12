@@ -4,7 +4,7 @@ on:
     inputs:
       stage:
         type: choice
-        options: [exact-spatial-paste, ack-matrix, collection-residual, package]
+        options: [exact-spatial-paste, ack-matrix, collection-residual, package, retain-qualified-bytes]
         default: exact-spatial-paste
       residual_case:
         type: choice
@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   exact:
-    if: github.actor == github.repository_owner && inputs.stage != 'package'
+    if: github.actor == github.repository_owner && inputs.stage != 'package' && inputs.stage != 'retain-qualified-bytes'
     runs-on: windows-2025
     timeout-minutes: 20
     strategy:
@@ -94,3 +94,40 @@ jobs:
           path: ${{ runner.temp }}/cep-spatial-installer
           if-no-files-found: error
           retention-days: 14
+
+  retain-qualified-bytes:
+    if: github.actor == github.repository_owner && inputs.stage == 'retain-qualified-bytes'
+    permissions:
+      contents: write
+      actions: read
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: cep-exact-spatial-paste-delta
+          repository: hamad933/universal-execution-system
+          run-id: 49035781793
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/qualified-exact-delta
+      - name: Retain previously qualified runtime bytes on review branch only
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REF -ne 'refs/heads/review/cep-exact-spatial-paste-20261213') { throw 'WRONG_BRANCH' }
+          $env:DELTA = Join-Path $env:RUNNER_TEMP 'qualified-exact-delta'
+          python -c "import hashlib,json,pathlib,os; r=pathlib.Path(os.environ['DELTA']); m=json.loads((r/'DELTA_MANIFEST.json').read_text()); assert m['baseCommit']=='6c60fe97e2fcd4670c9113d197a347430c56ecba' and m['stage']=='3049fcd971adcb81ba6b632c026d5dfa5a80e0f1' and len(m['files'])==28; root=pathlib.Path('cep-qualification'); base=json.loads((root/'source-manifest.json').read_text()); assert base['commit']==m['baseCommit']; fm={f['path']:f for f in base['files']}; paths=set(); exec('for f in m[\'files\']:\n p=f[\'path\']; assert p.startswith((\'stack/native-typescript/\',\'dist/\')) and p not in paths and p in fm and fm[p][\'blob\']==f[\'beforeBlob\']; paths.add(p); b=(r/p).read_bytes(); assert len(b)==f[\'size\'] and hashlib.sha256(b).hexdigest()==f[\'sha256\'] and hashlib.sha1(b\'blob \'+str(len(b)).encode()+b\'\\x00\'+b).hexdigest()==f[\'blob\']; t=root/p; assert t.exists(); assert t.read_bytes()==b if p.startswith(\'stack/\') else True; t.write_bytes(b)'); (root/'qualified-applied-delta.json').write_bytes((r/'DELTA_MANIFEST.json').read_bytes()); print('EXACT_QUALIFIED_28_BYTES_RETAINED')"
+          if ($LASTEXITCODE -ne 0) { throw 'CUSTODY_FAILED' }
+          git add -- cep-qualification/dist cep-qualification/qualified-applied-delta.json
+          if ($LASTEXITCODE -ne 0) { throw 'STAGING_FAILED' }
+          git -c user.name='CEP Qualification' -c user.email='cep-qualification@users.noreply.github.com' commit -m 'Retain exact owner-applied qualified runtime bytes'
+          if ($LASTEXITCODE -ne 0) { throw 'COMMIT_FAILED' }
+          git push origin "HEAD:refs/heads/review/cep-exact-spatial-paste-20261213"
+          if ($LASTEXITCODE -ne 0) { throw 'NON_FAST_FORWARD_OR_PERMISSION' }
+          git rev-parse HEAD
