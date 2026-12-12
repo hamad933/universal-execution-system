@@ -35,8 +35,8 @@ export class StructuredDragDropOwner{
     return {ok:true,owner:this.owner,pointer:clone(this.pointer),receipt:this._receipt('pointer.begin',{sourceBlockId,pointerId})};
   }
   projectAutoscroll({clientY,viewportTop=0,viewportBottom}                                                             ={}){
-    const top=Number(viewportTop)||0,bottom=Number(viewportBottom),y=Number(clientY),edge=this.policy.autoscrollEdgePx,max=this.policy.autoscrollMaxStepPx;
-    if(!Number.isFinite(y)||!Number.isFinite(bottom)||bottom<=top)return {direction:'none',deltaY:0,derived:true,owner:this.owner};
+    const top=Number(viewportTop)||0,bottom=Number(viewportBottom),y=Number(clientY),edge=Math.min(this.policy.autoscrollEdgePx,(bottom-top)/3),max=this.policy.autoscrollMaxStepPx;
+    if(!Number.isFinite(y)||!Number.isFinite(bottom)||bottom<=top||y<top||y>bottom)return {direction:'none',deltaY:0,derived:true,owner:this.owner};
     if(y<top+edge){const ratio=Math.max(0,Math.min(1,(top+edge-y)/edge));return {direction:'up',deltaY:-Math.max(1,Math.round(max*ratio)),derived:true,owner:this.owner};}
     if(y>bottom-edge){const ratio=Math.max(0,Math.min(1,(y-(bottom-edge))/edge));return {direction:'down',deltaY:Math.max(1,Math.round(max*ratio)),derived:true,owner:this.owner};}
     return {direction:'none',deltaY:0,derived:true,owner:this.owner};

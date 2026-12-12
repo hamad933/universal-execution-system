@@ -1,7 +1,7 @@
 import {connectedTableWindowSpans,orderTableWindow,tableOwnedAncestor,tableWindowIndices,                    } from './table-window-spans.js';
 
 import {tableLayoutScale} from './table-column-window.js';
-import {editorCaretVisible,revealEditorCaret,viewportIntentEpoch} from '../global/viewport-intent.js';
+import {activeStructuralViewportMutation,editorCaretVisible,revealEditorCaret,viewportIntentEpoch} from '../global/viewport-intent.js';
 
 /** A row window retains logical table and cell identities. Measurements come
  * from actual mounted rows and are carried into their offscreen spacers. */
@@ -38,6 +38,7 @@ export function mountTableRowWindow(viewport            ,body                   
   const repaint=(requestedRow        ,adjustScroll=true)=>{
     pending=false;
     if(viewport.dataset.tableResizeActive)return;
+    if(activeStructuralViewportMutation(viewport)){adjustScroll=false;editFollow=null;}
     // A native edit may grow a mounted row before this frame and Chrome may
     // already have scrolled to the new caret. Old estimated offsets are then
     // not a real scroll anchor; compensating by their delta double-scrolls.
@@ -129,6 +130,9 @@ export function mountTableRowWindow(viewport            ,body                   
     const sameLayout=columnLayout===viewport.dataset.tableColumnLayout&&layoutWidth===viewport.clientWidth;
     for(const [id,value] of sameLayout?measured:[]){const position=rowIndex?.get(id);if(position!==undefined&&initialHeights[position]===value.initial){heights[position]=value.height;measuredRows.set(id,value);}}
     calculateOffsets();
+    // Structural placement keeps the captured port offset. The old row may
+    // have changed height or moved; its old rectangle is not a camera target.
+    if(activeStructuralViewportMutation(viewport)){repaint(undefined,false);repaint(undefined,false);return;}
     viewport.scrollTop=offsets[index]+anchor.offset;
     repaint(index,false);
     const row=rows.get(index);
@@ -137,7 +141,7 @@ export function mountTableRowWindow(viewport            ,body                   
   });
   viewport.addEventListener('structured-table-reveal-row',event=>{
     const index=Number((event               ).detail?.index);
-    if(Number.isSafeInteger(index)&&index>=0&&index<rowCount){viewport.scrollTop=offsets[index];repaint(index);}
+    if(Number.isSafeInteger(index)&&index>=0&&index<rowCount){if(activeStructuralViewportMutation(viewport))repaint(index,false);else{viewport.scrollTop=offsets[index];repaint(index);}}
   });
   body.closest('table')?.setAttribute('aria-rowcount',String(rowCount));
   repaint();request();
@@ -176,13 +180,18 @@ export function revealStructuredTablePath(root           ,path                  
     if(!table.table||!cell.cell)continue;
     const host=root.querySelector             ('[data-structured-table="'+CSS.escape(table.id)+'"]');
     if(!host)return false;
-    if(host.querySelector('[data-table-cell-scope="'+CSS.escape(cell.id)+'"]'))continue;
+    const cellScope=()=>Array.from(host.querySelectorAll('[data-table-cell-scope="'+CSS.escape(cell.id)+'"]')).find(node=>node.closest('[data-structured-table]')===host&&!node.closest('[hidden],[inert]'));
+    if(cellScope())continue;
     const row=table.table.rows.findIndex(item=>item.id===cell.cell .rowId);
     const column=table.table.columns.findIndex(item=>item.id===cell.cell .columnId);
     if(row<0||column<0)return false;
     const viewport=host.querySelector(':scope > .structured-table-viewport');
-    viewport?.dispatchEvent(new CustomEvent('structured-table-reveal-row',{detail:{index:row}}));
-    viewport?.dispatchEvent(new CustomEvent('structured-table-reveal-column',{detail:{index:column}}));
+    if(!viewport)return false;
+    const mutation=activeStructuralViewportMutation(viewport);
+    const rowMounted=viewport.querySelector(':scope > table > tbody > tr[data-table-row="'+CSS.escape(cell.cell.rowId)+'"]');
+    if(!mutation||!rowMounted)viewport.dispatchEvent(new CustomEvent('structured-table-reveal-row',{detail:{index:row}}));
+    if(!cellScope())viewport.dispatchEvent(new CustomEvent('structured-table-reveal-column',{detail:{index:column}}));
+    if(!cellScope())return false;
   }
   return true;
 }

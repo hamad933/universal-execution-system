@@ -59,6 +59,8 @@ export function restoreEditorViewport(capture                                   
     // a new caret/object has already been placed and revealed by its consumer.
     revealViewportTarget(target,{scope:capture.editorHost,caret:true});return;
   }
+  // An unmatched semantic anchor cannot authorize a rewind of the old ports.
+  if(!sameTarget&&capture.semantic!==null)return;
   const live=scrollOwners(target),owners                 =[];
   for(const previous of capture.owners){
     const exact=live.find(item=>item.element===previous.element);

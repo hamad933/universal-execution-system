@@ -39,6 +39,35 @@ export function viewportIntentEpoch(doc){
  }
  return state.epoch;
 }
+// One semantic mutation owns the camera from before commit through projection.
+ // Keep the scope on the actual editor host, not the document or a shared outer port.
+const structuralViewportMutations=new WeakMap();
+export function beginStructuralViewportMutation(root,adapter,kind,targetId=null){
+ const doc=root.ownerDocument,win=doc.defaultView,epoch=viewportIntentEpoch(doc);
+ const tx=adapter.transactionDescriptor();
+ const mutation={root,adapter,kind,targetId,epoch,documentId:tx.documentId,activation:adapter.transactionOwner.activeDocumentGeneration,beforeRevision:tx.workingRevision,revision:null,expires:win.performance.now()+1800};
+ structuralViewportMutations.set(root,mutation);
+ return mutation;
+}
+export function finishStructuralViewportMutation(mutation){
+ if(mutation&&structuralViewportMutations.get(mutation.root)===mutation)structuralViewportMutations.delete(mutation.root);
+}
+export function activeStructuralViewportMutation(node){
+ const root=node?.closest?.('[data-unified-editor],[data-structured-surface-owner]');
+ const m=root&&structuralViewportMutations.get(root);
+ if(!m)return null;
+ const a=m.adapter,tx=a.transactionDescriptor();
+ if(!root.isConnected||root.closest('[hidden],[inert]')||a.readOnly||tx.documentId!==m.documentId||a.transactionOwner.activeDocumentGeneration!==m.activation||viewportIntentEpoch(root.ownerDocument)!==m.epoch||m.revision!==null&&tx.workingRevision!==m.revision||root.ownerDocument.defaultView.performance.now()>m.expires){
+   finishStructuralViewportMutation(m);return null;
+ }
+ return m;
+}
+export function commitStructuralViewportMutation(mutation,targetId){
+ if(!mutation)return null;
+ mutation.targetId=targetId;mutation.revision=mutation.adapter.workingRevision;
+ mutation.expires=mutation.root.ownerDocument.defaultView.performance.now()+1800;
+ return mutation;
+}
 export function liveViewportTarget(target,scope){
  return !!target?.isConnected&&(!scope||scope.isConnected&&scope.contains(target))&&
    !target.closest('[hidden],[inert]')&&target.getClientRects().length>0;
@@ -110,6 +139,27 @@ function scrollport(element,doc){
 // A caret can be geometrically inside every scrollport while a sticky table
 // header or other painted chrome covers its actual line. Sample the native
 // endpoint, not the editable's (possibly very large) block or cell box.
+export function structuredDragScrollPort(root,x,y,edge=56){
+ const doc=root.ownerDocument,win=doc.defaultView,hit=doc.elementFromPoint(x,y);
+ if(!hit||!root.contains(hit))return null;
+ for(let element=hit;element;element=element.parentElement){
+   const style=win.getComputedStyle(element);
+   if(element!==doc.scrollingElement&&!/auto|scroll|overlay/.test(style.overflowY))continue;
+   if(element.scrollHeight<=element.clientHeight)continue;
+   let port=scrollport(element,doc),left=Math.max(0,port.left),right=Math.min(doc.documentElement.clientWidth,port.right),top=Math.max(0,port.top),bottom=Math.min(doc.documentElement.clientHeight,port.bottom);
+   for(let outer=element.parentElement;outer;outer=outer.parentElement){
+     const b=scrollport(outer,doc),st=win.getComputedStyle(outer);
+     if(/auto|scroll|overlay|hidden|clip/.test(st.overflowX)){left=Math.max(left,b.left);right=Math.min(right,b.right);}
+     if(/auto|scroll|overlay|hidden|clip/.test(st.overflowY)){top=Math.max(top,b.top);bottom=Math.min(bottom,b.bottom);}
+   }
+   const frozen=frozenCaretPort(element,doc,port,{left:x,right:x+1,top:y,bottom:y+1},hit);
+   top=Math.max(top,frozen.top);
+   if(x<left||x>right||y<top||y>bottom||bottom<=top)continue;
+   const band=Math.min(edge,(bottom-top)/3);
+   if(y<top+band&&element.scrollTop>0||y>bottom-band&&element.scrollTop<element.scrollHeight-element.clientHeight-0.5)return {element,top,bottom,scale:port.sy||1};
+ }
+ return null;
+}
 function ownsCaretHit(editable,hit){
  if(!hit)return false;
  if(hit===editable||editable.contains(hit))return true;
@@ -322,7 +372,7 @@ export function bindEditorCaretFollow(root,signal){
    frame=win.requestAnimationFrame(()=>{
      frame=0;
      const intent=epoch,source=origin,active=doc.activeElement;
-     if(signal.aborted||intent!==viewportIntentEpoch(doc)||!liveViewportTarget(root,root))return;
+     if(signal.aborted||intent!==viewportIntentEpoch(doc)||!liveViewportTarget(root,root)||activeStructuralViewportMutation(root))return;
      revealEditorCaret(root);
      // Structural keyboard editing can replace the native editable during
      // the same gesture. The new virtual table row may still be settling
@@ -336,7 +386,7 @@ export function bindEditorCaretFollow(root,signal){
      const settle=()=>{
        settleFrame=0;
        const live=doc.getSelection();
-       if(signal.aborted||intent!==viewportIntentEpoch(doc)||doc.activeElement!==active||!liveViewportTarget(active,root)||active.dataset.composing==='true'||live?.focusNode!==node||live.focusOffset!==offset||live.anchorNode!==anchor||live.anchorOffset!==anchorOffset)return;
+       if(signal.aborted||intent!==viewportIntentEpoch(doc)||activeStructuralViewportMutation(root)||doc.activeElement!==active||!liveViewportTarget(active,root)||active.dataset.composing==='true'||live?.focusNode!==node||live.focusOffset!==offset||live.anchorNode!==anchor||live.anchorOffset!==anchorOffset)return;
        if(!editorCaretVisible(active))revealEditorCaret(root);
        if(--remaining>0)settleFrame=win.requestAnimationFrame(settle);
      };

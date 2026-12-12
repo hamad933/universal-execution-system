@@ -1,4 +1,5 @@
 import {columnSpansForMountedRows,orderTableWindow,tableOwnedAncestor,tableWindowIndices,type TableWindowSpan,type ScopedTableColumnSpan} from './table-window-spans.js';
+import {activeStructuralViewportMutation} from '../global/viewport-intent.js';
 
 /** Layout sizes are CSS layout pixels, not transformed screen pixels. */
 export function tableLayoutScale(element:Element){const zoom=Number((element as Element&{currentCSSZoom?:number}).currentCSSZoom);return Number.isFinite(zoom)&&zoom>0?zoom:1;}
@@ -59,7 +60,8 @@ export function mountTableColumnWindow(viewport:HTMLElement,table:HTMLTableEleme
   const paint=(requested?:number)=>{
     pending=false;
     if(viewport.dataset.tableResizeActive)return;
-    const left=requested===undefined?Math.abs(viewport.scrollLeft):offsets[requested];
+    const mountOnly=!!activeStructuralViewportMutation(viewport);
+    const left=requested===undefined||mountOnly?Math.abs(viewport.scrollLeft):offsets[requested];
     const first=Math.max(0,indexAt(left)-4);
     const end=Math.min(count,indexAt(left+Math.max(520,viewport.clientWidth))+5);
     for(const [row] of rows)if(row.closest('table')!==table)rows.delete(row);
@@ -71,6 +73,7 @@ export function mountTableColumnWindow(viewport:HTMLElement,table:HTMLTableEleme
       const owner=tableOwnedAncestor(node,'[data-table-absolute-column]',table),pinned=Number(owner?.dataset.tableAbsoluteColumn);
       return Number.isSafeInteger(pinned)&&pinned>=0&&pinned<count?[pinned]:[];
     });
+    if(mountOnly&&requested!==undefined)retained.push(requested);
     const indices=tableWindowIndices(first,end,retained,connectedSpans),key=indices.join(',');
     if(key===signature){for(const [row,entry] of rows)if(!entry.painted)paintRow(row,entry);return;}
     signature=key;pieces=[];
@@ -99,7 +102,7 @@ export function mountTableColumnWindow(viewport:HTMLElement,table:HTMLTableEleme
   viewport.addEventListener('structured-table-reveal-column',event=>{
     const index=Number((event as CustomEvent).detail?.index);
     if(!Number.isSafeInteger(index)||index<0||index>=count)return;
-    viewport.scrollLeft=(getComputedStyle(viewport).direction==='rtl'?-1:1)*offsets[index];
+    if(!activeStructuralViewportMutation(viewport))viewport.scrollLeft=(getComputedStyle(viewport).direction==='rtl'?-1:1)*offsets[index];
     paint(index);
   });
   paint();requestAnimationFrame(()=>paint());

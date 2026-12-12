@@ -719,8 +719,8 @@
     },
     {
       "path": "dist/foundation/global/viewport-intent.js",
-      "blob": "f346abaa61654424b8e6e8819f35fd8f6f38a11a",
-      "size": 23185
+      "blob": "f24d2e183b53af8d8486e4cfadcd6504cafefd1f",
+      "size": 26551
     },
     {
       "path": "dist/foundation/global/workspace-host-kernel.js",
@@ -1084,8 +1084,8 @@
     },
     {
       "path": "dist/foundation/structured/drag-drop.js",
-      "blob": "21953bed4b8015917941eeff84956e9c4489e18f",
-      "size": 10193
+      "blob": "08489abd3cfa9edfe4fb769d54268dfc305745d5",
+      "size": 10235
     },
     {
       "path": "dist/foundation/structured/drop-target.js",
@@ -1209,8 +1209,8 @@
     },
     {
       "path": "dist/foundation/structured/surface-host.js",
-      "blob": "6aca03a35b830023e2012281d7ba60de850dcc91",
-      "size": 66617
+      "blob": "7df3f3247de94ef53ecb5013e366b6e9f72c4a03",
+      "size": 68206
     },
     {
       "path": "dist/foundation/structured/table-analysis.js",
@@ -1224,8 +1224,8 @@
     },
     {
       "path": "dist/foundation/structured/table-column-window.js",
-      "blob": "f7ee9c66bc6d9d1b788caa4b3a3477563fa37e39",
-      "size": 6521
+      "blob": "cd59445ae9755810d1661d512c38f9582ad4f46d",
+      "size": 6793
     },
     {
       "path": "dist/foundation/structured/table-presentation.js",
@@ -1234,8 +1234,8 @@
     },
     {
       "path": "dist/foundation/structured/table-row-window.js",
-      "blob": "2fdd5ce6892aef936a6ef304939e8fbd22ac5581",
-      "size": 12624
+      "blob": "d268b1cfdf7435387b81c7b28031f567c999a6c2",
+      "size": 13532
     },
     {
       "path": "dist/foundation/structured/table-search.js",
@@ -1259,8 +1259,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "cca2c535005c1350ad4969f02248ef4e3c3b0805",
-      "size": 148351
+      "blob": "258fe11ec32f1ac5165e00232cefac7242c11570",
+      "size": 150853
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -1269,8 +1269,8 @@
     },
     {
       "path": "dist/foundation/structured/viewport-anchor.js",
-      "blob": "7a2105c088ab07e43f6e2d67cc498721e8b1c54b",
-      "size": 12576
+      "blob": "9b8f7e22f0425027d875f6a273c4100a9a79c115",
+      "size": 12706
     },
     {
       "path": "dist/foundation/timeline/replay-host.js",
@@ -3084,8 +3084,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
-      "blob": "891972fcd84c119598aa41c0dcf514c769335629",
-      "size": 23185
+      "blob": "c32c28196aeab8d5286597d261018d75cedd5b28",
+      "size": 26551
     },
     {
       "path": "stack/native-typescript/foundation/global/workspace-host-kernel.ts",
@@ -3459,8 +3459,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/drag-drop.ts",
-      "blob": "fa56091eef2f034866029b3dbb3d85649d1ee218",
-      "size": 10419
+      "blob": "dbce30641222821ba49cbdb80264c889cfad14ef",
+      "size": 10461
     },
     {
       "path": "stack/native-typescript/foundation/structured/drop-target.ts",
@@ -3584,8 +3584,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/surface-host.ts",
-      "blob": "a7e974a096256812b6af80494775a7989d005b3f",
-      "size": 66828
+      "blob": "04a4e748c895879aff2fc87aad0505910af901ed",
+      "size": 68417
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-analysis.ts",
@@ -3599,8 +3599,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-column-window.ts",
-      "blob": "8b2e92a92911e23c8ee547fcdbbb4ba7e0b2a015",
-      "size": 6639
+      "blob": "6dd1b579999349f2f59658a74e32d8d99eff9d57",
+      "size": 6911
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-presentation.ts",
@@ -3609,8 +3609,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-row-window.ts",
-      "blob": "0d549fd9427595884c6b9c6dc4386e69a688d698",
-      "size": 12919
+      "blob": "edb67ab2d7b613f4879a38e304880fe14cb01e34",
+      "size": 13827
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-search.ts",
@@ -3634,8 +3634,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "181e7f1ffece4fa2e2109ca1a6e24091d14dbc04",
-      "size": 150172
+      "blob": "6db6c62fa9f2e8e50bacaa7830b6ff457d33cd16",
+      "size": 152674
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",
@@ -3649,8 +3649,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/viewport-anchor.ts",
-      "blob": "dd8f46fdb7daa00099239b3319f759221f263263",
-      "size": 12652
+      "blob": "b6c5cf3e36cf543cb26e8665312b55e7a46539d7",
+      "size": 12782
     },
     {
       "path": "stack/native-typescript/foundation/timeline/replay-host.ts",
@@ -4284,5 +4284,26 @@
     "proofCommit": "8d11737a20e45af0a58618cab6915458527c8976",
     "changedProductPaths": [],
     "scope": "Independent pre-gesture and intermediate movement oracle for mounted structural Enter"
+  },
+  "structuralMutationCandidate": {
+    "privateBase": "9a1f8cbb7515b4b44e177d9993a1a50a3b9745cb",
+    "privateCandidate": "856fc09a7ee538dcbeedf98ea725c4702cd2fb6a",
+    "scope": "Structural viewport owner and table realization/drag placement candidate",
+    "changedProductPaths": [
+      "stack/native-typescript/foundation/global/viewport-intent.ts",
+      "dist/foundation/global/viewport-intent.js",
+      "stack/native-typescript/foundation/structured/unified-editor.ts",
+      "dist/foundation/structured/unified-editor.js",
+      "stack/native-typescript/foundation/structured/table-row-window.ts",
+      "dist/foundation/structured/table-row-window.js",
+      "stack/native-typescript/foundation/structured/table-column-window.ts",
+      "dist/foundation/structured/table-column-window.js",
+      "stack/native-typescript/foundation/structured/surface-host.ts",
+      "dist/foundation/structured/surface-host.js",
+      "stack/native-typescript/foundation/structured/drag-drop.ts",
+      "dist/foundation/structured/drag-drop.js",
+      "stack/native-typescript/foundation/structured/viewport-anchor.ts",
+      "dist/foundation/structured/viewport-anchor.js"
+    ]
   }
 }
