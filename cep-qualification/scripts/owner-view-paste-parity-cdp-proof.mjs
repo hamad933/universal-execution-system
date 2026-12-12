@@ -15,7 +15,7 @@ export async function runViewPasteParity({run,call,navigate,chord,click,seedOwne
      if(!r.ok)throw Error('TREE_FIXTURE_PARENT:'+JSON.stringify(r));d.workingPersistenceBinding?.changed?.();f.m0Composition.presentation.render();await settle();
    }else if(surface==='scenarios'){
      const r=f.registry.execute('scenarios.author',{op:'addPhase',phase:{id:'empty',name:'Empty paste destination',elements:[]},expectedVersion:d.version});
-     if(!r.ok)throw Error('EMPTY_PHASE_FIXTURE:'+JSON.stringify(r));f.m0Composition.presentation.render();
+     if(r?.ok===false||!d.definition.phases.some(p=>p.id==='empty'&&p.elements.length===0))throw Error('EMPTY_PHASE_FIXTURE:'+JSON.stringify(r));f.m0Composition.presentation.render();
      document.querySelector('[data-view="'+mode.slice(9)+'"]').click();await settle();
    }else{f.m0Composition.binding.setView('CANVAS');await settle();}
    const s=await save();if(!s.persisted)throw Error('SEED_NOT_COMMITTED:'+JSON.stringify(s));
@@ -68,7 +68,7 @@ export async function runViewPasteParity({run,call,navigate,chord,click,seedOwne
      else{point=await run(()=>{const p=window.__viewParity,v=p.view();v.model.camera={x:32,y:28,zoom:.62};if(p.d.activeViewMode==='PATH'){p.d.model.camera={...v.model.camera};p.f.m0Composition.presentation.render();}p.view().render();return p.blank();});await click(point);}
      await chord('v');
      const actual=await run(async(prior,from,to,intent,id,destination,point)=>{const p=window.__viewParity,r=await p.waitRead(prior.revision),old=new Set(prior.working.nodes.map(n=>n.id)),n=intent==='cut'?r.payload.nodes.find(n=>n.id===id):r.payload.nodes.find(n=>!old.has(n.id)),original=r.payload.nodes.find(n=>n.id===id),selected=p.refs(),current=p.d.activeViewMode;
-       const beforeMap=prior.working.maps.find(m=>m.mapId===prior.working.activeMapId)?.snapshot,afterMap=r.payload.maps.find(m=>m.mapId===r.payload.activeMapId)?.snapshot,unrelated=['owner-ui-a','owner-ui-b','owner-ui-c'].filter(x=>x!==id&&x!==n?.id);
+       const beforeMap=prior.working.savedMaps.find(m=>m.mapId===prior.working.activeMapId)?.snapshot,afterMap=r.payload.savedMaps.find(m=>m.mapId===r.payload.activeMapId)?.snapshot,unrelated=['owner-ui-a','owner-ui-b','owner-ui-c'].filter(x=>x!==id&&x!==n?.id);
        const stable=unrelated.every(x=>['CANVAS','GRAPH','PATH','TREE'].every(mode=>{const a=beforeMap?.viewStates?.[mode]?.positions?.[x],b=afterMap?.viewStates?.[mode]?.positions?.[x];return !a||!b||Math.abs(a.x-b.x)<1.1&&Math.abs(a.y-b.y)<1.1;}));
        return {id:n?.id,views:n?.views,originalViews:original?.views,parent:n?.presentationState?.localTreeParentId,point:n?{x:n.x,y:n.y}:null,expected:point?.world,selected,stable,current,settled:p.session.capture?.moveSettled,revision:r.revision};},prior,from,to,intent,id,destination,point);
      const placed=to==='TREE'?actual.parent===destination:actual.point&&Math.abs(actual.point.x-point.world.x)<1.1&&Math.abs(actual.point.y-point.world.y)<1.1;

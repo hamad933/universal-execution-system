@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: ${{ fromJSON(inputs.stage == 'spatial-residual' && '["graph","path","canvas","topology"]' || inputs.stage == 'ordered-residual' && '["tree","scenario-timeline","scenario-flow","scenario-canvas"]' || inputs.stage == 'cross-view-residual' && '["cross-view"]' || '["graph","path","canvas","topology","tree","scenario-timeline","scenario-flow","scenario-canvas","cross-view"]') }}
+        mode: ${{ fromJSON(inputs.stage == 'spatial-residual' && '["graph","path","canvas","topology"]' || inputs.stage == 'ordered-residual' && '["scenario-timeline","scenario-flow","scenario-canvas","cross-view"]' || inputs.stage == 'cross-view-residual' && '["cross-view"]' || '["graph","path","canvas","topology","tree","scenario-timeline","scenario-flow","scenario-canvas","cross-view"]') }}
     steps:
       - shell: pwsh
         run: git config --global core.autocrlf false
