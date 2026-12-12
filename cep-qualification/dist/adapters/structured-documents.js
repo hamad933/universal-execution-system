@@ -92,7 +92,9 @@ export function bindStructuredPersistence(adapter,persistenceClient,{onReceipt=n
     const documentId=snapshot.id;
     const failed=error=>recordBoundary(operationReceipt('EXPLICIT_SAVE',{ok:false,documentId,status:'EXPLICIT_SAVE_FAILED',code:error?.code||'EXPLICIT_SAVE_FAILED',reason:String(error?.message||error)},{attempted:true,persisted:false,durableCommit:false}));
     const cutRequestId=adapter.clipboardOwner.cutCommitRequestId(context);
-    let result;try{result=persistenceClient.explicitSave(snapshot,cutRequestId?{...context,requestId:cutRequestId}:context)}catch(error){return failed(error);}
+    const current=adapter.transactionOwner.descriptor(documentId);
+    const unchanged=!cutRequestId&&current.dirty===false&&current.workingRevision===context.workingRevision&&current.committedRevision===context.expectedRevision&&typeof persistenceClient.confirmUnchangedSave==='function'&&persistenceClient.requiresCommittedBaseline?.(documentId,context.expectedRevision)===false;
+    let result;try{result=unchanged?persistenceClient.confirmUnchangedSave(documentId,context.expectedRevision):persistenceClient.explicitSave(snapshot,cutRequestId?{...context,requestId:cutRequestId}:context)}catch(error){return failed(error);}
     return Promise.resolve(result).then(receipt=>{const mismatch=receipt?.currentSaveMatch===false||receipt?.historicalReplay===true||receipt?.reconciliationRequired===true;const durable=receipt?.ok===true&&!mismatch&&(receipt?.persisted===true||receipt?.committed===true);return recordBoundary(operationReceipt('EXPLICIT_SAVE',{...receipt,documentId,ok:durable,persisted:durable,...(mismatch?{code:'SAVE_CURRENT_IDENTITY_MISMATCH',status:'SAVE_CURRENT_IDENTITY_MISMATCH',reconciliationRequired:true}:{})},{attempted:true,durableCommit:durable}));},failed);
   };
   (explicitSave                                                                                           ).requiresCommittedBaseline=(id,revision)=>persistenceClient.requiresCommittedBaseline?.(id,revision)!==false;

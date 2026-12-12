@@ -1,7 +1,7 @@
 import {VisualizeCrossViewTransfer} from './coordinated-transfer.js';
 import {canonicalDomainWorkingState as canonicalWorking,captureDomainWorkingSnapshot,captureSharedWorkingSnapshot,sameDomainWorkingSnapshots} from '../persistence/domain-state-client.js';
 import {isReadonlySpatialHistoryFrame} from '../../foundation/spatial/interaction-kernel.js';
-import {spatialCollectionBounds,admitSpatialCollections,placeSpatialCollectionFragment} from '../../foundation/spatial/collections.js';
+import {spatialCollectionBounds,admitSpatialCollections,placeSpatialCollectionFragment,spatialPasteOrigin,spatialPasteTranslation} from '../../foundation/spatial/collections.js';
 const TREE_FRAME_IDENTITIES=new WeakMap               ();let treeFrameSequence=0;
 import {mergeVisualWorkingState} from './working-merge.js';
 import {validSpatialIconKey} from '../../foundation/spatial/node-icons.js';
@@ -916,13 +916,10 @@ export class VisualizeDomainAdapter{
     }
     if(['TREE','PATH'].includes(mode)&&dest.length>1&&(crossMap||dest.some(id=>!ids.has(id))))return {ok:false,code:'VISUALIZE_CLIPBOARD_DESTINATION_AMBIGUOUS'};
     const mapping=new Map(source.map(n=>[n.id,moving?n.id:'local-vz-'+crypto.randomUUID()])),groupMapping=new Map(groups.map(g=>[g.id,moving?g.id:'spatial-collection-'+crypto.randomUUID()])),edgeMapping=new Map();
-    const first=source[0]||groups[0]?.bounds||{x:0,y:0},positioned=['GRAPH','CANVAS'].includes(mode);
+    const first=spatialPasteOrigin(source,groups),positioned=['GRAPH','CANVAS'].includes(mode);
     const preferred=positioned?(position||(target?this.availableWorkingPosition(target):this.creationPosition?.()||this.availableWorkingPosition({x:first.x+152,y:first.y}))):first;
     const groupIds=new Set(groups.map(group=>group.id));
-    const anchor=positioned&&groups.length?placeSpatialCollectionFragment(first,preferred,groups,source,
-      this.model.collections.filter(group=>!moving||!groupIds.has(group.id)),
-      this.model.nodes.filter(node=>visible.has(node.id)&&(!moving||!ids.has(node.id)))):preferred;
-    const dx=anchor.x-first.x,dy=anchor.y-first.y;
+    const {dx,dy}=spatialPasteTranslation(source,groups,preferred,positioned?{groups:this.model.collections.filter(group=>!moving||!groupIds.has(group.id)),nodes:this.model.nodes.filter(node=>visible.has(node.id)&&(!moving||!ids.has(node.id)))}:null);
     if(!Number.isFinite(dx)||!Number.isFinite(dy))return {ok:false,code:'VISUALIZE_NON_FINITE_GEOMETRY_REJECTED'};
     if(mode==='TREE'&&moving){
       for(const n of source.filter(n=>!ids.has(n.presentationState?.localTreeParentId))){const check=this.inspectWorkingTreePlacement({representationId:n.id,parentRepresentationId:target?.id||null});if(check.ok===false)return check;}

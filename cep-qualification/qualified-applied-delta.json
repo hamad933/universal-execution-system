@@ -1,0 +1,202 @@
+{
+  "baseCommit": "6c60fe97e2fcd4670c9113d197a347430c56ecba",
+  "stage": "3049fcd971adcb81ba6b632c026d5dfa5a80e0f1",
+  "files": [
+    {
+      "path": "dist/adapters/enterprise/domain.js",
+      "beforeBlob": "b1fd89c275f0d7c910304f4ec35059a81225a419",
+      "blob": "d4181bbb4baecba3b22633a6ae42b3293cf28f10",
+      "size": 58257,
+      "sha256": "8b200cdef13e8aa3bd9a9d926740b39ce17aa45510b671b790dd6adf047e4256"
+    },
+    {
+      "path": "dist/adapters/labs/domain.js",
+      "beforeBlob": "5001fbfea6d2c53d735b8420b1a0e2dbc03afdf6",
+      "blob": "d4954f794db9c684b2ea8b9034c06a6c098d3fb7",
+      "size": 51739,
+      "sha256": "70f9d9a623dc3a4201dc6adf5959a544ca6e735a2a3e3760c8297b07c80b1e6b"
+    },
+    {
+      "path": "dist/adapters/persistence/local-persistence-client.js",
+      "beforeBlob": "da5ba0516f095b74854dbddb144822fffcccf1be",
+      "blob": "2bb1db73980e3142a1e7e808db6a563c77e18cf0",
+      "size": 16523,
+      "sha256": "1bc1e20ecec718eb8b936f2333e8bd255063074a71619cb7997783bd1fcaadf0"
+    },
+    {
+      "path": "dist/adapters/scenarios/domain.js",
+      "beforeBlob": "3c228c67fa5c0a590642ef2d8db0f14839f0876f",
+      "blob": "8a74d0a54a164d3a6a29869bfa41b5ea4115696e",
+      "size": 46097,
+      "sha256": "4dfad9c63894f946b1a914cd24d677856301c4dff97bb5dc07d8dbc060ea69f5"
+    },
+    {
+      "path": "dist/adapters/structured-documents.js",
+      "beforeBlob": "56c529288a86fd295daa7da892db66e8f9d58dba",
+      "blob": "2ca1bbb5917c2d784351a7df75677106a4ec3b32",
+      "size": 67519,
+      "sha256": "931f48f041d84a4f925750c8d9dec20b989e8a4f0cc626d7b7c209e7e41aac99"
+    },
+    {
+      "path": "dist/adapters/visualize/coordinated-transfer.js",
+      "beforeBlob": "024325de6e390601cde6589a943744b40f78a183",
+      "blob": "f36d5ece6e6b15f18e595e85af6a2b894d41662c",
+      "size": 16701,
+      "sha256": "96e9046368cfb7ac250199c67a97804ca826d15145bffd2142e48c17da1fa8c7"
+    },
+    {
+      "path": "dist/adapters/visualize/domain.js",
+      "beforeBlob": "6a98cd9e6b6d3672b2e0591384d78f837b6555e7",
+      "blob": "37442dfd430feda069e83ddf35f1e7c9f5ae7153",
+      "size": 155696,
+      "sha256": "7d5d7bb2f696186786c8bf3fa6a8d78e8e29329b3e60969f5afbab5288048ec0"
+    },
+    {
+      "path": "dist/foundation/accepted-runtime.js",
+      "beforeBlob": "232d926d6805763be5ebf6458f69603a1df8c089",
+      "blob": "e4c84cf03f89622f5e4531ced63a2df4a0867496",
+      "size": 368608,
+      "sha256": "eb94e5e80759e7ee9b6c58a31adf8e839478d032d1467b4eeb33394e06a37bf3"
+    },
+    {
+      "path": "dist/foundation/spatial.js",
+      "beforeBlob": "db91b0a58530887b5671c9cb7262667a9dfc5721",
+      "blob": "0e98d096a2b29f4fd1c8863bcc8689c5a675ab65",
+      "size": 47154,
+      "sha256": "975ae1042ba9b91112e148f229dd655ce78d00d4d84ad7a9921086cd316c10e8"
+    },
+    {
+      "path": "dist/foundation/spatial/collections.js",
+      "beforeBlob": "522449efd7ad6e63cc45a62af86ca8dfc95f6990",
+      "blob": "c2f148e8b0e7cfccb2316226f02cfb350ed3dbb4",
+      "size": 10389,
+      "sha256": "24b584ea14acac7a97c3901aa5ab995f9bc1f2f20412d180bf2cbe233ac5fef3"
+    },
+    {
+      "path": "dist/foundation/spatial/contextual-tools.js",
+      "beforeBlob": "fc95a726b6a6e8829ba115491b62141a0d12409a",
+      "blob": "e6c2e1d07eb0545cdb7e163c83af117c0e71d26e",
+      "size": 101322,
+      "sha256": "5921075b3e642a72ca5ec257ff8913cc5511b8120567965b3337e0fdfbfb51c3"
+    },
+    {
+      "path": "dist/foundation/spatial/spawn.js",
+      "beforeBlob": "bcce7d4304a29d9eaab13b60765db1f77adbd92c",
+      "blob": "4c82b454a086d76e228d3b63372f718d9d61528a",
+      "size": 2643,
+      "sha256": "90a973ec5472e5dec0cc19d7a25d3aeb4e517d5247f6cbd2076064ba06f2bde6"
+    },
+    {
+      "path": "dist/surfaces/scenarios/presentation.js",
+      "beforeBlob": "c85e7450780f836499c587904c5f882aeee8070a",
+      "blob": "5668b510b3c9ece006d66c4c7c2ccdedb142674a",
+      "size": 93178,
+      "sha256": "95b2ac42efb4554507463cb81d93d2cc2ee1780c149bf8bc6b7ecb2b462e7d33"
+    },
+    {
+      "path": "dist/surfaces/visualize/surface.js",
+      "beforeBlob": "3f274476cab67ca8cde9c57abbd91b6e770ed716",
+      "blob": "4d547cbbf845643582996877acfa291d024099e3",
+      "size": 174650,
+      "sha256": "302c305571dd7ebe52d34a84111d9a1017cf86526ba6fb9cb1819a763faeb267"
+    },
+    {
+      "path": "stack/native-typescript/adapters/enterprise/domain.ts",
+      "beforeBlob": "e9e8a97b64b299f4c8c03af5937e4bb832bed946",
+      "blob": "b15f3b88ae8ce5cb2087fb1073a93d34e8363f18",
+      "size": 60628,
+      "sha256": "10f3fb0c96a1543ef73d9c8a307a16094fc6ea76e101742a6938c7c6b4dd8e4d"
+    },
+    {
+      "path": "stack/native-typescript/adapters/labs/domain.ts",
+      "beforeBlob": "b8efb5f0b86af039badec3fbdab6db6a38016a24",
+      "blob": "175a13ec22a6a0e2c16292ef894d301f48bd0f3e",
+      "size": 53946,
+      "sha256": "4c918793691a22d34dc2fc80686f2d71bf3c7274f66e2622e5ea714dd841308e"
+    },
+    {
+      "path": "stack/native-typescript/adapters/persistence/local-persistence-client.ts",
+      "beforeBlob": "21c3d3199972b8fb66761985677924b2768a18eb",
+      "blob": "814ae0a7b4d445eb54a8f1a00e0d5f80f6c3eaf4",
+      "size": 17446,
+      "sha256": "666fdbf6ddd31ecdb3b97682e31c6af1d0da843ecc93ff79b122b271e82e768c"
+    },
+    {
+      "path": "stack/native-typescript/adapters/scenarios/domain.ts",
+      "beforeBlob": "4008f1ae5f005d41d6f81f65e0347f8b3c9769d1",
+      "blob": "1ef4ed7f0e88a13dd620aea39282301ac2c96d57",
+      "size": 47622,
+      "sha256": "1063df0969f6b1c93aeba7805c29cdc3002a29c459c2884b22ed6ad6b6b61dba"
+    },
+    {
+      "path": "stack/native-typescript/adapters/structured-documents.ts",
+      "beforeBlob": "b109fef95f8c3f1acc23474f5bbeff11696f6dc3",
+      "blob": "8fff9f820d4d61cb802661d2614b09a303aeae90",
+      "size": 67519,
+      "sha256": "0baf9b89a5794c3e8179fda06c897dd935965abb459d885020c322129d9ff379"
+    },
+    {
+      "path": "stack/native-typescript/adapters/visualize/coordinated-transfer.ts",
+      "beforeBlob": "1f1dc6a5aba56a699c63cf85589d69726706fe87",
+      "blob": "c18f483873f5b767595b13e1186b693ed4e14f79",
+      "size": 18362,
+      "sha256": "ef28d1341a3be67e3075f89fbcb5d580fb36a7aaeea4bf699134cf641e435607"
+    },
+    {
+      "path": "stack/native-typescript/adapters/visualize/domain.ts",
+      "beforeBlob": "1dfca81ae960b19fb6ff211391526dc06e958323",
+      "blob": "849ce80acdde340d2d97dc45d093e9629014c7a3",
+      "size": 157780,
+      "sha256": "d455c724dc9b2ecc48e9af91f4c33eddcd29554d5fa9807a1e81df4413858b9b"
+    },
+    {
+      "path": "stack/native-typescript/foundation/accepted-runtime.ts",
+      "beforeBlob": "db318de28bb60fb55032e34081ea1f53598c0820",
+      "blob": "88726d28375be91716187153a24664caab5fa3f7",
+      "size": 371305,
+      "sha256": "ec401d4ad6df5148455566bb4092ec98eefa2c2cdc362d48f67c1674ffe93d10"
+    },
+    {
+      "path": "stack/native-typescript/foundation/spatial.ts",
+      "beforeBlob": "ac2a1ec1f0917f68dab8d82b8060cf4476ef1482",
+      "blob": "cccd4b71b68a5949f7fd489730742c08d56ebbe7",
+      "size": 48066,
+      "sha256": "a263c3da63b446207fa6acffa6446dedc1d4e7f7e82437068e4bf8b6b6e4a377"
+    },
+    {
+      "path": "stack/native-typescript/foundation/spatial/collections.ts",
+      "beforeBlob": "a78051d7e06561cc7c4b29755a4384fbb34f4530",
+      "blob": "d70952be3271e1938deeb03e5a40a5e554b9bdcb",
+      "size": 10389,
+      "sha256": "fca366b27212db33c2b891cbafb2d23965399ff765313d12d2fc17441bd444c6"
+    },
+    {
+      "path": "stack/native-typescript/foundation/spatial/contextual-tools.ts",
+      "beforeBlob": "15c0af4a69443bfabed50af68943681bdf64d7ae",
+      "blob": "6eecef77a9fe98406cc121201700e6ce48613e05",
+      "size": 101322,
+      "sha256": "959828e0de007b4de5adb5e3eda6139e3a34556173e71e9e5299326522b51d3e"
+    },
+    {
+      "path": "stack/native-typescript/foundation/spatial/spawn.ts",
+      "beforeBlob": "dd3ca7ebad080802b915168b2786bbf7af7d80f8",
+      "blob": "ef27175021ddc06358d62204d8997adeeeaa72a3",
+      "size": 2643,
+      "sha256": "2a428baf90e7f1ca1d0bbd6717f7a74d83fadd5a28adc9f8ca0b73f3c0aae47b"
+    },
+    {
+      "path": "stack/native-typescript/surfaces/scenarios/presentation.ts",
+      "beforeBlob": "c68294e0e3c69e58359e37a89bfdeac320e69e55",
+      "blob": "8b28a17475ada89420293e068a4a6d7c575e15eb",
+      "size": 93442,
+      "sha256": "99e5d24c745b85a7db3deb595b2e9b6b3a0fe8bc50d75bc47add6fe2ca7f1c52"
+    },
+    {
+      "path": "stack/native-typescript/surfaces/visualize/surface.ts",
+      "beforeBlob": "0fae0d375f96fe136b520b84c9bb007884a7c3a9",
+      "blob": "9bbc98db47bf9bc66ce83936e210374101e85d11",
+      "size": 174650,
+      "sha256": "60de723780165ea1e11afc16b7aa06555df19ba219866bccb92471acd0ff81e5"
+    }
+  ]
+}

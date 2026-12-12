@@ -1,6 +1,7 @@
 import {assertAuthoredExecutionRole} from '../runs/device-capabilities.js';
 import {validSpatialAppearance} from '../../foundation/spatial/node-icons.js';
 import {recordSpatialCreation,admitSpatialWorkingPresentation,storeSpatialPlacement,retainSpatialHistoryValue,                                                     } from '../../foundation/spatial/working-presentation.js';
+import {spatialPasteTranslation} from '../../foundation/spatial/collections.js';
 import {commitW03Publication,saveW03Working,verifyW03Publication} from '../persistence/w03-publication.js';
 
 
@@ -113,7 +114,7 @@ export class W03ScenarioDomain {
   }
   transferSelection(operation){
     this._assertMutable();if(operation.expectedVersion!==undefined&&operation.expectedVersion!==this.version)throw Error('STALE_SCENARIO_VERSION');
-    const {fragment,intent,destinationPhaseId,destinationElementId}=operation;
+    const {fragment,intent,destinationPhaseId,destinationElementId,spatialPlacement}=operation;
     if(!fragment||fragment.schema!=='cep.scenario.selection.v1'||fragment.scopeId!==this.definition.id||fragment.revision!==this.definition.revision||!['copy','cut'].includes(intent))throw Error('SCENARIO_CLIPBOARD_SCOPE_INVALID');
     const before=clone(this.definition),phases=clone(this.definition.phases),selectionBefore=clone(this.selection),versionBefore=this.version,relation=this.relationAdapter,relationNodesBefore=relation?.nodes;
     if(intent==='cut'){
@@ -134,7 +135,7 @@ export class W03ScenarioDomain {
     }
     const target=destinationPhaseId?phases.find(p=>p.id===destinationPhaseId):null,selectedPhases=new Set(fragment.phases.map(p=>p.id)),selectedMembers=new Set([...fragment.phases.flatMap(p=>p.elements.map(item=>item.id)),...fragment.loose.map(row=>row.element.id)]);
     if(destinationPhaseId&&!target||destinationElementId&&!target?.elements.some(item=>item.id===destinationElementId))throw Error('SCENARIO_CLIPBOARD_DESTINATION_STALE');
-    if(fragment.loose.length&&!target)throw Error('SCENARIO_CLIPBOARD_PHASE_REQUIRED');
+    if(fragment.loose.length&&!target&&(!spatialPlacement||fragment.loose.some(row=>!phases.some(p=>p.id===row.phaseId))))throw Error('SCENARIO_CLIPBOARD_PHASE_REQUIRED');
     if(intent==='cut'&&(selectedPhases.has(destinationPhaseId)||selectedMembers.has(destinationElementId)))throw Error('SCENARIO_CUT_SELF_DESTINATION');
     const allIds=new Set(phases.flatMap(phase=>[phase.id,...phase.elements.map(item=>item.id)])),idMap=new Map(),createdIds=[];
     const mint=(kind,id)=>{if(intent==='cut')return id;let next;do{next=kind+'-'+crypto.randomUUID();}while(allIds.has(next));allIds.add(next);idMap.set(id,next);return next;};
@@ -144,26 +145,40 @@ export class W03ScenarioDomain {
     const incomingPhases=fragment.phases.map(phase=>({...clone(phase),id:remap(phase.id),elements:phase.elements.map(elementCopy)}));
     const incomingLoose=fragment.loose.map(row=>elementCopy(row.element));
     let nextPhases=phases;
-    if(intent==='cut')nextPhases=phases.filter(phase=>!selectedPhases.has(phase.id)).map(phase=>({...phase,elements:phase.elements.filter(item=>!selectedMembers.has(item.id))}));
-    const phasePosition=destinationPhaseId?nextPhases.findIndex(phase=>phase.id===destinationPhaseId)+1:nextPhases.length;
-    nextPhases.splice(phasePosition,0,...incomingPhases);
-    if(incomingLoose.length){const dest=nextPhases.find(phase=>phase.id===destinationPhaseId);if(!dest)throw Error('SCENARIO_CLIPBOARD_PHASE_REQUIRED');const at=destinationElementId?dest.elements.findIndex(item=>item.id===destinationElementId)+1:dest.elements.length;dest.elements.splice(at,0,...incomingLoose);}
+    const spatialOnlyMove=intent==='cut'&&spatialPlacement&&!destinationPhaseId&&!destinationElementId;
+    if(!spatialOnlyMove){
+      if(intent==='cut')nextPhases=phases.filter(phase=>!selectedPhases.has(phase.id)).map(phase=>({...phase,elements:phase.elements.filter(item=>!selectedMembers.has(item.id))}));
+      const phasePosition=destinationPhaseId?nextPhases.findIndex(phase=>phase.id===destinationPhaseId)+1:nextPhases.length;
+      nextPhases.splice(phasePosition,0,...incomingPhases);
+      if(incomingLoose.length){if(destinationPhaseId){const dest=nextPhases.find(phase=>phase.id===destinationPhaseId);if(!dest)throw Error('SCENARIO_CLIPBOARD_PHASE_REQUIRED');const at=destinationElementId?dest.elements.findIndex(item=>item.id===destinationElementId)+1:dest.elements.length;dest.elements.splice(at,0,...incomingLoose);}else for(let i=0;i<incomingLoose.length;i++){const dest=nextPhases.find(p=>p.id===fragment.loose[i].phaseId);if(!dest)throw Error('SCENARIO_CLIPBOARD_PHASE_REQUIRED');dest.elements.push(incomingLoose[i]);}}
+    }
     for(const phase of incomingPhases)createdIds.push('phase:'+phase.id);for(const item of incomingLoose)createdIds.push(item.id);
     const next={...this.definition,phases:nextPhases},errors=structuralErrors(next);if(errors.length)throw Error(errors[0]);
     if(fragment.relations.some(edge=>!selectedMembers.has(edge.source)&&!selectedMembers.has(edge.target)))throw Error('SCENARIO_CLIPBOARD_EDGE_DESTINATION_REQUIRED');
     const newRelations=intent==='copy'?fragment.relations.map(edge=>({source:remap(edge.source),target:remap(edge.target),type:edge.type,direction:edge.direction||'directed',label:edge.label||'',condition:edge.condition||'',expectedVersion:relation?.version})): [];
     if(newRelations.length&&(!relation||relation.readOnly||relation.capabilities.relationAuthoring===false||fragment.relations.some(edge=>(!selectedMembers.has(edge.source)||!selectedMembers.has(edge.target))&&!explicit.has(edge.id))))throw Error('SCENARIO_CLIPBOARD_RELATION_UNAVAILABLE');
-    if(JSON.stringify(next)===JSON.stringify(before))return {ok:true,mutated:false,selectionIds:createdIds,snapshot:this.snapshot()};
+    let nextPresentation=null,spatialRevealIds=[];
+    if(spatialPlacement){
+      const {anchor,sourcePositions,frame}=spatialPlacement,sourceIds=[...fragment.phases.map(p=>'phase:'+p.id),...selectedMembers];
+      if(!frame?.positions||!anchor||!sourceIds.length||sourceIds.some(id=>!sourcePositions?.[id]||![sourcePositions[id].x,sourcePositions[id].y].every(Number.isFinite)))throw Error('SCENARIO_CLIPBOARD_PLACEMENT_INVALID');
+      if(intent==='cut'&&sourceIds.some(id=>!frame.positions[id]||frame.positions[id].x!==sourcePositions[id].x||frame.positions[id].y!==sourcePositions[id].y))throw Error('SCENARIO_CLIPBOARD_GEOMETRY_STALE');
+      const {dx,dy}=spatialPasteTranslation(sourceIds.map(id=>({id,...sourcePositions[id]})),[],anchor),positions={...frame.positions};
+      for(const id of sourceIds){const mapped=id.startsWith('phase:')?'phase:'+remap(id.slice(6)):remap(id);positions[mapped]={x:sourcePositions[id].x+dx,y:sourcePositions[id].y+dy};spatialRevealIds.push(mapped);}
+      const scratch={spatialPresentation:this.spatialPresentation};storeSpatialPlacement(scratch,this.definition.id,{...frame,positions});nextPresentation=admitSpatialWorkingPresentation(scratch.spatialPresentation);
+    }
+    if(JSON.stringify(next)===JSON.stringify(before)&&!nextPresentation)return {ok:true,mutated:false,selectionIds:createdIds,snapshot:this.snapshot()};
     const priorNodes=new Map((relation?.nodes||[]).map(node=>[node.id,node]));let acceptedRelations=[];
     try{
       this.definition=next;
       if(relation){relation.nodes=nextPhases.flatMap(phase=>phase.elements.map(item=>({...priorNodes.get(item.id),id:item.id,label:item.title||item.id})));if(newRelations.length)acceptedRelations=relation.commitBatch(newRelations,relation.version,{notify:false});}
     }catch(error){this.definition=before;this.selection=selectionBefore;if(relation)relation.nodes=relationNodesBefore;throw error;}
+    if(nextPresentation)this.spatialPresentation=nextPresentation;
     this.lifecycle='DIRTY';this.validationStatus='UNVALIDATED';this.bindingStatus='UNBOUND';
     const selected=createdIds.at(-1);this.selection=selected?.startsWith('phase:')?{kind:'phase',id:selected.slice(6)}:selected?{kind:'element',id:selected}:null;
     if(newRelations.length)relation.emit();
     if(this.version===versionBefore)this.version++;
-    const relationIds=fragment.relations.flatMap((edge,index)=>explicit.has(edge.id)?[intent==='copy'?acceptedRelations[index].id:edge.id]:[]);return {ok:true,mutated:true,selectionIds:createdIds,relationIds,receipt:this._receipt('scenarios.author',{operation:'transferSelection',intent,selectedIds:createdIds,selectedRelationIds:relationIds}),snapshot:this.snapshot()};
+    if(nextPresentation)this.workingPersistenceBinding?.changed?.();
+    const relationIds=fragment.relations.flatMap((edge,index)=>explicit.has(edge.id)?[intent==='copy'?acceptedRelations[index].id:edge.id]:[]);return {ok:true,mutated:true,selectionIds:createdIds,relationIds,spatialRevealIds,receipt:this._receipt('scenarios.author',{operation:'transferSelection',intent,selectedIds:createdIds,selectedRelationIds:relationIds}),snapshot:this.snapshot()};
   }
   _assertMutable(){if(this.storageState==='unavailable')throw Error('SCENARIO_STORAGE_UNAVAILABLE');if(this.pendingPublication||this.publicationPending)throw Error('W03_PUBLICATION_PENDING');if(this.lifecycle==='PUBLISHED')throw Error('SCENARIO_PUBLISHED_REVISION_IMMUTABLE')}
   _receipt(action       ,detail                       ={}){const receipt=freeze({owner:this.owner,action,version:this.version,lifecycle:this.lifecycle,...clone(detail)});this.receipts.push(receipt);return receipt}

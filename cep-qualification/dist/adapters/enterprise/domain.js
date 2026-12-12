@@ -2,6 +2,7 @@ import {captureRemovalState,clearStructuralRemovalHistory,rememberStructuralRemo
 import {authoredRolePatch,authoredExecutionRole} from '../runs/device-capabilities.js';
 import {validSpatialIconKey} from '../../foundation/spatial/node-icons.js';
 import {recordSpatialCreation,admitSpatialWorkingPresentation,storeSpatialPlacement,                                                     } from '../../foundation/spatial/working-presentation.js';
+import {spatialPasteTranslation} from '../../foundation/spatial/collections.js';
 import {commitW03EnterprisePublication,verifyW03EnterprisePublication} from './publication.js';
 
 import {createEnterpriseAdapter} from '../w03-enterprise.js';
@@ -358,7 +359,7 @@ export class W03EnterpriseDomain {
       payloads.push(edgePayload(e,source,target,cut?e.id:undefined));
     }else{
       if(!anchor||![anchor.x,anchor.y].every(Number.isFinite))throw Error('ENTERPRISE_CLIPBOARD_PLACEMENT_REQUIRED');
-      const points=[...Object.values(fragment.positions),...fragment.collections.filter(g=>!g.nodeIds.length).map(g=>g.bounds||{x:0,y:0})],dx=anchor.x-Math.min(...points.map(p=>p.x)),dy=anchor.y-Math.min(...points.map(p=>p.y));if(![dx,dy].every(Number.isFinite)||cut&&dx===0&&dy===0)throw Error('ENTERPRISE_CLIPBOARD_NO_CHANGE');
+      const {dx,dy}=spatialPasteTranslation(Object.entries(fragment.positions).map(([id,p])=>({id,...p})),fragment.collections,anchor);if(![dx,dy].every(Number.isFinite)||cut&&dx===0&&dy===0)throw Error('ENTERPRISE_CLIPBOARD_NO_CHANGE');
       for(const n of fragment.nodes){
         const id=cut?n.id:'local-enterprise-'+crypto.randomUUID();nodeMap.set(n.id,id);const p=fragment.positions[n.id];positions[id]={x:p.x+dx,y:p.y+dy};
         if(!cut){

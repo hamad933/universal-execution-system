@@ -121,6 +121,17 @@ export class LocalPersistenceClient{
     if(this.nativeFetch&&this.contentTransport.available){try{return await this.contentTransport.prepareDocument(document);}catch{/* Pure key preparation has no provider side effect; native fallback is safe. */}}
     const serialized=losslessJson(document),contentKey=globalThis.crypto?.subtle?Array.from(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(serialized))),byte=>byte.toString(16).padStart(2,'0')).join(''):serialized;return {contentKey,token:undefined};
   }
+  // A clean, previously confirmed owner baseline needs a current provider
+  // acknowledgement, not another authored revision. Never accept a cached ACK
+  // across a competing provider change or an unreadable committed head.
+  async confirmUnchangedSave(documentId       ,expectedRevision       )                               {
+    if(this.requiresCommittedBaseline(documentId,expectedRevision))return {ok:false,code:'SAVE_BASELINE_UNCONFIRMED'};
+    const head=await this.request('GET','/v1/persistence/document/'+encodeURIComponent(documentId)+'?metadataOnly=true');
+    if(head?.ok!==true)return {...head,ok:false,code:head?.code||'SAVE_READBACK_FAILED'};
+    if(head.metadataOnly!==true||head.documentId!==documentId||head.revisionId!==expectedRevision||typeof head.digest!=='string'||!head.digest)
+      return {ok:false,code:'STALE_BASE',currentRevision:head?.revisionId??null,currentSaveMatch:false,reconciliationRequired:true};
+    return {ok:true,persisted:true,committed:true,revision:expectedRevision,committedRevision:expectedRevision,documentId,digest:head.digest,currentSaveMatch:true,readback:true,noContentChange:true,status:'COMMITTED_UNCHANGED'};
+  }
   async explicitSave(document                                  ,context                       ={})                               {
     if(!immutableJson(document)){
       try{document=clone(document);}

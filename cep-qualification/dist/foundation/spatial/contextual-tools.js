@@ -6,7 +6,7 @@ import {settleRejectedRoleCommit} from './role-commit.js';
 import {projectSpatialTypedInspector} from '../../adapters/context-spatial.js';
 import {duplicateSpatialCollection} from './duplicate-collection.js';
 import {authoredAppearanceState,recordAuthoredRole,authoredRoleHistory,restoreAuthoredRole} from './role-history.js';
-import {spatialSpawnPosition} from './spawn.js';
+import {spatialSpawnPosition,spatialPasteWorldPoint,spatialPasteDestination} from './spawn.js';
 import {spatialCollectionTools} from './collection-tools.js';
 import {createSpatialConnectionGesture} from './connection-gesture.js';
 import {INTERNAL_DEVICE_CLASSES,authoredDeviceClass,authoredNodeContract,authoredExecutionRole,authoredRolePatch} from '../../adapters/runs/device-capabilities.js';
@@ -25,6 +25,15 @@ export function mountSpatialContextualTools(f    ){
  const navigationView=()=>f.m0Composition?.presentation?.navigationView?f.m0Composition.presentation.navigationView():view();
  const connectionView=()=>navigationView();
  const creationOwner=domain||f.m0Composition?.adapter,previousCreationPosition=creationOwner?.creationPosition;const positionForCreation=()=>{const v=view();if(surface==='scenarios'&&(!v?.model?.world||v.presentationOnly)){if(!scaffolding)creationPoint=null;return null;}const scope=domain?.definition?.id||domain?.enterpriseId,position=spatialSpawnPosition(v,scaffolding?null:creationPoint,domain?.spatialPresentation?.[scope]?.positions);if(!scaffolding)creationPoint=null;return {...position,...(v?.model.camera?{camera:structuredClone(v.model.camera)}:{})};};if(creationOwner)creationOwner.creationPosition=positionForCreation;
+ // Store an explicit point in world coordinates, scoped to the active
+ // presentation. Scope changes and subsequent pointer gestures supersede it.
+ let pastePoint=null,pastePointScope=null,pastePointSelection=null;
+ const pasteScope=v=>JSON.stringify([surface,domain?.definition?.id||domain?.enterpriseId||creationOwner?.activeMapId||null,domain?.definition?.revision||domain?.revisionId||null,creationOwner?.activeViewMode||null,v?.presentationOnly?v.navigationScope||'ordered':'spatial']);
+ const syncPasteScope=v=>{const key=pasteScope(v);if(key!==pastePointScope){pastePoint=null;creationPoint=null;pastePointScope=key;}return key;};
+ const clearPastePoint=v=>{if(v===view()){syncPasteScope(v);pastePoint=null;creationPoint=null;}};
+ const capturePastePoint=(v,x,y)=>{if(v!==view()||v?.presentationOnly)return null;syncPasteScope(v);pastePoint=spatialPasteWorldPoint(v,{x,y});pastePointSelection=JSON.stringify(v.model.selectionKernel.selectedRefs());return pastePoint;};
+ const takePasteAnchor=(v=view(),{fallback=true}={})=>{if(v!==view()||v?.presentationOnly)return null;syncPasteScope(v);const point=pastePointSelection===JSON.stringify(v.model.selectionKernel.selectedRefs())?pastePoint:null;creationPoint=null;const scope=domain?.definition?.id||domain?.enterpriseId;return point||fallback?spatialPasteDestination(v,point,domain?.spatialPresentation?.[scope]?.positions):null;};
+ const completePasteAnchor=anchor=>{if(anchor&&anchor===pastePoint){pastePoint=null;pastePointSelection=null;}};
  const ids=()=>[...(connectionView()?.model.selection||[])];
  const typedRefs=()=>connectionView()?.model.selectionKernel.selectedRefs?.()||ids().map(id=>({kind:'node',id}));
  const scenarioPhaseIds=()=>surface==='scenarios'?new Set((domain?.definition?.phases||[]).map(phase=>'phase:'+phase.id)):new Set();
@@ -266,10 +275,10 @@ export function mountSpatialContextualTools(f    ){
  };
  const labWireFromHtml=html=>{try{if(!html||!html.includes('data-cep-lab-transfer'))return '';const parsed=document.createElement('template');parsed.innerHTML=html;const markers=parsed.content.querySelectorAll('[data-cep-lab-transfer]');return markers.length===1?decodeURIComponent(markers[0].getAttribute('data-cep-lab-transfer')||''):'';}catch{return '';}};
  const labPasteIdentity=()=>{const selection=view()?.model.selectionKernel.receipt();return JSON.stringify([identity(),selection?.typedAnchor,selection?.typedFocus]);};
- const labCaptureStatus=intent=>workspace.status(intent==='cut'?T('تم تحديد العناصر للنقل؛ الصقها في الموضع المطلوب.','Selection ready to move; paste at the destination.'):T('تم نسخ التحديد.','Selection copied.'),'info');
+ 
  const labCaptureEvent=(event,intent)=>{
   if(!labClipboardOwns(event)||!typedRefs().length||!mutable())return;
-  try{const captured=labCapture(intent);event.clipboardData.setData(labMime,captured.wire);event.clipboardData.setData('text/plain',captured.plain);event.clipboardData.setData('text/html',captured.html);event.preventDefault();event.stopImmediatePropagation();clipboardSession.captureAttempt=captured;clipboardSession.capture=captured;labCaptureStatus(intent);f.spatialTools?.render?.(view());}catch(error){workspace.status(error.message,'error');}
+  try{const captured=labCapture(intent);event.clipboardData.setData(labMime,captured.wire);event.clipboardData.setData('text/plain',captured.plain);event.clipboardData.setData('text/html',captured.html);event.preventDefault();event.stopImmediatePropagation();clipboardSession.captureAttempt=captured;clipboardSession.capture=captured;f.spatialTools?.render?.(view());}catch(error){workspace.status(error.message,'error');}
  };
  const saveStructuralResult=async(scopeId,revision,version)=>{
   const current=()=>structuralScope()===scopeId&&structuralRevision()===revision&&domain.version===version;
@@ -296,7 +305,7 @@ export function mountSpatialContextualTools(f    ){
   current.model.selectionKernel.projectTyped(result.refs,{source:'structural-duplicate-result'});current.render();if(result.revealIds.length)current.reveal?.(result.revealIds);
   const selected=result.refs.at(-1);(selected?.kind==='collection'?current.svg.querySelector('[data-collection-header="'+CSS.escape(selected.id)+'"]'):current.svg)?.focus?.({preventScroll:true});f.spatialTools?.render?.(current);
  };
- const labPasteTarget=()=>{const v=view(),refs=typedRefs(),selection=v?.model.selectionKernel.receipt(),pair=[selection?.typedAnchor,selection?.typedFocus].map(key=>{try{const [kind,id]=JSON.parse(key||'null')||[];return kind==='node'&&refs.some(ref=>ref.kind==='node'&&ref.id===id)?id:null;}catch{return null;}}),scopeId=structuralScope(),revision=structuralRevision(),anchor=spatialSpawnPosition(v,creationPoint||undefined,domain.spatialPresentation[scopeId]?.positions);return {captured:clipboardSession.capture,scopeId,revision,refs,pair,anchor,activeBefore:document.activeElement,cameraEpoch:viewportIntentEpoch(document)};};
+ const labPasteTarget=()=>{const v=view(),refs=typedRefs(),selection=v?.model.selectionKernel.receipt(),pair=[selection?.typedAnchor,selection?.typedFocus].map(key=>{try{const [kind,id]=JSON.parse(key||'null')||[];return kind==='node'&&refs.some(ref=>ref.kind==='node'&&ref.id===id)?id:null;}catch{return null;}}),scopeId=structuralScope(),revision=structuralRevision(),anchor=takePasteAnchor(v);return {captured:clipboardSession.capture,scopeId,revision,refs,pair,anchor,activeBefore:document.activeElement,cameraEpoch:viewportIntentEpoch(document)};};
  const pendingRemountPaste=()=>{const target=clipboardSession.activePasteTarget;return structuralSurface&&clipboardSession.busy&&target&&document.activeElement===document.body&&f.consumer===surface&&f.m0Composition?.domain===domain&&target.scopeId===structuralScope()&&target.revision===structuralRevision()?target:null;};
  const abandonRetainedPaste=event=>{if(!structuralSurface||!event.isTrusted)return;const target=event.target,v=view();if(target!==document.body&&(v?.host?.contains(target)||target?.closest?.('#domainLeftRegion')))return;clipboardSession.activePasteTarget=null;};
  const labApplyClipboard=async(raw,target=labPasteTarget())=>{
@@ -310,9 +319,9 @@ export function mountSpatialContextualTools(f    ){
   const scope=JSON.stringify([scopeId,revision]),currentScope=()=>scope===JSON.stringify([structuralScope(),structuralRevision()])&&f.m0Composition?.domain===domain,saveTransfer=createSpatialClipboardSave(domain,()=>domain.saveDraft(domain.workingStateId||'current'),()=>scope===JSON.stringify([structuralScope(),structuralRevision()])),admit=()=>currentScope()&&mutable()&&!!view()?.host?.isConnected;
   creationPoint=null;
   return enqueueSpatialClipboardPaste(clipboardSession,captured,scope,currentScope,saveTransfer,admit,async()=>{
-   const v=view(),doc=v.host.ownerDocument,retainFocus=!!(v.host.contains(activeBefore)||activeBefore===doc.body&&clipboardSession.activePasteTarget===target),intent=spatialClipboardIntent(captured),input=labRemovalInput(),r=v.svg.getBoundingClientRect(),c=v.model.camera,worldPoint={x:r.left+(anchor.x+66)*c.zoom*r.width/Math.max(1,v.svg.clientWidth)+c.x*r.width/Math.max(1,v.svg.clientWidth),y:r.top+(anchor.y+31)*c.zoom*r.height/Math.max(1,v.svg.clientHeight)+c.y*r.height/Math.max(1,v.svg.clientHeight)};
-   const result=domain.transferSelection({fragment:captured.fragment,intent,frame:input.frame,scopeId:input.scopeId,expectedVersion:input.expectedVersion,...(surface==='enterprise'?{expectedRelationVersion:input.expectedRelationVersion}:{}),destinationRefs:refs,destinationPair:pair,anchor:spatialSpawnPosition(v,worldPoint,domain.spatialPresentation[input.scopeId]?.positions)});
-   if(result?.ok===false)return result;recordSpatialClipboardMutation(captured,intent,result,scope);
+   const v=view(),doc=v.host.ownerDocument,retainFocus=!!(v.host.contains(activeBefore)||activeBefore===doc.body&&clipboardSession.activePasteTarget===target),intent=spatialClipboardIntent(captured),input=labRemovalInput();
+   const result=domain.transferSelection({fragment:captured.fragment,intent,frame:input.frame,scopeId:input.scopeId,expectedVersion:input.expectedVersion,...(surface==='enterprise'?{expectedRelationVersion:input.expectedRelationVersion}:{}),destinationRefs:refs,destinationPair:pair,anchor:anchor||takePasteAnchor(v)});
+   if(result?.ok===false)return result;recordSpatialClipboardMutation(captured,intent,result,scope);completePasteAnchor(anchor);
    return await settleSpatialTransferPresentation(captured,scope,saveTransfer,currentScope,async()=>{
     v.model.selectionKernel.clear({source:'structural-clipboard-remount'});v.selectedCollectionId=null;v.setSelectedEdge(null);if(surface==='labs')domain.select(null);else if(domain.selection?.id)clearStructuralDomain();
     f.m0Composition?.presentation?.refresh?.();
@@ -325,7 +334,7 @@ export function mountSpatialContextualTools(f    ){
     const current=view();if(current?.host?.isConnected&&currentScope()){
      current.model.selectionKernel.projectTyped(result.refs,{source:'lab-clipboard-result'});current.render();
      const selected=result.refs.at(-1);if(surface==='enterprise'){if(selected?.kind==='edge')domain.inspect({kind:'LINK',id:selected.id.replace(/^edge:/,'')});else if(result.revealIds.length)domain.inspect({kind:'DEVICE',id:result.revealIds.at(-1)});}else if(selected?.kind==='edge')domain.select({kind:'edge',id:selected.id.slice(5)});else if(result.revealIds.length)domain.select({kind:'task',id:result.revealIds.at(-1)});
-     if(cameraCurrent()&&result.revealIds.length)current.reveal?.(result.revealIds);
+     if(cameraCurrent())current.revealTyped?.([...result.refs,...result.revealIds.filter(id=>!result.refs.some(ref=>ref.kind==='node'&&ref.id===id)).map(id=>({kind:'node',id}))],{anchor});
      const focus=selected?.kind==='node'?current.nodeElement?.(selected.id):selected?.kind==='edge'?current.svg.querySelector('[data-edge="'+CSS.escape(selected.id)+'"]'):current.svg.querySelector('[data-collection-header="'+CSS.escape(selected?.id||'')+'"]');if(cameraCurrent()&&retainFocus&&(doc.activeElement===activeBefore||doc.activeElement===focusAfterRefresh&&current.host.contains(focusAfterRefresh)||doc.activeElement===doc.body&&!focusAfterRefresh?.isConnected))(focus||current.svg)?.focus?.({preventScroll:true});else if(retainedKeyboard()&&doc.activeElement===doc.body){const live=view();if(live?.svg?.isConnected&&currentScope())live.svg.focus({preventScroll:true});}
      f.spatialTools?.render?.(current);
     }
@@ -334,12 +343,12 @@ export function mountSpatialContextualTools(f    ){
  };
  const labCopyEvent=event=>labCaptureEvent(event,'copy'),labCutEvent=event=>labCaptureEvent(event,'cut');
  const reportLabPaste=work=>{Promise.resolve(work).then(result=>{if(!result?.ok)workspace.status(result?.code||'STRUCTURAL_PASTE_REJECTED','error');}).catch(error=>workspace.status(error.message,'error'));};
- const labPasteEvent=event=>{const retained=event.isTrusted&&event.target===document.body?pendingRemountPaste():null;if(!retained&&!labClipboardOwns(event))return;const raw=event.clipboardData?.getData(labMime)||event.clipboardData?.getData('web '+labMime)||labWireFromHtml(event.clipboardData?.getData('text/html'));if(!raw)return;event.preventDefault();event.stopImmediatePropagation();reportLabPaste(labApplyClipboard(raw,retained?{...retained,cameraEpoch:viewportIntentEpoch(document)}:labPasteTarget()));};
+ const labPasteEvent=event=>{const retained=event.isTrusted&&event.target===document.body?pendingRemountPaste():null;if(!retained&&!labClipboardOwns(event))return;const raw=event.clipboardData?.getData(labMime)||event.clipboardData?.getData('web '+labMime)||labWireFromHtml(event.clipboardData?.getData('text/html'));if(!raw)return;event.preventDefault();event.stopImmediatePropagation();reportLabPaste(labApplyClipboard(raw,retained?{...retained,anchor:takePasteAnchor(view())||retained.anchor,cameraEpoch:viewportIntentEpoch(document)}:labPasteTarget()));};
  const readLabClipboard=async target=>{if(!navigator.clipboard?.read)return {ok:false,code:structuralCode('TYPED_CLIPBOARD_UNAVAILABLE')};for(const item of await navigator.clipboard.read()){let raw='';for(const type of [labMime,'web '+labMime])if(item.types.includes(type)){raw=await(await item.getType(type)).text();break;}if(!raw&&item.types.includes('text/html'))raw=labWireFromHtml(await(await item.getType('text/html')).text());if(raw)return labApplyClipboard(raw,target);}return {ok:false,code:structuralCode('CLIPBOARD_UNAVAILABLE')};};
  if(structuralSurface){
   for(const intent of ['copy','cut'])registry.register(structuralCommand(intent+'Selection'),domain.owner,intent==='copy'?T('نسخ المحدد','Copy selection'):T('قص المحدد','Cut selection'),async()=>{
    const captured=labCapture(intent),type='web '+labMime;
-   const transport=await writeSpatialClipboardCapture(clipboardSession,captured,labMime);if(!transport.ok)return transport;labCaptureStatus(intent);f.spatialTools?.render?.(view());return {...transport,intent};
+   const transport=await writeSpatialClipboardCapture(clipboardSession,captured,labMime);if(!transport.ok)return transport;f.spatialTools?.render?.(view());return {...transport,intent};
   },()=>mutable()&&!!typedRefs().length||T('حدد عناصر قابلة للنسخ.','Select editable objects.'));
   registry.register(structuralCommand('pasteSelection'),domain.owner,T('لصق التحديد','Paste selection'),()=>readLabClipboard(labPasteTarget()),()=>mutable()&&!!clipboardSession.capture||T('لا يوجد تحديد قابل للصق.','No structural selection ready to paste.'));
   document.addEventListener('copy',labCopyEvent);document.addEventListener('cut',labCutEvent);document.addEventListener('paste',labPasteEvent);document.addEventListener('pointerdown',abandonRetainedPaste,true);document.addEventListener('focusin',abandonRetainedPaste,true);
@@ -349,7 +358,7 @@ export function mountSpatialContextualTools(f    ){
  if(surface==='scenarios')register('scenarios.renamePhase',T('إعادة تسمية المرحلة','Rename phase'),payload=>registry.execute('scenarios.renameNode',payload),()=>singlePhase()?registry.availability('scenarios.renameNode'):no('SCENARIO_PHASE_REQUIRED',T('حدد مرحلة واحدة.','Select one phase.')));
  const context=(v,x,y,target)=>{
   if(!v||v!==view()||!v.host?.isConnected)return false;
-  creationPoint=target.kind==='workspace'?{x,y}:null;
+  clearPastePoint(v);if(target.kind==='workspace')capturePastePoint(v,x,y);creationPoint=target.kind==='workspace'?{x,y}:null;
   let commands=target.kind==='workspace'?['spatial.navigator.toggle','spatial.selection.create','spatial.selection.all',...(surface==='enterprise'?['enterprise.addObject','enterprise.viewport.fit',...labTransferActions()]:surface==='labs'?['labs.tool.addTask',...labTransferActions()]:surface==='scenarios'?['scenarios.tool.phase','scenarios.tool.task',...labTransferActions()]:['visualize.createWorking','spatial.fit',...labTransferActions()])]:actions();
   const extras=surface==='visualize'?['spatial.selection.undo','spatial.selection.redo','visualize.saveWorking']:['spatial.selection.undo','spatial.selection.redo',...(surface==='labs'?['labs.undoRelationship','labs.redoRelationship']:surface==='scenarios'?['scenarios.undoRelationship','scenarios.redoRelationship']:[]),surface+'.save'];commands=[...new Set([...commands,...extras])].filter(id=>registry.commands.has(id));
   workspace.menu(commands,x,y,{contextProvider:()=>({selectionIds:ids(),selectedEdge:view()?.selectedEdge,targetKind:target.kind,version:version(),route:surface+'-spatial-context'})});return true;
@@ -362,7 +371,7 @@ export function mountSpatialContextualTools(f    ){
  const render=v=>{
   if(disposed)return;
   refreshNavigation();
-  const current=view();
+  const current=view();syncPasteScope(current);
   if(mountedView&&mountedView!==current){mountedView.host?.querySelector('[data-spatial-selection-tools]')?.remove();mountedView=null;}
   if(!v||v!==current||!v.host?.isConnected)return;
   mountedView=v;collections.mount(v);connectionGesture.refresh();
@@ -413,5 +422,5 @@ export function mountSpatialContextualTools(f    ){
  document.addEventListener('keydown',selectionShortcut);
  document.addEventListener('keydown',clipboardShortcut);
  const dispose=()=>{handles.dispose();spatialNavigator.dispose();connectionGesture.dispose();document.removeEventListener('keydown',removalHistoryShortcut,true);document.removeEventListener('keydown',selectionShortcut);document.removeEventListener('keydown',clipboardShortcut);if(structuralSurface){document.removeEventListener('copy',labCopyEvent);document.removeEventListener('cut',labCutEvent);document.removeEventListener('paste',labPasteEvent);document.removeEventListener('pointerdown',abandonRetainedPaste,true);document.removeEventListener('focusin',abandonRetainedPaste,true);}disposed=true;collections.dispose();if(creationOwner?.creationPosition===positionForCreation)creationOwner.creationPosition=previousCreationPosition;mountedView?.host?.querySelector('[data-spatial-selection-tools]')?.remove();mountedView=null;style.remove();if(f.spatialTools===binding)f.spatialTools=null;};
- const binding={view,semanticRefs,navigator:spatialNavigator,refreshNavigation,render:(v=view())=>{render(v);if(surface!=='visualize')projectSpatialTypedInspector(document.querySelector             ('#domainContext'),f);},context,actions,cancelGesture:()=>collections.cancelGesture(view()),dispose};f.spatialTools=binding;binding.render(view());return binding;
+ const binding={view,semanticRefs,clearPastePoint,capturePastePoint,takePasteAnchor,completePasteAnchor,navigator:spatialNavigator,refreshNavigation,render:(v=view())=>{render(v);if(surface!=='visualize')projectSpatialTypedInspector(document.querySelector             ('#domainContext'),f);},context,actions,cancelGesture:()=>collections.cancelGesture(view()),dispose};f.spatialTools=binding;binding.render(view());return binding;
 }
