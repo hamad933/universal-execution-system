@@ -1,6 +1,6 @@
 {
   "base": "9a1f8cbb7515b4b44e177d9993a1a50a3b9745cb",
-  "target": "e269f20585b428443dd8117e10af0a274c89a473",
+  "target": "4552eb6fa49674f41d8ba055c1214d167d9693da",
   "files": [
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
@@ -11,8 +11,8 @@
       },
       "after": {
         "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
-        "blob": "4769d89e829c3b55d2a8731fe8e5e960000e82ba",
-        "size": 35364
+        "blob": "4beef4f4e957f957164c075e731b9ee744dfe683",
+        "size": 33496
       }
     },
     {
@@ -24,8 +24,8 @@
       },
       "after": {
         "path": "dist/foundation/global/viewport-intent.js",
-        "blob": "b67ee6db4145810c58a3b1f72b352782dd8e9a0a",
-        "size": 35364
+        "blob": "c3eb144e3e14e6adcf9c251f4197810ca1410c0d",
+        "size": 33496
       }
     },
     {
@@ -37,8 +37,8 @@
       },
       "after": {
         "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-        "blob": "2e07c3338f5ff9ac486027bb3175c05651bdc4e8",
-        "size": 156538
+        "blob": "8be568e7cdee94171e8a709616c9eb1bce1127f5",
+        "size": 155874
       }
     },
     {
@@ -50,8 +50,8 @@
       },
       "after": {
         "path": "dist/foundation/structured/unified-editor.js",
-        "blob": "67d5981ccb31211826035b27e59ce49907f985b9",
-        "size": 154717
+        "blob": "811616076f4889066df7dfe7020964fe3e9ebbc6",
+        "size": 154053
       }
     },
     {
@@ -237,5 +237,5 @@
       }
     }
   ],
-  "targetLight": "f991113e9fc413afe28ced480ad9fe50f7d12e98"
+  "targetLight": "0393393fb662b24f3f457cd2fc53b7386a7c5efb"
 }

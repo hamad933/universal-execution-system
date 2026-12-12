@@ -1,7 +1,9 @@
 $ErrorActionPreference='Stop'
 $base=Join-Path $PSScriptRoot 'base'
 $m=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'installer-manifest.json') -Raw|ConvertFrom-Json
-$installer=(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'cep-camera-installer') -Filter '*.ps1'|Select-Object -Single).FullName
+$installers=@(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'cep-camera-installer') -Filter '*.ps1')
+if($installers.Count -ne 1){throw 'INSTALLER_COUNT'}
+$installer=$installers[0].FullName
 $homeDir=Join-Path $env:RUNNER_TEMP ('cep-camera-rehearsal-'+[Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $homeDir|Out-Null
 $utf8=[Text.UTF8Encoding]::new($false)
