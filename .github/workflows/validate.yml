@@ -76,7 +76,7 @@ jobs:
         with:
           name: cep-view-parity-delta
           repository: hamad933/universal-execution-system
-          run-id: 49038266074
+          run-id: 49038775307
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/qualified-exact-delta
       - name: Retain previously qualified runtime bytes on review branch only
@@ -85,7 +85,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           if ($env:GITHUB_REF -ne 'refs/heads/review/cep-exact-spatial-paste-20261213') { throw 'WRONG_BRANCH' }
           $env:DELTA = Join-Path $env:RUNNER_TEMP 'qualified-exact-delta'
-          python -c "import hashlib,json,pathlib,os; r=pathlib.Path(os.environ['DELTA']); m=json.loads((r/'DELTA_MANIFEST.json').read_text()); assert m['baseCommit']=='30ea501b54b9e8fff44341d835e71eb683ea56d8' and m['stage']=='b30f13dba5c502c7a05c27a5c11de25ce0c97a4f' and len(m['files'])==8; root=pathlib.Path('cep-qualification'); base=json.loads((root/'source-manifest.json').read_text()); fm={f['path']:f for f in base['files']}; prior=json.loads((root/'qualified-applied-delta.json').read_text()); assert prior['baseCommit']==base['commit']; [fm[f['path']].update(blob=f['blob'],size=f['size']) for f in prior['files']]; paths=set(); exec('for f in m[\'files\']:\n p=f[\'path\']; assert p.startswith((\'stack/native-typescript/\',\'dist/\')) and p not in paths and p in fm and fm[p][\'blob\']==f[\'beforeBlob\']; paths.add(p); b=(r/p).read_bytes(); assert len(b)==f[\'size\'] and hashlib.sha256(b).hexdigest()==f[\'sha256\'] and hashlib.sha1(b\'blob \'+str(len(b)).encode()+b\'\\x00\'+b).hexdigest()==f[\'blob\']; t=root/p; assert t.exists(); assert t.read_bytes()==b if p.startswith(\'stack/\') else True; t.write_bytes(b)'); (root/'qualified-view-parity-delta.json').write_bytes((r/'DELTA_MANIFEST.json').read_bytes()); print('EXACT_QUALIFIED_FOLLOWUP_8_BYTES_RETAINED')"
+          python -c "import hashlib,json,pathlib,os; r=pathlib.Path(os.environ['DELTA']); m=json.loads((r/'DELTA_MANIFEST.json').read_text()); assert m['baseCommit']=='30ea501b54b9e8fff44341d835e71eb683ea56d8' and m['stage']=='99b8c12ef31b2b234420eeb071b72cc5d092bb80' and len(m['files'])==8; root=pathlib.Path('cep-qualification'); base=json.loads((root/'source-manifest.json').read_text()); fm={f['path']:f for f in base['files']}; prior=json.loads((root/'qualified-applied-delta.json').read_text()); assert prior['baseCommit']==base['commit']; [fm[f['path']].update(blob=f['blob'],size=f['size']) for f in prior['files']]; paths=set(); exec('for f in m[\'files\']:\n p=f[\'path\']; assert p.startswith((\'stack/native-typescript/\',\'dist/\')) and p not in paths and p in fm and fm[p][\'blob\']==f[\'beforeBlob\']; paths.add(p); b=(r/p).read_bytes(); assert len(b)==f[\'size\'] and hashlib.sha256(b).hexdigest()==f[\'sha256\'] and hashlib.sha1(b\'blob \'+str(len(b)).encode()+b\'\\x00\'+b).hexdigest()==f[\'blob\']; t=root/p; assert t.exists(); assert t.read_bytes()==b if p.startswith(\'stack/\') else True; t.write_bytes(b)'); (root/'qualified-view-parity-delta.json').write_bytes((r/'DELTA_MANIFEST.json').read_bytes()); print('EXACT_QUALIFIED_FOLLOWUP_8_BYTES_RETAINED')"
           if ($LASTEXITCODE -ne 0) { throw 'CUSTODY_FAILED' }
           git add -- cep-qualification/dist cep-qualification/qualified-view-parity-delta.json
           if ($LASTEXITCODE -ne 0) { throw 'STAGING_FAILED' }
