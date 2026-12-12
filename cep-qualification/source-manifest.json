@@ -719,8 +719,8 @@
     },
     {
       "path": "dist/foundation/global/viewport-intent.js",
-      "blob": "00dd0fd2c7035b485c51ef003c0d8d54eac2732c",
-      "size": 31343
+      "blob": "0a390d9d768d825c9e7c9760ab5f0c02521ef589",
+      "size": 31928
     },
     {
       "path": "dist/foundation/global/workspace-host-kernel.js",
@@ -1224,8 +1224,8 @@
     },
     {
       "path": "dist/foundation/structured/table-column-window.js",
-      "blob": "cd59445ae9755810d1661d512c38f9582ad4f46d",
-      "size": 6793
+      "blob": "426f74c049fa891c1e917dc26dafed3be51c1b55",
+      "size": 6967
     },
     {
       "path": "dist/foundation/structured/table-presentation.js",
@@ -1234,8 +1234,8 @@
     },
     {
       "path": "dist/foundation/structured/table-row-window.js",
-      "blob": "cb5ad58da67eeb4ed2a43e2fdc6134b7ae0a9f0c",
-      "size": 13948
+      "blob": "9a90e0d35a69da38ecbb6c0e31644167015817e4",
+      "size": 15181
     },
     {
       "path": "dist/foundation/structured/table-search.js",
@@ -1259,8 +1259,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "61cb31df1aed3174ba120286c698dec431b819a2",
-      "size": 153219
+      "blob": "2d254a1bc041485d4c5a1d31541ef5bab1dede8d",
+      "size": 153345
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -3084,8 +3084,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
-      "blob": "eaec3f593b90eb4eaf1a3efc6285bf46b46ac82e",
-      "size": 31343
+      "blob": "00f164b539456eb222bd166ef904477b12621483",
+      "size": 31928
     },
     {
       "path": "stack/native-typescript/foundation/global/workspace-host-kernel.ts",
@@ -3599,8 +3599,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-column-window.ts",
-      "blob": "6dd1b579999349f2f59658a74e32d8d99eff9d57",
-      "size": 6911
+      "blob": "e0d07e80545c9fcc7e1ce7bc5aa314c3ad948fd4",
+      "size": 7085
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-presentation.ts",
@@ -3609,8 +3609,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-row-window.ts",
-      "blob": "4853ac00e7a4bbf21cd88257bcadfe020360e572",
-      "size": 14243
+      "blob": "56d01cb694b919b6fcbffb6eb8ea2c38e9ab6f3b",
+      "size": 15617
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-search.ts",
@@ -3634,8 +3634,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "bd8ee6d1946e89d5c344db155fce8730dce70c43",
-      "size": 155040
+      "blob": "c4c205d71983abf5e1a83b519dbed3654ffdcfff",
+      "size": 155166
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",
@@ -4194,8 +4194,8 @@
     },
     {
       "path": "scripts/owner-cell-edit-camera-cdp-proof.mjs",
-      "blob": "6f04a00d83343d9833f2aabefcd1aa3a42118246",
-      "size": 127455
+      "blob": "cc241f014fc2e079ddd32bfbc7d0db3b90567681",
+      "size": 132280
     }
   ],
   "candidate": {
@@ -4287,8 +4287,8 @@
   },
   "structuralMutationCandidate": {
     "privateBase": "9a1f8cbb7515b4b44e177d9993a1a50a3b9745cb",
-    "privateCandidate": "64774b9f6556535e81fe2de6d17601a1343fdcf1",
-    "scope": "Clipped usable ports for committed insertions; native hit-tested drops wait for exterior and target geometry settlement; cross-cell and active edge qualification.",
+    "privateCandidate": "e2c3c1078239dfd67f398598bc8e9e6ac54a0438",
+    "scope": "Canonical path retention and explicit realization outcomes; native cross-cell neutral edge and column/combined row-column qualification.",
     "changedProductPaths": [
       "stack/native-typescript/foundation/global/viewport-intent.ts",
       "dist/foundation/global/viewport-intent.js",
