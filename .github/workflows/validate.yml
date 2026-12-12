@@ -4,7 +4,7 @@ on:
     inputs:
       stage:
         type: choice
-        options: [exact-spatial-paste, ack-matrix, collection-residual]
+        options: [exact-spatial-paste, ack-matrix, collection-residual, package]
         default: exact-spatial-paste
       residual_case:
         type: choice
@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   exact:
-    if: github.actor == github.repository_owner
+    if: github.actor == github.repository_owner && inputs.stage != 'package'
     runs-on: windows-2025
     timeout-minutes: 20
     strategy:
@@ -52,3 +52,45 @@ jobs:
           CEP_OWNER_ACK_SURFACE: ${{ matrix.surface }}
           CEP_CASE: ${{ inputs.residual_case }}
         run: node cep-qualification/ues-mounted-proof.mjs $env:CEP_CASE
+
+  installer:
+    if: github.actor == github.repository_owner && inputs.stage == 'package'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned runtime
+        working-directory: cep-qualification
+        run: npm ci --prefer-offline --no-audit --no-fund
+      - name: Bind exact candidate and build
+        shell: pwsh
+        run: |
+          git diff --exit-code e2c1118c3002a5dd2dbc1382bfd4effc0130586f HEAD -- cep-qualification cep-exact-spatial-paste-build.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'UNQUALIFIED_PRODUCT_DELTA' }
+          $env:GITHUB_SHA = 'e2c1118c3002a5dd2dbc1382bfd4effc0130586f'
+          node cep-exact-spatial-paste-build.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'BUILD_FAILED' }
+          python cep-spatial-closeout/build-installer.py
+          if ($LASTEXITCODE -ne 0) { throw 'PACKAGE_FAILED' }
+      - name: Rehearse offline patch in isolated original-layout fixtures
+        shell: powershell
+        run: ./cep-spatial-closeout/rehearse-installer.ps1
+      - name: Retain qualified local installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: cep-local-exact-spatial-paste-installer
+          path: ${{ runner.temp }}/cep-spatial-installer
+          if-no-files-found: error
+          retention-days: 14
