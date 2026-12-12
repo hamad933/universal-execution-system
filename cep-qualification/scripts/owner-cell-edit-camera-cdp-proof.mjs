@@ -21,6 +21,12 @@ async function installEditFixture(noteId,locale,scale,virtualized,variant='ordin
    bodyCell.children[0].html=(locale==='ar'?'نص عربي English line long ':'Long cell paragraph with several wrapped lines ').repeat(32)+'CHOOSER_TAIL';
  }
  if(variant==='chooser-empty')bodyCell.children[0].html='';
+ if(variant.startsWith('drag-')){
+   bodyCell.children[0].html='Source ZQ';
+   const parent={id:prefix+'-drag-parent',type:'paragraph',html:'Parent ZQ',dir:'auto',children:[]};
+   if(variant==='drag-nonempty')parent.children.push({id:prefix+'-drag-existing',type:'paragraph',html:'Existing child'});
+   bodyCell.children.push(parent);
+ }
  if(variant==='chooser-split')bodyCell.children[0].html='BEFORE SPLIT '+('wrapped text '.repeat(40))+'AFTER_SPLIT_ZQ';
  if(complex){
    const text=bodyCell.children[0];
@@ -105,7 +111,7 @@ async function installEditFixture(noteId,locale,scale,virtualized,variant='ordin
    if(o.id!==id||!o.collapsed||kind==='hidden'&&(!o.inside||!o.frozenHit||o.visible)||kind!=='hidden'&&!o.visible)throw Error('CELL_EDIT_SETUP:'+JSON.stringify({kind,id,o}));
    return o;
  };
- window.__cellEdit={f,a,root,port,header,headerId,bodyId,plainId,frame,observe,place,stable,save,read,equal,policy,initial,virtualized,find,editable,noteId,variant,tableId:table.id,bodyCellId:bodyCell.id,bodyIndex};
+ window.__cellEdit={f,a,root,port,header,headerId,bodyId,plainId,frame,observe,place,stable,save,read,equal,policy,initial,virtualized,find,editable,noteId,variant,tableId:table.id,bodyCellId:bodyCell.id,bodyIndex,dragParentId:prefix+'-drag-parent'};
  return {noteId,locale,scale,virtualized,tableId:table.id,bodyId,headerId,initial};
 }
 async function prepareCameraOnly(){
@@ -923,9 +929,10 @@ async function outsideGapPrepare(){
  * Capture connected scrollports, synchronous writes, native scroll and frames.
  * Zero travel is asserted only when the resulting caret fits the pre-gesture
  * unobscured port with clearance, after undoing observed camera displacement. */
-async function beginStructuralTravel(){
+async function beginStructuralTravel(kind='enter',anchorId=null){
  const p=window.__cellEdit,doc=p.root().ownerDocument,win=doc.defaultView;
- const target=p.editable(p.bodyId),ports=[];
+ const target=p.editable(anchorId||p.bodyId)||p.find(anchorId),ports=[];
+ if(!target)throw Error('STRUCTURAL_TRACE_ANCHOR_ABSENT');
  for(let n=target;n;n=n.parentElement){
    const s=getComputedStyle(n);
    if(n===doc.scrollingElement||/auto|scroll|overlay/.test(s.overflowX+' '+s.overflowY)){
@@ -935,7 +942,22 @@ async function beginStructuralTravel(){
  }
  const resolve=o=>o.table?p.root().querySelector('[data-structured-table="'+CSS.escape(o.table)+'"] > .structured-table-viewport'):o.node;
  const snapshot=()=>ports.map(o=>{const n=resolve(o);return n?.isConnected?{top:n.scrollTop,left:n.scrollLeft,maxTop:Math.max(0,n.scrollHeight-n.clientHeight),maxLeft:Math.max(0,n.scrollWidth-n.clientWidth),key:o.table||n.id||String(n.className)}:null});
- const before=snapshot(),origin=p.observe(),trace=[],abort=new AbortController(),restores=[];
+ const geometry=node=>{
+   let left=0,top=0,right=innerWidth,bottom=innerHeight;
+   for(let n=node;n;n=n.parentElement){
+     if(n===doc.scrollingElement)continue;
+     const st=getComputedStyle(n),r=n.getBoundingClientRect(),sx=r.width/(n.offsetWidth||r.width||1),sy=r.height/(n.offsetHeight||r.height||1);
+     if(/auto|scroll|overlay|hidden|clip/.test(st.overflowX)){left=Math.max(left,r.left+n.clientLeft*sx);right=Math.min(right,r.left+(n.clientLeft+n.clientWidth)*sx);}
+     if(/auto|scroll|overlay|hidden|clip/.test(st.overflowY)){top=Math.max(top,r.top+n.clientTop*sy);bottom=Math.min(bottom,r.top+(n.clientTop+n.clientHeight)*sy);}
+   }
+   const h=p.header()?.getBoundingClientRect();
+   return {clip:{left,top,right,bottom},header:h?{left:h.left,right:h.right,top:h.top,bottom:h.bottom}:null};
+ };
+ const before=snapshot(),origin={...p.observe(),...geometry(target)},trace=[],abort=new AbortController(),restores=[];
+ // For drag, capture the actual pointerup boundary before any Product
+ // handler commits the move. Active-drag travel is a different phase.
+ let baseline=before,baselineOrigin=origin;
+ if(kind==='drag')doc.addEventListener('pointerup',()=>{baseline=snapshot();baselineOrigin={...p.observe(),...geometry(target)};trace.length=0;},{capture:true,once:true,signal:abort.signal});
  let frame=0,sequence=0;
  const capture=(kind,extra={})=>{const offsets=snapshot();if(kind==='frame'&&JSON.stringify(offsets)===JSON.stringify(trace.at(-1)?.offsets))return;trace.push({sequence:++sequence,time:performance.now(),kind,offsets,...extra});};
  const matching=n=>ports.some(o=>resolve(o)===n&&n.isConnected);
@@ -952,21 +974,29 @@ async function beginStructuralTravel(){
  doc.addEventListener('scroll',e=>{if(e.target===doc||matching(e.target))capture('native-scroll');},{capture:true,signal:abort.signal});
  doc.addEventListener('focusin',()=>capture('focusin'),{capture:true,signal:abort.signal});
  const tick=()=>{capture('frame');frame=win.requestAnimationFrame(tick);};frame=win.requestAnimationFrame(tick);
- p.structuralTravel={ports,before,origin,snapshot,trace,stop:()=>{abort.abort();win.cancelAnimationFrame(frame);restores.reverse().forEach(fn=>fn());}};
+ p.structuralTravel={ports,get before(){return baseline;},get origin(){return baselineOrigin;},geometry,snapshot,trace,stop:()=>{abort.abort();win.cancelAnimationFrame(frame);restores.reverse().forEach(fn=>fn());}};
  return {before,origin};
 }
 async function finishStructuralTravel(kind,expectedId){
  const p=window.__cellEdit,t=p.structuralTravel;
  try{
    await p.frame();await new Promise(r=>setTimeout(r,1850));await p.frame();
-   const after=p.observe(),final=t.snapshot();
+   let after=p.observe();const final=t.snapshot();
    const target=p.editable(expectedId),row=p.find(expectedId);
-   if(!row||!target||after.id!==expectedId||!after.visible||!after.collapsed)throw Error('STRUCTURAL_TARGET_NOT_VISIBLE:'+JSON.stringify({kind,expectedId,after}));
+   if(kind==='drag'){
+     const working=target||row?.querySelector(':scope > .blockcontent,:scope > .structured-block-main')||row;
+     if(!working)throw Error('MOVED_FRAGMENT_NOT_MOUNTED');
+     const region=t.geometry(working),rect=working.getBoundingClientRect(),x=(Math.max(region.clip.left,rect.left)+Math.min(region.clip.right,rect.right))/2;
+     const line=Math.min(rect.height,parseFloat(getComputedStyle(working).lineHeight)||rect.height),y=rect.top+line/2;
+     const hit=document.elementFromPoint(x,y);
+     after={id:expectedId,visible:rect.top>=region.clip.top-1&&y<region.clip.bottom&&working.contains(hit),box:{left:x,right:x+1,top:rect.top,bottom:rect.top+line},...region};
+   }
+   if(!row||after.id!==expectedId||!after.visible||kind!=='drag'&&(!target||!after.collapsed))throw Error('STRUCTURAL_TARGET_NOT_VISIBLE:'+JSON.stringify({kind,expectedId,after}));
    const delta=t.ports.reduce((a,o,i)=>{const f=final[i],b=t.before[i];if(f&&b){a.x+=(f.left-b.left)*o.sx;a.y+=(f.top-b.top)*o.sy;}return a;},{x:0,y:0});
    const initialBox={left:after.box.left+delta.x,right:after.box.right+delta.x,top:after.box.top+delta.y,bottom:after.box.bottom+delta.y};
    // Fixture starts at a real native caret. Use its actual clip and frozen
    // header, independently of production adaptive-reveal calculations.
-   const c=t.origin.clip,h=t.origin.header,top=Math.max(c?.top??Infinity,h?.bottom??-Infinity);
+   const c=t.origin.clip,h=t.origin.header,top=Math.max(c?.top??Infinity,h&&h.right>initialBox.left&&h.left<initialBox.right&&h.top<=c.top+2&&h.bottom>c.top?h.bottom:-Infinity);
    const clearance=12;
    const comfortable=!!c&&initialBox.left>=c.left-1&&initialBox.right<=c.right+1&&initialBox.top>=top+clearance&&initialBox.bottom<=c.bottom-clearance;
    const movement=t.before.map((b,i)=>{const f=final[i];if(!b||!f)return {missing:true};const values=t.trace.map(r=>r.offsets[i]).filter(Boolean);let last=b,totalY=0,totalX=0,maxY=0,maxX=0;
@@ -998,8 +1028,89 @@ async function runStructuralTravel({run,call,screenshot,surface,reset}){
  if(failures.length)throw Error('STRUCTURAL_TRAVEL_REMAINS:'+JSON.stringify(failures));
 }
 
+async function structuralDragPrepare(kind){
+ const p=window.__cellEdit;
+ await p.place('comfortable',true);
+ const parent=p.a.findBlockRef(p.dragParentId);
+ if(!parent||!p.a.treeKernel.canOwnChildren(parent.block.type))throw Error('DRAG_PARENT_FIXTURE_INVALID');
+ const source=p.a.findBlockRef(p.bodyId),row=p.find(p.bodyId),handle=row?.querySelector(':scope > .handlecol [data-structured-block-handle="true"]'),body=p.editable(p.dragParentId);
+ if(!source||!handle||handle.disabled||handle.dataset.structuredDragEnabled!=='true'||!body)throw Error('DRAG_HANDLES_UNAVAILABLE');
+ // Keep the native gesture in the same visible cell, away from an edge.
+ const b=body.getBoundingClientRect(),h=handle.getBoundingClientRect();
+ const from={x:(h.left+h.right)/2,y:(h.top+h.bottom)/2},to={x:(b.left+b.right)/2,y:(b.top+b.bottom)/2};
+ if(!body.contains(document.elementFromPoint(to.x,to.y)))throw Error('DRAG_DESTINATION_HIT:'+JSON.stringify({to,body:b.toJSON(),hit:document.elementFromPoint(to.x,to.y)?.outerHTML.slice(0,200)}));
+ const expectedParent=kind==='reorder'?p.bodyCellId:p.dragParentId,expectedIndex=kind==='reorder'?parent.index+1:(parent.block.children||[]).length;
+ if(kind==='reorder')to.y=b.top+b.height*.85;
+ p.structuralDrag={kind,sourceId:source.block.id,parentId:expectedParent,index:expectedIndex,depth:kind==='reorder'?source.depth:parent.depth+1,source:structuredClone(source.block),blocks:p.a.snapshot().blocks,revision:p.a.workingRevision,from,to};
+ return {from,to,sourceId:source.block.id,parentId:expectedParent,index:expectedIndex};
+}
+async function structuralDragHandleHit(){
+ const p=window.__cellEdit,c=p.structuralDrag,hit=document.elementFromPoint(c.from.x,c.from.y),handle=p.find(c.sourceId)?.querySelector(':scope > .handlecol [data-structured-block-handle="true"]');
+ if(!handle?.contains(hit))throw Error('DRAG_SOURCE_HIT:'+JSON.stringify({point:c.from,hit:hit?.outerHTML.slice(0,300)}));
+ return true;
+}
+async function structuralDragPreview(){
+ const p=window.__cellEdit,c=p.structuralDrag;
+ await p.frame();
+ const raw=p.root().dataset.structuredDropTarget,target=raw&&JSON.parse(raw);
+ if(!target||target.parentId!==c.parentId||target.index!==c.index||target.depth!==c.depth)throw Error('DRAG_PREVIEW_EXACT:'+JSON.stringify({target,expected:{parentId:c.parentId,index:c.index,depth:c.depth},reason:p.root().dataset.structuredDropReason}));
+ c.preview=target;return target;
+}
+async function structuralDragCommit(cancel=false){
+ const p=window.__cellEdit,c=p.structuralDrag;
+ await p.frame();await p.frame();
+ const ref=p.a.findBlockRef(c.sourceId),before=c.blocks;
+ if(cancel){if(p.a.workingRevision!==c.revision||!p.equal(p.a.snapshot().blocks,before))throw Error('DRAG_CANCEL_MUTATED');return {cancelled:true};}
+ const after=p.a.snapshot().blocks,expected=structuredClone(before),find=(arr,id)=>{for(let i=0;i<arr.length;i++){const b=arr[i];if(b.id===id)return {b,arr,i};const v=find(b.children||[],id);if(v)return v;}return null;};
+ const source=find(expected,c.sourceId),parent=find(expected,c.parentId),list=parent?.b.children||[];
+ const same=source.arr===list,index=c.index-(same&&source.i<c.index?1:0);
+ source.arr.splice(source.i,1);list.splice(index,0,source.b);
+ if(!ref||ref.parent?.id!==c.parentId||ref.index!==index||ref.depth!==c.depth||!p.equal(ref.block,c.source)||!p.equal(expected,after)||p.a.workingRevision!==c.revision+1)throw Error('DRAG_COMMIT_EXACT:'+JSON.stringify({parent:ref?.parent?.id,index:ref?.index,depth:ref?.depth,expectedParent:c.parentId,expectedIndex:index,expectedDepth:c.depth,exact:p.equal(expected,after),revision:p.a.workingRevision,old:c.revision}));
+ const provider=await p.save();return {sourceId:c.sourceId,parentId:c.parentId,index,depth:ref.depth,preview:c.preview,provider,exact:true};
+}
+async function runStructuralRoutes({run,call,screenshot,surface,reset}){
+ const click=async(point,button='left')=>{await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:point.x,y:point.y});await call('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button,buttons:button==='right'?2:1,clickCount:1});await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button,buttons:0,clickCount:1});};
+ const failures=[];
+ for(const [route,virtual] of [['chooser',false],['chooser',true],['direct',true]]){
+   try{
+     await reset('ordinary',virtual);await run(completionPrepare,'enter');
+     const parent=await run(chooserParent),gap=await run(chooserGap,parent.id,0);
+     if(route==='chooser'){await click(gap.point);const option=await run(chooserOption,'paragraph');if(!option.available)throw Error('STRUCTURAL_CHOOSER_UNAVAILABLE');await run(beginStructuralTravel,'chooser');await click(option);}
+     else{await run(beginStructuralTravel,'direct');await click(gap.point,'right');}
+     const result=await run(chooserCheck,'paragraph',true),m=await run(finishStructuralTravel,route,result.id);
+     console.log('STRUCTURAL_ROUTE_WITNESS',JSON.stringify({surface,route,virtual,comfortable:m.comfortable,movement:m.movement,provider:result.provider,trace:m.trace.filter(r=>r.kind!=='frame').slice(0,30)}));
+     if(!m.comfortable)throw Error('STRUCTURAL_ZERO_TRAVEL_PRECONDITION:'+route);
+     if(m.movement.some(x=>x.missing||!x.clamp&&(x.maxY>2||x.maxX>2)))throw Error('STRUCTURAL_EXCESS_TRAVEL:'+JSON.stringify(m.movement));
+     await screenshot('structural-'+route+'-'+virtual);
+   }catch(e){failures.push({route,virtual,error:String(e.message||e).slice(0,1800)});console.log('FAIL_STRUCTURAL_ROUTE',JSON.stringify({surface,route,virtual,error:String(e.message||e).slice(0,2200)}));}
+ }
+ for(const [kind,virtual] of [['empty',false],['empty',true],['nonempty',true],['reorder',true],['cancel',true]]){
+   try{
+     await reset(kind==='nonempty'?'drag-nonempty':'drag-empty',virtual);
+     const c=await run(structuralDragPrepare,kind==='cancel'?'empty':kind);
+     await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:c.from.x,y:c.from.y});await run(structuralDragHandleHit);
+     await call('Input.dispatchMouseEvent',{type:'mousePressed',x:c.from.x,y:c.from.y,button:'left',buttons:1,clickCount:1});
+     for(let i=1;i<=5;i++)await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:c.from.x+(c.to.x-c.from.x)*i/5,y:c.from.y+(c.to.y-c.from.y)*i/5,button:'left',buttons:1});
+     const preview=await run(structuralDragPreview);
+     if(kind==='cancel'){
+       await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+       await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:c.to.x,y:c.to.y,button:'left',buttons:0,clickCount:1});
+       console.log('PASS_STRUCTURAL_DRAG_CANCEL',JSON.stringify({surface,virtual,...await run(structuralDragCommit,true)}));continue;
+     }
+     await run(beginStructuralTravel,'drag',c.sourceId);
+     await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:c.to.x,y:c.to.y,button:'left',buttons:0,clickCount:1});
+     const result=await run(structuralDragCommit),m=await run(finishStructuralTravel,'drag',c.sourceId);
+     console.log('STRUCTURAL_DRAG_WITNESS',JSON.stringify({surface,kind,virtual,preview,result,comfortable:m.comfortable,movement:m.movement,trace:m.trace.filter(r=>r.kind!=='frame').slice(0,30)}));
+     if(!m.comfortable)throw Error('DRAG_ZERO_TRAVEL_PRECONDITION');
+     if(m.movement.some(x=>x.missing||!x.clamp&&(x.maxY>2||x.maxX>2)))throw Error('DRAG_EXCESS_TRAVEL:'+JSON.stringify(m.movement));
+     await screenshot('structural-drag-'+kind+'-'+virtual);
+   }catch(e){failures.push({kind,virtual,error:String(e.message||e).slice(0,1800)});console.log('FAIL_STRUCTURAL_DRAG',JSON.stringify({surface,kind,virtual,error:String(e.message||e).slice(0,2200)}));}
+ }
+ if(failures.length)throw Error('STRUCTURAL_ROUTES_REMAIN:'+JSON.stringify(failures));
+}
 async function runCreationCamera({run,call,screenshot,surface,reset}){
  await runStructuralTravel({run,call,screenshot,surface,reset});
+ await runStructuralRoutes({run,call,screenshot,surface,reset});
  const click=async p=>{await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:p.x,y:p.y});await call('Input.dispatchMouseEvent',{type:'mousePressed',x:p.x,y:p.y,button:'left',buttons:1,clickCount:1});await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:p.x,y:p.y,button:'left',buttons:0,clickCount:1});};
  const key=async(key,code,vk,text)=>{await call('Input.dispatchKeyEvent',{type:'keyDown',key,code,text,unmodifiedText:text,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk});await call('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:vk});};
  await reset('ordinary',true);await run(outsideCreationPrepare);await key('Enter','Enter',13,'\r');
