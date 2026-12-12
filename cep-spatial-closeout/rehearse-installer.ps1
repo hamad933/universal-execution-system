@@ -59,7 +59,7 @@ try{
  $bad=Invoke-Installer $homeDir $true;Assert ($bad.code -ne 0 -and $bad.result.writesAttempted -eq 0) 'WRONG_ROOT'
  Write-Host 'PASS_INSTALLER_CONFLICT_WRONG_BRANCH_WRONG_ROOT_ZERO_WRITES'
  $x=Fixture 'context'
- $pair=@('stack/native-typescript/foundation/spatial/spawn.ts','dist/foundation/spatial/spawn.js')
+ $pair=@('stack/native-typescript/foundation/accepted-runtime.ts','dist/foundation/accepted-runtime.js')
  foreach($p in $pair){[IO.File]::AppendAllText((Join-Path $x $p),($lf+$lf+'// OWNER_UNRELATED_LOCAL_COMMENT'+$lf),$utf8)}
  $xb=State $x;$xp=Invoke-Installer $x $false
  Assert ($xp.code -eq 0 -and $xp.result.status -eq 'PLAN_PASS') ('CONTEXT_PLAN '+($xp.result|ConvertTo-Json -Compress));Assert ((State $x) -ceq $xb) 'CONTEXT_PLAN_WROTE'
