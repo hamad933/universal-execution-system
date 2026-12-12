@@ -985,7 +985,8 @@ async function beginStructuralTravel(kind='enter',anchorId=null,destinationId=nu
  doc.addEventListener('scroll',e=>{if(e.target===doc||matching(e.target))capture('native-scroll');},{capture:true,signal:abort.signal});
  doc.addEventListener('focusin',()=>capture('focusin'),{capture:true,signal:abort.signal});
  const tick=()=>{capture('frame');frame=win.requestAnimationFrame(tick);};frame=win.requestAnimationFrame(tick);
- p.structuralTravel={ports,get before(){return baseline;},get origin(){return baselineOrigin;},geometry,snapshot,trace,stop:()=>{abort.abort();win.cancelAnimationFrame(frame);restores.reverse().forEach(fn=>fn());}};
+ let stopped=false;
+ p.structuralTravel={ports,get before(){return baseline;},get origin(){return baselineOrigin;},geometry,snapshot,trace,stop:()=>{if(stopped)return;stopped=true;abort.abort();win.cancelAnimationFrame(frame);restores.reverse().forEach(fn=>fn());}};
  return {before,origin};
 }
 async function finishStructuralTravel(kind,expectedId){
@@ -1014,7 +1015,7 @@ async function finishStructuralTravel(kind,expectedId){
      for(const v of [...values,f]){totalY+=Math.abs(v.top-last.top);totalX+=Math.abs(v.left-last.left);maxY=Math.max(maxY,Math.abs(v.top-b.top));maxX=Math.max(maxX,Math.abs(v.left-b.left));last=v;}
      return {key:b.key,topBefore:b.top,topAfter:f.top,leftBefore:b.left,leftAfter:f.left,maxY,maxX,totalY,totalX,clamp:b.top>f.maxTop,clampY:b.top>f.maxTop?b.top-f.maxTop:0,clampX:Math.abs(b.left)>f.maxLeft?Math.abs(b.left)-f.maxLeft:0};});
    return {kind,expectedId,initialBox,comfortable,before:t.before,after,movement,trace:t.trace};
- }finally{t.stop();}
+ }finally{p.provisionalTrace?.stop();t.stop();}
 }
 async function runStructuralTravel({run,call,screenshot,surface,reset}){
  const failures=[];
@@ -1315,12 +1316,13 @@ async function beginProvisionalGeometryTrace(){
  const rect=n=>{if(!n)return null;const r=n.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(v=>Math.round(v*10)/10)};
  const geom=()=>{
   const port=p.port(),a=document.activeElement,source=p.find(p.bodyId),row=source?.closest('tr'),tbody=port?.querySelector('tbody'),t=port?.querySelector('table'),outer=port?.closest('.docscroll,.notebody'),scope=source?.closest('[data-table-cell-scope]'),cell=source?.closest('td,th');
-  return {port:[port?.clientHeight,port?.clientWidth,port?.scrollHeight,port?.scrollWidth,port?.scrollTop],portBox:rect(port),outer:rect(outer),outerScroll:outer?.scrollHeight,table:rect(t),sourceRow:rect(row),source:rect(source),body:rect(p.editable(p.bodyId)),scope:rect(scope),cell:rect(cell),target:rect(a),caret:p.observe().box,rows:[...tbody?.rows||[]].map(n=>[n.dataset.tableAbsoluteRow||'s',Math.round(n.getBoundingClientRect().top*10)/10,Math.round(n.getBoundingClientRect().height*10)/10]),css:[getComputedStyle(port).maxHeight,getComputedStyle(port).height,getComputedStyle(cell||port).width,getComputedStyle(p.editable(p.bodyId)||port).fontSize],window:port?.dataset.tableWindow};
+  return {port:[port?.clientHeight,port?.clientWidth,port?.scrollHeight,port?.scrollWidth,port?.scrollTop],portBox:rect(port),outer:rect(outer),outerScroll:outer?.scrollHeight,table:rect(t),sourceRow:rect(row),source:rect(source),body:rect(p.editable(p.bodyId)),scope:rect(scope),cell:rect(cell),target:rect(a),caret:p.observe().box,rows:[...tbody?.rows||[]].map(n=>[n.dataset.tableAbsoluteRow||'s',Math.round(n.getBoundingClientRect().top*10)/10,Math.round(n.getBoundingClientRect().height*10)/10]),css:[getComputedStyle(port).maxHeight,getComputedStyle(port).height,getComputedStyle(cell||port).width,getComputedStyle(p.editable(p.bodyId)||port).fontSize],paint:{root:p.root().dataset.structuredViewportPaint,source:source&&getComputedStyle(source).contentVisibility,outside:getComputedStyle(p.find(p.plainId)).contentVisibility,table:getComputedStyle(port.closest('[data-structured-block-id]')).contentVisibility},window:port?.dataset.tableWindow};
  };
  let last='',raf=0;const capture=(kind,extra={})=>{const g=geom(),sig=JSON.stringify(g);if(kind==='frame'&&sig===last)return;last=sig;events.push({kind,time:performance.now(),...g,...extra});};
  const orig=Element.prototype.scrollTo;Element.prototype.scrollTo=function(...args){if(this===p.port())capture('before-scroll',{args});const result=orig.apply(this,args);if(this===p.port())capture('after-scroll');return result;};
  const tick=()=>{capture('frame');raf=requestAnimationFrame(tick)};raf=requestAnimationFrame(tick);capture('origin');
- p.provisionalTrace={events,stop(){cancelAnimationFrame(raf);Element.prototype.scrollTo=orig;}};
+ let stopped=false;
+ p.provisionalTrace={events,stop(){if(stopped)return;stopped=true;cancelAnimationFrame(raf);Element.prototype.scrollTo=orig;}};
 }
 
 async function runCloseoutOffscreen({run,call,screenshot,surface,reset}){
@@ -1344,13 +1346,17 @@ async function runCloseoutOffscreen({run,call,screenshot,surface,reset}){
    const exterior=m.movement.filter(x=>x.key!==setup.table);
    const result={surface,necessary,actual,setup,initialBox:m.initialBox,after:m.after,movement:m.movement,trace:m.trace.filter(r=>r.kind!=='frame').slice(0,25)};
    const geometry=await run(()=>{const p=window.__cellEdit;p.provisionalTrace.stop();return p.provisionalTrace.events;});
+   const origin=geometry[0],actualWrite=geometry.find(e=>e.kind==='before-scroll'&&e.caret&&Math.abs(e.port[4]-origin.port[4])<=.5&&Math.abs(e.args?.[0]?.top-e.port[4])>.5);
+   const independent=actualWrite?Math.max(0,(actualWrite.caret.bottom-start.origin.clip.bottom)/setup.sy):null;
    console.log('PROVISIONAL_GEOMETRY_TRACE',JSON.stringify({surface,events:geometry}));
+   if(origin.paint.root!=='auto'||origin.paint.source!=='visible'||origin.paint.table!=='visible'||origin.paint.outside!=='auto'||geometry.some(e=>!e.source||Math.abs(e.source[3]-origin.source[3])>1)||independent===null||Math.abs(actual-independent)>3||Math.abs(independent-necessary)>3)throw Error('TABLE_LAYOUT_AUTHORITY_OR_INDEPENDENT_REVEAL:'+JSON.stringify({paint:origin.paint,heights:geometry.map(e=>e.source?.[3]),actual,independent,necessary}));
+   console.log('PASS_TABLE_LAYOUT_AUTHORITY',JSON.stringify({surface,paint:origin.paint,sourceHeight:origin.source[3],independent,actual}));
    console.log('CLOSEOUT_OFFSCREEN_WITNESS',JSON.stringify(result));
    if(!table||necessary<=2||Math.abs(actual-necessary)>3||table.maxY>necessary+3||table.totalY>necessary+4||table.maxX>2||exterior.some(x=>x.missing||x.maxY>2||x.maxX>2))throw Error('OFFSCREEN_MINIMUM_REVEAL:'+JSON.stringify({necessary,actual,movement:m.movement}));
    const inserted=await run(completionEnter);if(inserted.newId!==id)throw Error('OFFSCREEN_WRONG_TARGET');
    await call('Input.insertText',{text:'OFFSCREEN_NATIVE_ZQ'});const persisted=await run(completionEnterText,'OFFSCREEN_NATIVE_ZQ');
    console.log('PASS_CLOSEOUT_OFFSCREEN',JSON.stringify({surface,necessary,actual,provider:persisted.provider,movement:m.movement}));await screenshot('closeout-offscreen');
- }finally{await run(()=>window.__cellEdit.structuralTravel?.stop());}
+ }finally{await run(()=>{window.__cellEdit.provisionalTrace?.stop();window.__cellEdit.structuralTravel?.stop();});}
 }
 async function runCloseoutOcclusion({run,screenshot,surface,reset}){
  await reset('ordinary',false);

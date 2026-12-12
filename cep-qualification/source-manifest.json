@@ -4194,8 +4194,8 @@
     },
     {
       "path": "scripts/owner-cell-edit-camera-cdp-proof.mjs",
-      "blob": "48472d836f3dbf3d2883a8697bec32bfbc0e13a9",
-      "size": 153188
+      "blob": "74059d2cf50476cb6869384ad4b34b87eddd8571",
+      "size": 154503
     }
   ],
   "candidate": {
@@ -4319,6 +4319,8 @@
     "priorCandidate": "10e44a066c542d1dcdfe1dda37f85754a2412df7",
     "privateCandidate": "0e321736b4352055c0d5cf228c2ed0cb3e74788e",
     "scope": "No nested intrinsic-size virtualization within table-owned layout; preserve outside lazy paint",
-    "baselineDiagnosticRun": 49022140061
+    "baselineDiagnosticRun": 49022140061,
+    "targetedPassRun": 49022263030,
+    "proofBlob": "74059d2cf50476cb6869384ad4b34b87eddd8571"
   }
 }
