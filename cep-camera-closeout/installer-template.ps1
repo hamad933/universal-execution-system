@@ -69,7 +69,7 @@ function Replace-Atomic([string]$dest,[byte[]]$bytes){
  try{
   $fs=[IO.File]::Open($swap,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
   try{$fs.Write($bytes,0,$bytes.Length);$fs.Flush($true)}finally{$fs.Dispose()}
-  [IO.File]::Replace($swap,$dest,$null)
+  [IO.File]::Replace($swap,$dest,[NullString]::Value)
  }finally{if([IO.File]::Exists($swap)){[IO.File]::Delete($swap)}}
 }
 try{
@@ -157,7 +157,7 @@ fs.writeFileSync(process.argv[3],result,'utf8');
    }catch{$receipt.rollbackIssues+=($p.Path+': '+$_.Exception.Message)}
   }
   $receipt.status=if($receipt.rollbackIssues.Count){'APPLY_FAILED_ROLLBACK_INCOMPLETE'}else{'APPLY_FAILED_ROLLED_BACK'}
- }else{$receipt.status='PREFLIGHT_STOP'}
+ }else{$receipt.status=if($receipt.writesAttempted -gt 0){'APPLY_FAILED_NO_WRITES'}else{'PREFLIGHT_STOP'}}
 }finally{
  if($null -ne $zip){$zip.Dispose()};if($null -ne $stream){$stream.Dispose()}
  if($temp -and (Test-Path -LiteralPath $temp)){Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue}
