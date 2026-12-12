@@ -719,8 +719,8 @@
     },
     {
       "path": "dist/foundation/global/viewport-intent.js",
-      "blob": "318fb8f25713ef1eed78f22973fea2316fb48e7c",
-      "size": 29333
+      "blob": "00dd0fd2c7035b485c51ef003c0d8d54eac2732c",
+      "size": 31343
     },
     {
       "path": "dist/foundation/global/workspace-host-kernel.js",
@@ -1259,8 +1259,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "09f992932295b541ce0127ad586c8ce101f8343a",
-      "size": 152730
+      "blob": "b8112e6373c8df2c88306568d7b3b0441b9ef629",
+      "size": 153066
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -3084,8 +3084,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
-      "blob": "e3a91b3976da28ebe4e7582d341bc1b18a43897f",
-      "size": 29333
+      "blob": "eaec3f593b90eb4eaf1a3efc6285bf46b46ac82e",
+      "size": 31343
     },
     {
       "path": "stack/native-typescript/foundation/global/workspace-host-kernel.ts",
@@ -3634,8 +3634,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "9977ef8f27199e51621f5e972c984540382a9587",
-      "size": 154551
+      "blob": "61a1a82509e7dc7c133de2a0a87b6cacfd4e74da",
+      "size": 154887
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",
@@ -4287,8 +4287,8 @@
   },
   "structuralMutationCandidate": {
     "privateBase": "9a1f8cbb7515b4b44e177d9993a1a50a3b9745cb",
-    "privateCandidate": "404cff2857e0dd33b031d22fdab403b2f898ddc2",
-    "scope": "Scoped pre-mutation scroll geometry, native anchor lease, and outer virtual table extent qualification",
+    "privateCandidate": "dd5bd0791c303a5addbd6a5d5b3835d69e365f95",
+    "scope": "Actual movement-only qualification; attainable intersection of nested and outer scrollports; defer small provisional inner corrections during exterior layout settlement.",
     "changedProductPaths": [
       "stack/native-typescript/foundation/global/viewport-intent.ts",
       "dist/foundation/global/viewport-intent.js",

@@ -66,16 +66,21 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       const oldTable=mutation?.beforeTable;
       let sameTable=null;
       for(let n=table;n&&root.contains(n);n=n.parentElement)if(n.matches('.structured-table-viewport')&&n.parentElement?.dataset.structuredTable===oldTable?.id){sameTable=n;break;}
-      if(sameTable&&before&&!owner.matches('.structured-table-viewport')&&Math.abs(sameTable.clientHeight-oldTable.height)<=1&&Math.abs(sameTable.clientWidth-oldTable.width)<=1&&owner.clientHeight===before.clientHeight&&owner.clientWidth===before.clientWidth&&(Math.abs(owner.scrollHeight-before.height)>1||Math.abs(owner.scrollWidth-before.width)>1)){
-        needsGeometryFrame=true;return false;
+      const far=owner.matches('.structured-table-viewport')&&(r.top-port.bottom>=port.bottom-port.top||port.top-r.bottom>=port.bottom-port.top||r.left-port.right>=port.right-port.left||port.left-r.right>=port.right-port.left);
+      // A nearby target can appear clipped while its enclosing virtual table
+      // and note viewport are still being projected. Qualify every surviving
+      // exterior port, including before any small inner-table correction.
+      if(!far&&sameTable&&Math.abs(sameTable.clientHeight-oldTable.height)<=1&&Math.abs(sameTable.clientWidth-oldTable.width)<=1){
+        for(const [outer,snapshot] of mutation.beforePorts){
+          if(!outer.isConnected||!outer.contains(sameTable)||outer===sameTable||outer.matches('.structured-table-viewport'))continue;
+          if(outer.clientHeight===snapshot.clientHeight&&outer.clientWidth===snapshot.clientWidth&&(Math.abs(outer.scrollHeight-snapshot.height)>1||Math.abs(outer.scrollWidth-snapshot.width)>1)){needsGeometryFrame=true;return false;}
+        }
       }
       const values=[r.top-port.top,r.bottom-port.top,r.left-port.left,r.right-port.left,port.bottom-port.top,port.right-port.left,owner.scrollTop,owner.scrollLeft,owner.scrollHeight,owner.scrollWidth];
       const key=values.map(v=>Math.round(v*2)/2).join(':');
       const prior=samples.get(owner),stable=prior?.key===key&&prior.pass!==pass;
       samples.set(owner,{key,pass});
-      // An offscreen destination more than a full usable table viewport
-      // away requires an inner reveal even while its outer layout settles.
-      const far=owner.matches('.structured-table-viewport')&&(r.top-port.bottom>=port.bottom-port.top||port.top-r.bottom>=port.bottom-port.top||r.left-port.right>=port.right-port.left||port.left-r.right>=port.right-port.left);
+      // A truly distant destination is not a small provisional displacement.
       if(stable||far)return true;
       needsGeometryFrame=true;return false;
     }});

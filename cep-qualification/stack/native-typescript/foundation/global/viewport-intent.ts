@@ -263,7 +263,7 @@ function caretObstruction(editable,element,r){
 }
 /** At most one independently attainable correction per scroll owner. Never
  * claim success on a clamped scroll or force the caret into an unusable band. */
-function avoidCaretObstruction(element,port,r,editable,movableX,movableY,clearance,rtl){
+function avoidCaretObstruction(element,port,r,editable,movableX,movableY,clearance,rtl,permit=null){
  const obstruction=caretObstruction(editable,element,r);if(!obstruction)return;
  const candidates=[];
  const consider=(vertical,lo,hi)=>{
@@ -287,7 +287,7 @@ function avoidCaretObstruction(element,port,r,editable,movableX,movableY,clearan
    consider(false,Math.max(port.left,obstruction.right),port.right);
  }
  candidates.sort((a,b)=>a.distance-b.distance);
- const choice=candidates[0];if(choice)writeViewportScroll(element,choice.vertical?element.scrollLeft:choice.next,choice.vertical?choice.next:element.scrollTop);
+ const choice=candidates[0];if(choice){if(permit&&!permit(r,port))return false;writeViewportScroll(element,choice.vertical?element.scrollLeft:choice.next,choice.vertical?choice.next:element.scrollTop);}return true;
 }
 /** Reveal in the actual nested scrollports, inner first. An outer scrollport
  * receives only the part which the inner port can actually display. */
@@ -336,6 +336,8 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
    }
    return box;
  };
+ // A structural leading line already usable in every port is a no-op, including its hit test.
+ if(settleOwner&&revealOwner&&caretGeometryVisible(revealOwner,measure()))return true;
  const rtl=win.getComputedStyle(target).direction==='rtl',inner=[];
  // For a native caret, one visual line of clearance is sufficient. An
  // adaptive object-size margin can unnecessarily move an already comfortable
@@ -360,21 +362,41 @@ export function revealViewportTarget(target,{scope=null,caret=false,margin=undef
    const r=visible();if(!r)return false;
    const movableX=(page||/auto|scroll|overlay/.test(style.overflowX))&&element.scrollWidth>element.clientWidth;
    const movableY=(page||/auto|scroll|overlay/.test(style.overflowY))&&element.scrollHeight>element.clientHeight;
-   // Virtual-row realization can temporarily displace a target relative to
-   // an outer viewport. The structural lifecycle must qualify this owner
-   // before scrolling it; passive and ordinary caret policies are unchanged.
-   if(settleOwner&&(movableX||movableY)&&!settleOwner(element,r,revealOwner?frozenCaretPort(element,doc,port,r,revealOwner):port))return false;
-   if(movableX&&port.sx>0){const shift=minimalViewportShift(r.left,r.right,port.left,port.right,r.left,r.right,clearance(r,port,false),rtl);if(Math.abs(shift)>0.5)writeViewportScroll(element,element.scrollLeft-shift/port.sx,element.scrollTop);}
+   // A port that needs no movement does not consume a settlement frame.
+   // For a table inside a smaller note/document viewport, prefer an attainable
+   // reveal in the intersection of the actual usable ports, not a document jump.
+   let allowed=false;
+   const permit=(box,band)=>{if(!settleOwner||allowed)return true;allowed=settleOwner(element,box,band);return allowed;};
+   const usable=(box,band,vertical)=>{
+     if(!settleOwner||!element.matches('.structured-table-viewport'))return band;
+     const clipped={...band};
+     for(let n=element.parentElement;n;n=n.parentElement){
+       const st=win.getComputedStyle(n),p=scrollport(n,doc);
+       if(n===doc.scrollingElement||/auto|scroll|overlay|hidden|clip/.test(st.overflowY)){clipped.top=Math.max(clipped.top,p.top);clipped.bottom=Math.min(clipped.bottom,p.bottom);}
+       if(n===doc.scrollingElement||/auto|scroll|overlay|hidden|clip/.test(st.overflowX)){clipped.left=Math.max(clipped.left,p.left);clipped.right=Math.min(clipped.right,p.right);}
+     }
+     clipped.top=Math.max(0,clipped.top);clipped.bottom=Math.min(doc.documentElement.clientHeight,clipped.bottom);
+     clipped.left=Math.max(0,clipped.left);clipped.right=Math.min(doc.documentElement.clientWidth,clipped.right);
+     const start=vertical?box.top:box.left,end=vertical?box.bottom:box.right,lo=vertical?clipped.top:clipped.left,hi=vertical?clipped.bottom:clipped.right;
+     const scale=vertical?port.sy:port.sx;
+     if(hi<=lo||hi-lo<end-start||scale<=0)return band;
+     const shift=minimalViewportShift(start,end,lo,hi,start,end,clearance(box,clipped,vertical),rtl);
+     const extent=vertical?element.scrollHeight-element.clientHeight:element.scrollWidth-element.clientWidth;
+     const current=vertical?element.scrollTop:element.scrollLeft,reverse=!vertical&&win.getComputedStyle(element).direction==='rtl';
+     const wanted=current-shift/scale;
+     return wanted>=(reverse?-extent:0)-.5&&wanted<=(reverse?0:extent)+.5?clipped:band;
+   };
+   if(movableX&&port.sx>0){const band=usable(r,port,false),shift=minimalViewportShift(r.left,r.right,band.left,band.right,r.left,r.right,clearance(r,band,false),rtl);if(Math.abs(shift)>0.5){if(!permit(r,band))return false;writeViewportScroll(element,element.scrollLeft-shift/port.sx,element.scrollTop);}}
    const pinnedOwnCaret=revealOwner&&ownsPinnedHeader(element,doc,port,revealOwner);
    if(movableY&&port.sy>0&&!pinnedOwnCaret){
      const next=visible();if(!next)return false;
-     const verticalPort=revealOwner?frozenCaretPort(element,doc,port,next,revealOwner):port;
+     const verticalPort=usable(next,revealOwner?frozenCaretPort(element,doc,port,next,revealOwner):port,true);
      if(!revealOwner||verticalPort.bottom-verticalPort.top>=next.bottom-next.top){
        const shift=minimalViewportShift(next.top,next.bottom,verticalPort.top,verticalPort.bottom,next.top,next.bottom,clearance(next,verticalPort,true));
-       if(Math.abs(shift)>0.5)writeViewportScroll(element,element.scrollLeft,element.scrollTop-shift/port.sy);
+       if(Math.abs(shift)>0.5){if(!permit(next,verticalPort))return false;writeViewportScroll(element,element.scrollLeft,element.scrollTop-shift/port.sy);}
      }
    }
-   if(revealOwner){const current=visible();if(!current)return false;avoidCaretObstruction(element,frozenCaretPort(element,doc,port,current,revealOwner),current,revealOwner,movableX,movableY&&!pinnedOwnCaret,clearance,win.getComputedStyle(element).direction==='rtl');}
+   if(revealOwner){const current=visible();if(!current)return false;if(avoidCaretObstruction(element,frozenCaretPort(element,doc,port,current,revealOwner),current,revealOwner,movableX,movableY&&!pinnedOwnCaret,clearance,win.getComputedStyle(element).direction==='rtl',permit)===false)return false;}
    inner.push({element,x:clipsX,y:clipsY});
  }
  // A real caret reveal succeeds only if the final native geometry is visible;
