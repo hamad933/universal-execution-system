@@ -83,10 +83,11 @@ export function raiseSpatialCollectionHandles(svg:any){const world=svg.querySele
 /** Spatial paste translates the complete fragment rigidly from its actual
  * top-left world-space bounds. Group bounds participate even with members. */
 export function spatialPasteOrigin(nodes=[],groups=[]){
- const bounds=[...nodes.map(n=>({x:n.x,y:n.y})),...groups.map(g=>spatialCollectionBounds(g,nodes))];
- if(!bounds.length)return {x:0,y:0};
- if(bounds.some(p=>![p.x,p.y].every(Number.isFinite)))throw Error('SPATIAL_PASTE_GEOMETRY_INVALID');
- return {x:Math.min(...bounds.map(p=>p.x)),y:Math.min(...bounds.map(p=>p.y))};
+ let x=Infinity,y=Infinity,count=0;
+ const include=p=>{if(!Number.isFinite(p.x)||!Number.isFinite(p.y))throw Error('SPATIAL_PASTE_GEOMETRY_INVALID');x=Math.min(x,p.x);y=Math.min(y,p.y);count++;};
+ for(const node of nodes)include(node);
+ for(const group of groups)include(spatialCollectionBounds(group,nodes));
+ return count?{x,y}:{x:0,y:0};
 }
 export function spatialPasteTranslation(nodes,groups,preferred,obstacles=null){
  const origin=spatialPasteOrigin(nodes,groups);

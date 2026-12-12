@@ -239,7 +239,7 @@ export class SpatialView {
       if([box.left,box.top,box.right,box.bottom].every(Number.isFinite))boxes.push({ref,box,focus});
     }
     if(!boxes.length)return false;
-    const union={left:Math.min(...boxes.map(b=>b.box.left)),top:Math.min(...boxes.map(b=>b.box.top)),right:Math.max(...boxes.map(b=>b.box.right)),bottom:Math.max(...boxes.map(b=>b.box.bottom))};
+    const union=boxes.reduce((r,{box})=>({left:Math.min(r.left,box.left),top:Math.min(r.top,box.top),right:Math.max(r.right,box.right),bottom:Math.max(r.bottom,box.bottom)}),{...boxes[0].box});
     const focusId=this.model.selectionKernel.focusContract.focusId;
     const pivot=anchor&&[anchor.x,anchor.y].every(Number.isFinite)?{x:anchor.x*z+camera.x,y:anchor.y*z+camera.y}:null;
     const distance=b=>Math.hypot(Math.max(b.focus.left-pivot.x,0,pivot.x-b.focus.right),Math.max(b.focus.top-pivot.y,0,pivot.y-b.focus.bottom));

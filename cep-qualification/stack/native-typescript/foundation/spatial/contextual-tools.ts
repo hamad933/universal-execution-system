@@ -32,7 +32,7 @@ export function mountSpatialContextualTools(f:any){
  const syncPasteScope=v=>{const key=pasteScope(v);if(key!==pastePointScope){pastePoint=null;creationPoint=null;pastePointScope=key;}return key;};
  const clearPastePoint=v=>{if(v===view()){syncPasteScope(v);pastePoint=null;creationPoint=null;}};
  const capturePastePoint=(v,x,y)=>{if(v!==view()||v?.presentationOnly)return null;syncPasteScope(v);pastePoint=spatialPasteWorldPoint(v,{x,y});pastePointSelection=JSON.stringify(v.model.selectionKernel.selectedRefs());return pastePoint;};
- const takePasteAnchor=(v=view())=>{if(v!==view()||v?.presentationOnly)return null;syncPasteScope(v);const point=pastePointSelection===JSON.stringify(v.model.selectionKernel.selectedRefs())?pastePoint:null;creationPoint=null;const scope=domain?.definition?.id||domain?.enterpriseId;return spatialPasteDestination(v,point,domain?.spatialPresentation?.[scope]?.positions);};
+ const takePasteAnchor=(v=view(),{fallback=true}={})=>{if(v!==view()||v?.presentationOnly)return null;syncPasteScope(v);const point=pastePointSelection===JSON.stringify(v.model.selectionKernel.selectedRefs())?pastePoint:null;creationPoint=null;const scope=domain?.definition?.id||domain?.enterpriseId;return point||fallback?spatialPasteDestination(v,point,domain?.spatialPresentation?.[scope]?.positions):null;};
  const completePasteAnchor=anchor=>{if(anchor&&anchor===pastePoint){pastePoint=null;pastePointSelection=null;}};
  const ids=()=>[...(connectionView()?.model.selection||[])];
  const typedRefs=()=>connectionView()?.model.selectionKernel.selectedRefs?.()||ids().map(id=>({kind:'node',id}));
