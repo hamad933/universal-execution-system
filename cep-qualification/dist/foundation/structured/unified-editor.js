@@ -71,22 +71,22 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       // A far provisional box in that same table is not proof of a far target.
       const combined=sameTable?.dataset.tableWindow!==undefined&&sameTable?.dataset.tableColumnWindow!==undefined;
       const far=!combined&&mutation?.kind!=='move'&&owner.matches('.structured-table-viewport')&&(r.top-port.bottom>=port.bottom-port.top||port.top-r.bottom>=port.bottom-port.top||r.left-port.right>=port.right-port.left||port.left-r.right>=port.right-port.left);
-      const exterior=[];let exteriorChanged=false;
-      if(!owner.matches('.structured-table-viewport')&&sameTable&&Math.abs(sameTable.clientHeight-oldTable.height)<=1&&Math.abs(sameTable.clientWidth-oldTable.width)<=1){
+      // For a capped existing table, a changed exterior extent at unchanged
+      // client dimensions is provisional overflow from projection, not a
+      // semantic change of the enclosing document. Do not let that state
+      // authorize inner or outer movement. A genuinely distant new line
+      // retains its direct reveal; a hit-tested drop never uses that bypass.
+      if(!far&&sameTable&&Math.abs(sameTable.clientHeight-oldTable.height)<=1&&Math.abs(sameTable.clientWidth-oldTable.width)<=1){
         for(const [outer,snapshot] of mutation.beforePorts){
           if(!outer.isConnected||!outer.contains(sameTable)||outer===sameTable||outer.matches('.structured-table-viewport'))continue;
-          const box=outer.getBoundingClientRect();exterior.push(box.top,box.bottom,box.left,box.right,outer.scrollHeight,outer.scrollWidth,outer.scrollTop,outer.scrollLeft);
-          if(outer.clientHeight===snapshot.clientHeight&&outer.clientWidth===snapshot.clientWidth&&(Math.abs(outer.scrollHeight-snapshot.height)>1||Math.abs(outer.scrollWidth-snapshot.width)>1))exteriorChanged=true;
+          if(outer.clientHeight===snapshot.clientHeight&&outer.clientWidth===snapshot.clientWidth&&(Math.abs(outer.scrollHeight-snapshot.height)>1||Math.abs(outer.scrollWidth-snapshot.width)>1)){needsGeometryFrame=true;return false;}
         }
       }
-      // Do not require an old extent forever: a legitimate insertion can
-      // permanently change it. Qualify stable complete geometry instead of
-      // using the previous extent as an impossible condition.
-      const values=[r.top-port.top,r.bottom-port.top,r.left-port.left,r.right-port.left,port.bottom-port.top,port.right-port.left,owner.scrollTop,owner.scrollLeft,owner.scrollHeight,owner.scrollWidth,...exterior];
+      const values=[r.top-port.top,r.bottom-port.top,r.left-port.left,r.right-port.left,port.bottom-port.top,port.right-port.left,owner.scrollTop,owner.scrollLeft,owner.scrollHeight,owner.scrollWidth];
       const key=values.map(v=>Math.round(v*2)/2).join(':');
-      const prior=samples.get(owner),count=prior?.key===key?(prior.pass===pass?prior.count:prior.count+1):1;
-      samples.set(owner,{key,pass,count});
-      if(count>=(exteriorChanged?3:2)||far)return true;
+      const prior=samples.get(owner),stable=prior?.key===key&&prior.pass!==pass;
+      samples.set(owner,{key,pass});
+      if(stable||far)return true;
       needsGeometryFrame=true;return false;
     }});
   };

@@ -1259,8 +1259,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "13d95e1376dc0fb0e5b115f4a89ab130cc0f40b8",
-      "size": 153800
+      "blob": "25c9925b9c6c585952401085d5744eb089b0cca5",
+      "size": 153648
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -3634,8 +3634,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "b7de91cf772686f445ec78c311f5ea08ab32c981",
-      "size": 155621
+      "blob": "02de17be6830e9d38ac2abb10cb6e5ca5a69033d",
+      "size": 155469
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",
@@ -4287,7 +4287,7 @@
   },
   "structuralMutationCandidate": {
     "privateBase": "9a1f8cbb7515b4b44e177d9993a1a50a3b9745cb",
-    "privateCandidate": "cff6eab877ef1b6825fa751605c9535c8002532b",
+    "privateCandidate": "6536528aa42fb47bdea650808463384e4e6dd04d",
     "scope": "seed exact measured row and column windows before detached structural table projection; preserve atomic restore; retain exact mounted destination and actual minimal reveal",
     "changedProductPaths": [
       "stack/native-typescript/foundation/global/viewport-intent.ts",
