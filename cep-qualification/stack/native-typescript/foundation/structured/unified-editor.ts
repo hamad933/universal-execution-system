@@ -76,7 +76,12 @@ function settleStructuredCreationCamera(root,adapter,block,{current,focusId=bloc
       // semantic change of the enclosing document. Do not let that state
       // authorize inner or outer movement. A genuinely distant new line
       // retains its direct reveal; a hit-tested drop never uses that bypass.
-      if(!far&&sameTable&&Math.abs(sameTable.clientHeight-oldTable.height)<=1&&Math.abs(sameTable.clientWidth-oldTable.width)<=1){
+      // A source already clipped at capture can legitimately produce an
+      // offscreen new sibling (e.g. Enter after a long cell paragraph).
+      // Keep the stability gate, but do not require its enclosing extent
+      // to return to the old value before the necessary reveal.
+      const clippedSourceCreation=mutation?.kind==='create'&&mutation.beforeSourceClipped;
+      if(!far&&!clippedSourceCreation&&sameTable&&Math.abs(sameTable.clientHeight-oldTable.height)<=1&&Math.abs(sameTable.clientWidth-oldTable.width)<=1){
         for(const [outer,snapshot] of mutation.beforePorts){
           if(!outer.isConnected||!outer.contains(sameTable)||outer===sameTable||outer.matches('.structured-table-viewport'))continue;
           if(outer.clientHeight===snapshot.clientHeight&&outer.clientWidth===snapshot.clientWidth&&(Math.abs(outer.scrollHeight-snapshot.height)>1||Math.abs(outer.scrollWidth-snapshot.width)>1)){needsGeometryFrame=true;return false;}

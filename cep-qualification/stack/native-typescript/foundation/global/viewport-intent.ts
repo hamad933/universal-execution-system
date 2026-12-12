@@ -59,6 +59,20 @@ export function beginStructuralViewportMutation(root,adapter,kind,targetId=null)
  const origin=targetId?root.querySelector('[data-structured-block-id="'+CSS.escape(targetId)+'"],[data-table-cell-scope="'+CSS.escape(targetId)+'"]'):doc.activeElement;
  const table=origin&&root.contains(origin)?origin.closest('.structured-table-viewport'):null;
  const beforeTable=table?.dataset.tableWindow!==undefined||table?.dataset.tableColumnWindow!==undefined?{id:table.parentElement?.dataset.structuredTable,height:table.clientHeight,width:table.clientWidth}:null;
+ // Record the pre-commit source footprint and effective clipping. A new
+ // sibling after a genuinely clipped long source may require a reveal,
+ // unlike a short visible source distorted by provisional projection.
+ const sourceRect=origin&&root.contains(origin)?origin.getBoundingClientRect():null;
+ let sourceBottom=doc.documentElement.clientHeight;
+ for(let n=origin?.parentElement;n;n=n.parentElement){
+   const style=win.getComputedStyle(n);
+   if(/auto|scroll|overlay|hidden|clip/.test(style.overflowY)){
+     const box=n.getBoundingClientRect();
+     const sy=n.offsetHeight?box.height/n.offsetHeight:1;
+     sourceBottom=Math.min(sourceBottom,box.top+(n.clientTop+n.clientHeight)*sy);
+   }
+ }
+ const beforeSourceClipped=!!sourceRect&&sourceRect.bottom>sourceBottom+1;
  const beforePorts=new Map(),restoreAnchors=[];
  for(let n=origin&&root.contains(origin)?origin:root;n;n=n.parentElement){
    const style=win.getComputedStyle(n);
@@ -74,7 +88,7 @@ export function beginStructuralViewportMutation(root,adapter,kind,targetId=null)
    }
  }
  const events=new win.AbortController();
- const mutation={root,adapter,kind,targetId,originId:targetId,epoch,documentId:tx.documentId,activation:adapter.transactionOwner.activeDocumentGeneration,beforeRevision:tx.workingRevision,revision:null,expires:win.performance.now()+1800,beforeTable,beforePorts,events,restoreAnchors,timer:0};
+ const mutation={root,adapter,kind,targetId,originId:targetId,epoch,documentId:tx.documentId,activation:adapter.transactionOwner.activeDocumentGeneration,beforeRevision:tx.workingRevision,revision:null,expires:win.performance.now()+1800,beforeTable,beforeSourceClipped,beforePorts,events,restoreAnchors,timer:0};
  structuralViewportMutations.set(root,mutation);
  const cancel=event=>{if(event.isTrusted)finishStructuralViewportMutation(mutation);};
  for(const type of ['pointerdown','wheel','touchstart','keydown','beforeinput'])doc.addEventListener(type,cancel,{capture:true,passive:true,signal:events.signal});

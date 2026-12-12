@@ -719,8 +719,8 @@
     },
     {
       "path": "dist/foundation/global/viewport-intent.js",
-      "blob": "ff35001cde5a751b2e057592d251fcd0d3a04b84",
-      "size": 32699
+      "blob": "c3eb144e3e14e6adcf9c251f4197810ca1410c0d",
+      "size": 33496
     },
     {
       "path": "dist/foundation/global/workspace-host-kernel.js",
@@ -1259,8 +1259,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "25c9925b9c6c585952401085d5744eb089b0cca5",
-      "size": 153648
+      "blob": "811616076f4889066df7dfe7020964fe3e9ebbc6",
+      "size": 154053
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -3084,8 +3084,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
-      "blob": "dd6634914d2d9f9f137d0dd961ff9f4804f8a514",
-      "size": 32699
+      "blob": "4beef4f4e957f957164c075e731b9ee744dfe683",
+      "size": 33496
     },
     {
       "path": "stack/native-typescript/foundation/global/workspace-host-kernel.ts",
@@ -3634,8 +3634,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "02de17be6830e9d38ac2abb10cb6e5ca5a69033d",
-      "size": 155469
+      "blob": "8be568e7cdee94171e8a709616c9eb1bce1127f5",
+      "size": 155874
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",
@@ -4287,8 +4287,8 @@
   },
   "structuralMutationCandidate": {
     "privateBase": "9a1f8cbb7515b4b44e177d9993a1a50a3b9745cb",
-    "privateCandidate": "6536528aa42fb47bdea650808463384e4e6dd04d",
-    "scope": "seed exact measured row and column windows before detached structural table projection; preserve atomic restore; retain exact mounted destination and actual minimal reveal",
+    "privateCandidate": "4552eb6fa49674f41d8ba055c1214d167d9693da",
+    "scope": "Combined-window seed, atomic restore, retained exact path, bounded structural camera with pre-commit clipped-source distinction",
     "changedProductPaths": [
       "stack/native-typescript/foundation/global/viewport-intent.ts",
       "dist/foundation/global/viewport-intent.js",
@@ -4303,7 +4303,11 @@
       "stack/native-typescript/foundation/structured/drag-drop.ts",
       "dist/foundation/structured/drag-drop.js",
       "stack/native-typescript/foundation/structured/viewport-anchor.ts",
-      "dist/foundation/structured/viewport-anchor.js"
+      "dist/foundation/structured/viewport-anchor.js",
+      "stack/native-typescript/foundation/structured/presentation-bridge.ts",
+      "dist/foundation/structured/presentation-bridge.js",
+      "stack/native-typescript/foundation/structured/table-presentation.ts",
+      "dist/foundation/structured/table-presentation.js"
     ],
     "previousCandidate": "9a9af829916ad8583dd9245e89c59cef224dc40c",
     "previousMountedRun": "49012365488",
