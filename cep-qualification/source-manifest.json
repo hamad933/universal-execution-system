@@ -4194,8 +4194,8 @@
     },
     {
       "path": "scripts/owner-cell-edit-camera-cdp-proof.mjs",
-      "blob": "f8bc44ad93057fb0f6c242542a36e3e0335ba29c",
-      "size": 111039
+      "blob": "88e3d43ecd9b035ae3e7d23e0b5de1dbb11c99a4",
+      "size": 121570
     }
   ],
   "candidate": {
@@ -4288,7 +4288,7 @@
   "structuralMutationCandidate": {
     "privateBase": "9a1f8cbb7515b4b44e177d9993a1a50a3b9745cb",
     "privateCandidate": "27abc685ca960287873020c89560fbeedc126d1c",
-    "scope": "Structural mutation camera with restored immediate offscreen reveal",
+    "scope": "Structural mutation camera with restored immediate offscreen reveal; native chooser/direct and pointerup-to-settled movement witnesses",
     "changedProductPaths": [
       "stack/native-typescript/foundation/global/viewport-intent.ts",
       "dist/foundation/global/viewport-intent.js",
@@ -4306,6 +4306,7 @@
       "dist/foundation/structured/viewport-anchor.js"
     ],
     "previousCandidate": "856fc09a7ee538dcbeedf98ea725c4702cd2fb6a",
-    "previousMountedRun": "49011517725"
+    "previousMountedRun": "49011517725",
+    "extendedProofCommit": "ba9a88223ae82694a4ad9b7d8743c9bbcfbca300"
   }
 }
