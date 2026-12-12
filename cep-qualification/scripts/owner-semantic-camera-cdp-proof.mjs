@@ -3,7 +3,7 @@
 async function installFixture(noteId,locale,scale,structuralCut=false){
  const f=window.CEPFoundation,a=noteId?f.noteRuntime.documentAdapter(noteId):f.structured,{createStructuredTable}=await import('/foundation/structured/table.js');
  f.preferences.setMany({locale,chromeDirection:locale==='ar'?'rtl':'ltr',scale},'global');
- const settings={autosave:false,recoveryEnabled:false};if(f.preferences.isApplicable('richPaste'))settings.richPaste=structuralCut;if(structuralCut&&f.preferences.isApplicable('clipboardMode'))settings.clipboardMode='formatted';
+ const settings={autosave:false,recoveryEnabled:false};if(f.preferences.isApplicable('richPaste'))settings.richPaste=structuralCut===true;if(structuralCut&&f.preferences.isApplicable('clipboardMode'))settings.clipboardMode=structuralCut==='recovery-plain'?'plain':'formatted';
  f.preferences.setMany(settings,f.workspace.scope||'global');f.workspace.applyPreferences();
  if(!noteId)f.api.setMode('edit');
  const p='semantic-camera-'+crypto.randomUUID(),id={para:p+'-paragraph',code:p+'-code',table:p+'-table',source:p+'-source',create:p+'-create',cellSource:p+'-cell-source',cellSource2:p+'-cell-source2',cellTable:p+'-cell-table',markedTable:p+'-marked-table',rootCellTable:p+'-root-cell-table'};
@@ -389,9 +389,14 @@ async function cutProviderObservation(stage,anchor,observation){
 export async function runCutCamera({run,call,navigate,chord,click,seedStructuredPair,noteGutterOpen,notesOnly=false,quickOnly=false,stickyParity=false,stickyRangeOnly=false}){
  const pair=await run(seedStructuredPair),cases=stickyParity?[['sticky',null,'en',1,1440,1000,stickyRangeOnly?[['cell-range',true]]:['single','multi','cell-one','inner','cell-range'].flatMap(kind=>[[kind,false],[kind,true]])]]:quickOnly?[['quick',null,'en',1,900,800,[['cell-many',false],['multi',true]]]]:notesOnly?[['manager',null,'ar',1.25,1440,1000,[['inner',true],['cell-many',false]]]]:[['library',pair.library,'en',1,1440,1000,[['single',false],['multi',true],['cell-one',false]]],['learn',pair.learn,'ar',1.25,900,800,[['multi',false],['inner',true],['cell-many',true]]]];
  for(const [surface,id,locale,scale,width,height,operations] of cases){
+  if(process.env.CEP_CLIPBOARD_RECOVERY_PROFILE==='plain'&&process.env.CEP_OWNER_ACK_SURFACE!=='all'&&surface!==process.env.CEP_OWNER_ACK_SURFACE)continue;
   await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
   let noteId=null;if(id)await navigate(surface,id);else{if(surface==='sticky'||surface==='quick')await navigate('library',pair.library);if(surface==='manager')await navigate('shell','notes');noteId=(await run(noteGutterOpen,surface)).id;}
-  await run(installFixture,noteId,locale,scale,true);
+  await run(installFixture,noteId,locale,scale,process.env.CEP_CLIPBOARD_RECOVERY_PROFILE==='plain'?'recovery-plain':true);
+  if(process.env.CEP_CLIPBOARD_RECOVERY_PROFILE==='plain'){
+   const prefs=await run(()=>{const p=window.__semanticCamera,f=p.f;return {family:f.preferences.context.family,rich:f.preferences.resolve('richPaste',undefined,{...f.preferences.context,family:'structured'}),mode:f.preferences.resolve('clipboardMode',undefined,{...f.preferences.context,family:'structured'})};});
+   console.log('CLIPBOARD_RECOVERY_ACTUAL_PREFERENCES',JSON.stringify({surface,...prefs}));
+  }
   const witnesses=new Map();
   // Reuse the independent successful native range witness from the unchanged
   // Product runtime (48452540912 / 148832154707), without replaying that case.
@@ -405,6 +410,15 @@ export async function runCutCamera({run,call,navigate,chord,click,seedStructured
    await run(prepareCutDestination);
    if(contextual)await click(await run(cutActionPoint,kind.startsWith('cell')?'paste-selection':'paste',kind.startsWith('cell')));else await chord('v');
    const destination=await run(checkCutDestination);console.log('PASS_CUT_DEST_CAMERA',JSON.stringify({surface,locale,scale,width,height,...destination}));
+   if(process.env.CEP_CLIPBOARD_RECOVERY_PROFILE==='plain'&&!kind.startsWith('cell')){
+    const initial=await run(()=>{const p=window.__semanticCamera,c=p.cut,ids=[];p.a.treeKernel.walk(p.a.snapshot().blocks,b=>ids.push(b.id));return {ids,revision:p.a.workingRevision,html:p.a.findBlockRef(c.long).block.html};});
+    for(let i=0;i<3;i++){
+     const before=await run(()=>{const p=window.__semanticCamera,ids=[];p.a.treeKernel.walk(p.a.snapshot().blocks,b=>ids.push(b.id));delete p.root().dataset.clipboardReceipt;delete p.root().dataset.clipboardError;return {ids,revision:p.a.workingRevision};});
+     await chord('v');
+     const copied=await run(async(before,html,original)=>{const p=window.__semanticCamera,c=p.cut;await p.wait(()=>/COMPLETED|FAILED/.test(p.root().dataset.clipboardReceipt||''));if(p.root().dataset.clipboardReceipt!=='SYSTEM_CLIPBOARD_EVENT_COMPLETED')throw Error('RECOVERY_REPEAT_RECEIPT:'+p.root().dataset.clipboardError);const ids=[],matches=[];p.a.treeKernel.walk(p.a.snapshot().blocks,b=>{ids.push(b.id);if(!before.ids.includes(b.id)&&b.html===html)matches.push(b.id);});if(p.a.workingRevision!==before.revision+1||matches.length!==1||ids.length!==before.ids.length+c.ids.length||!p.a.findBlockRef(c.long)||original.some(id=>!ids.includes(id))||matches.some(id=>original.includes(id)))throw Error('RECOVERY_REPEAT_IDENTITY:'+JSON.stringify({matches,revision:p.a.workingRevision,before:before.revision}));const saved=p.noteId?await p.f.notesCatalog.save(p.noteId):await p.a.commit(),read=await p.f.notesCatalog.client.readDocument(p.a.identity().id),{stringifyDeepJson}=await import('/foundation/structured/json-text.js');if(!saved.persisted||!read.ok||stringifyDeepJson(read.document.blocks,{canonical:true})!==stringifyDeepJson(p.a.snapshot().blocks,{canonical:true}))throw Error('RECOVERY_REPEAT_PROVIDER');return {id:matches[0],revision:p.a.workingRevision,providerExact:true};},before,initial.html,initial.ids);
+     console.log('PASS_CLIPBOARD_POST_MOVE_REPEAT',JSON.stringify({surface,kind,contextual,repeat:i+1,...copied}));
+    }
+   }
    if(stickyParity){const signature=r=>({role:r.observation.role,focus:r.observation.focusRole,selected:r.observation.selection.blockIds?.length||0,marked:r.observation.marked.length,caret:r.observation.caret?{offset:r.observation.caret.offset,collapsed:r.observation.caret.collapsed}:null,unobscured:r.observation.unobscured,stable:r.provider.stable,provider:r.provider.exact});const pair={source:signature(source),destination:signature(destination)};if(!contextual)witnesses.set(kind,pair);else{if(JSON.stringify(witnesses.get(kind))!==JSON.stringify(pair))throw Error('CUT_KEYBOARD_CONTEXT_PARITY:'+JSON.stringify({kind,keyboard:witnesses.get(kind),contextual:pair}));console.log('PASS_CUT_KEYBOARD_CONTEXT_PARITY',JSON.stringify({surface,kind,locale,width,height,scale,...pair}));}}
   }
  }
@@ -523,7 +537,7 @@ export async function runOutsideClipboardCamera({run,call,navigate,chord,click,s
  const pair=await run(seedStructuredPair),surface=process.env.CEP_OWNER_ACK_SURFACE||'library',locale=surface==='learn'||surface==='manager'?'ar':'en',scale=surface==='learn'||surface==='manager'?1.25:1,width=surface==='learn'||surface==='quick'?900:1440,height=surface==='learn'||surface==='quick'?800:1000;
  await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
  let noteId=null;if(surface==='library'||surface==='learn')await navigate(surface,pair[surface]);else{if(surface==='manager')await navigate('shell','notes');else await navigate('library',pair.library);noteId=(await run(noteGutterOpen,surface)).id;}
- await run(installFixture,noteId,locale,scale,true);
+ await run(installFixture,noteId,locale,scale,process.env.CEP_CLIPBOARD_RECOVERY_PROFILE==='copy'?'recovery-copy':true);
  if(actionsOnly){
   await run(prepareOutsideCase,'tail',false);await run(startOutsideTravel);await call('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Delete',code:'Delete',windowsVirtualKeyCode:46});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Delete',code:'Delete',windowsVirtualKeyCode:46});console.log('PASS_OUTSIDE_DELETE',JSON.stringify({surface,...await run(finishOutsideTravel,'delete')}));
   await run(prepareOutsideCase,'single',false);await run(prepareOutsidePaste,false);await run(async()=>{const p=window.__semanticCamera,c=p.outside,e=p.editable(c.dest);p.a.clearSelection();e.focus({preventScroll:true});const r=document.createRange();r.selectNodeContents(e);r.collapse(true);getSelection().removeAllRanges();getSelection().addRange(r);await p.frame();c.revision=p.a.workingRevision;});await run(startOutsideTravel);await chord('d');console.log('PASS_OUTSIDE_DUPLICATE',JSON.stringify({surface,...await run(finishOutsideTravel,'duplicate')}));return;

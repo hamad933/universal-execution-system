@@ -1,6 +1,19 @@
 /** A successful transfer and its presentation are independent outcomes.
  * Use only AFTER the canonical mutation/transport has returned successfully.
  * Never retry or abandon a committed transfer because rendering failed. */
+// A preferred text-only import is not an explicit Paste Plain command.
+// Native structural intent must remain intact through an ordinary paste.
+export function structuredClipboardRichMode(mode,preferred,intent,structuralCopy=false){
+ if(mode)return mode==='source';
+ return preferred!==false||!!(intent.nativeMove||intent.markedMove||structuralCopy&&(intent.nativeCopy||intent.markedCopy));
+}
+// Camera preparation must not acquire ownership of the clipboard transfer.
+export function attemptClipboardPresentation(root,work){
+ try{return work();}catch(error){
+  root.dataset.clipboardPresentationPreparationError=String(error?.code||error?.message||error);
+  return null;
+ }
+}
 export function settleClipboardPresentation(root,present){
  try{
    const result=present();
@@ -11,7 +24,7 @@ export function settleClipboardPresentation(root,present){
    }
    if(result===false)throw Error('CLIPBOARD_VIEWPORT_NOT_REVEALED');
    delete root.dataset.clipboardPresentationError;
-   root.dataset.clipboardPresentationReceipt='PRESENTATION_SETTLED';
+   root.dataset.clipboardPresentationReceipt='PRESENTATION_SETTLED';delete root.dataset.clipboardPresentationPreparationError;
    return true;
  }catch(error){
    root.dataset.clipboardPresentationReceipt='PRESENTATION_FAILED';

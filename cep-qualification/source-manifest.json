@@ -1,6 +1,6 @@
 {
-  "commit": "3bd852b21b8bf82c6c402b9b043fd64d7b33e40b",
-  "tree": "3c3979a87df14dbee7fbfd0f1a1360e3127875ce",
+  "commit": "fd7e819841b23275128b928633bf2a0df1697e86",
+  "tree": "edc0eab6a5190ccfb24809a937a30df8a49e9946",
   "files": [
     {
       "path": ".env.example",
@@ -999,8 +999,8 @@
     },
     {
       "path": "dist/foundation/structured/action-surfaces/canonical-block-menu.js",
-      "blob": "60589c1f0c3691d5d1209e341779bd0832922d3b",
-      "size": 18474
+      "blob": "e843c047db0d4108031ff88b49dc3947517ff51d",
+      "size": 18471
     },
     {
       "path": "dist/foundation/structured/action-surfaces/presentation-host.js",
@@ -1049,8 +1049,8 @@
     },
     {
       "path": "dist/foundation/structured/clipboard-intent.js",
-      "blob": "83d749450180aec2aea85dcb59699638b8f6631f",
-      "size": 4624
+      "blob": "b89992d8ddc6e0c290b26f6d18f3e850ef36eede",
+      "size": 5361
     },
     {
       "path": "dist/foundation/structured/clipboard-owner.js",
@@ -1229,8 +1229,8 @@
     },
     {
       "path": "dist/foundation/structured/table-presentation.js",
-      "blob": "3a5525505b52ef4dc622d63dffa50545cf3df2c4",
-      "size": 118383
+      "blob": "078ec38dca5a3b6f7bcf74bfb4fb3f596b65834a",
+      "size": 118570
     },
     {
       "path": "dist/foundation/structured/table-row-window.js",
@@ -1259,8 +1259,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "758f5a02e82888bc8eb0fa6dc3726b49ad58e23d",
-      "size": 157736
+      "blob": "62d00aaea416090c0eb628eb4a6de447670cfe33",
+      "size": 158896
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -3374,8 +3374,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/action-surfaces/canonical-block-menu.ts",
-      "blob": "b762e8f97d10357910c640acd9f82b759b884c46",
-      "size": 18474
+      "blob": "cc0187845be8e34114e5079f0d4da308ee6448a7",
+      "size": 18471
     },
     {
       "path": "stack/native-typescript/foundation/structured/action-surfaces/presentation-host.ts",
@@ -3424,8 +3424,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/clipboard-intent.ts",
-      "blob": "c527cd5f85ee8115ce2ae2e5ac17c3307b7c6367",
-      "size": 4684
+      "blob": "c32f3a6ded92cb51f158722fc27d76e0e4a56c3a",
+      "size": 5421
     },
     {
       "path": "stack/native-typescript/foundation/structured/clipboard-owner.ts",
@@ -3604,8 +3604,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-presentation.ts",
-      "blob": "2dfb145064d0290ea49c42a2d9d352ba02817fa3",
-      "size": 119076
+      "blob": "399b4c3123a3767c352c019ce509fbb42fc07a94",
+      "size": 119263
     },
     {
       "path": "stack/native-typescript/foundation/structured/table-row-window.ts",
@@ -3634,8 +3634,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "b69abdc7d5d817def25c7641e98e3b356ee64e50",
-      "size": 159557
+      "blob": "af9bffcb73fc90a26720c216a61bb565751f808e",
+      "size": 160717
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",

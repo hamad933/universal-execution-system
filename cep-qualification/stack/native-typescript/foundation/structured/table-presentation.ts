@@ -12,7 +12,7 @@ import {downloadLocalFile} from '../global/local-file-download.js';
 import {resolveTableAppearance} from './table-values.js';
 import {openTableSearch} from './table-search.js';
 import {inlinePoint,inlineOffset,inlineText} from './inline-position.js';
-import {readStructuredSystemPaste,settleStructuredPaste,settleClipboardPresentation,structuredPasteMode} from './clipboard-intent.js';
+import {readStructuredSystemPaste,settleStructuredPaste,settleClipboardPresentation,attemptClipboardPresentation,structuredPasteMode} from './clipboard-intent.js';
 import {inspectStructuredClipboardIntent,recoverStructuredClipboardPortable,normalizeStructuredClipboardText} from './clipboard-owner.js';
 import {confirmClipboardAssets,resolvePortableClipboardImages,isStructuredImageFile,loadStructuredImageFile} from './image.js';
 import {readStructuredHTML} from './table-clipboard.js';
@@ -409,7 +409,7 @@ export function bindStructuredTables(root:HTMLElement,{signal,lookup,path,reveal
         if(cut){
           if(!hasStructuredNativeCustody(prepared,receipt)||!receipt.types.includes('text/html'))throw Error('TABLE_NATIVE_CLIPBOARD_UNCONFIRMED');
           if(!valid())throw Error('TABLE_CUT_TARGET_CHANGED');
-          const active=root.ownerDocument.activeElement,cutViewport=captureEditorRenderViewport(root,active),epoch=cutViewport.intentEpoch;
+          const active=root.ownerDocument.activeElement,cutViewport=attemptClipboardPresentation(root,()=>captureEditorRenderViewport(root,active)),epoch=cutViewport?.intentEpoch??viewportIntentEpoch(root.ownerDocument);
           await cellClipboard.owner.completeCellCut(prepared,receipt,{mode:'edit',current:valid});
           settleClipboardPresentation(root,()=>{
             const retainFocus=viewportIntentEpoch(root.ownerDocument)===epoch&&activationFence()&&(active===root.ownerDocument.activeElement||root.ownerDocument.activeElement===root.ownerDocument.body)&&root.contains(active);
@@ -418,7 +418,7 @@ export function bindStructuredTables(root:HTMLElement,{signal,lookup,path,reveal
               selections.set(tableId,{ids:new Set(ids),anchor:state.anchor,active:state.active,kind:state.kind});projectSelection(updated);
               const pos=geometry(fresh).position(state.active),viewport=updated.querySelector(':scope > .structured-table-viewport');
               if(pos&&!domCell(updated,state.active)){viewport?.dispatchEvent(new CustomEvent('structured-table-reveal-row',{detail:{index:pos.row}}));viewport?.dispatchEvent(new CustomEvent('structured-table-reveal-column',{detail:{index:pos.column}}));}
-              const focus=domCell(updated,state.active);focus?.focus({preventScroll:true});if(focus){const contentId=fresh.children?.find(cell=>cell.id===state.active)?.children?.[0]?.id,content=contentId&&focus.querySelector('[data-structured-block-id="'+CSS.escape(contentId)+'"]');return settleEditorBlockPasteViewport(cutViewport,content||focus);}
+              const focus=domCell(updated,state.active);focus?.focus({preventScroll:true});if(focus){const contentId=fresh.children?.find(cell=>cell.id===state.active)?.children?.[0]?.id,content=contentId&&focus.querySelector('[data-structured-block-id="'+CSS.escape(contentId)+'"]');return cutViewport?settleEditorBlockPasteViewport(cutViewport,content||focus):false;}
             }}
             return retainFocus?false:'superseded';
           });
@@ -476,7 +476,7 @@ export function bindStructuredTables(root:HTMLElement,{signal,lookup,path,reveal
         if(portable?.blocks?.length!==1||portable.blocks[0].type!=='table')throw Error('TABLE_NATIVE_FRAGMENT_REQUIRED');
         await confirmClipboardAssets(portable.blocks,{html,document:doc,current:valid});
         if(!valid())throw Error('TABLE_PASTE_TARGET_CHANGED');
-        const pasteViewport=captureEditorRenderViewport(root,doc.activeElement);
+        const pasteViewport=attemptClipboardPresentation(root,()=>captureEditorRenderViewport(root,doc.activeElement));
         const result=await cellClipboard.owner.pasteTableCells(portable,{tableId,cellIds:ids,...(gap?{gap}:{})},{mode:'edit',current:valid,reuseSettledMove:true});
         settleClipboardPresentation(root,()=>{
           const active=doc.activeElement,selection=selections.get(tableId),retainSelection=(!cellViewport||!editorViewportMoved(cellViewport))&&result.presentationCurrent!==false&&cameraEpoch===viewportIntentEpoch(doc)&&activationFence()&&root.isConnected&&!root.closest('[hidden],[inert]')&&(root.contains(active)||active===doc.body)&&selection?.ids.size===ids.length&&ids.every(id=>selection.ids.has(id));
@@ -492,7 +492,7 @@ export function bindStructuredTables(root:HTMLElement,{signal,lookup,path,reveal
               const inserted=contentId&&focus.querySelector<HTMLElement>('[data-structured-block-id="'+CSS.escape(contentId)+'"]');
               // Retain the structural cell selection, but reveal the actual
               // pasted content's leading edge instead of fitting the whole cell.
-              return settleEditorBlockPasteViewport(pasteViewport,inserted||focus,{realizedPort:realized?viewport:null});
+              return pasteViewport?settleEditorBlockPasteViewport(pasteViewport,inserted||focus,{realizedPort:realized?viewport:null}):false;
             }
           }
           return retainSelection?false:'superseded';
