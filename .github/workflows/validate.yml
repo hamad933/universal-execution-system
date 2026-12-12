@@ -4,7 +4,7 @@ on:
     inputs:
       stage:
         type: choice
-        options: [view-parity, spatial-residual, ordered-residual, cross-view-residual, retain-followup]
+        options: [view-parity, spatial-residual, ordered-residual, cross-view-residual, retain-followup, package]
         default: view-parity
       residual_case:
         type: choice
@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   parity:
-    if: github.actor == github.repository_owner && inputs.stage != 'retain-followup'
+    if: github.actor == github.repository_owner && inputs.stage != 'retain-followup' && inputs.stage != 'package'
     runs-on: windows-2025
     timeout-minutes: 16
     strategy:
@@ -94,3 +94,38 @@ jobs:
           git push origin "HEAD:refs/heads/review/cep-exact-spatial-paste-20261213"
           if ($LASTEXITCODE -ne 0) { throw 'NON_FAST_FORWARD_OR_PERMISSION' }
           git rev-parse HEAD
+
+  package:
+    if: github.actor == github.repository_owner && inputs.stage == 'package'
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Package exact published delta
+        shell: pwsh
+        run: |
+          git diff --exit-code 600c1069c5924f9b5fb6939bea707959cd6d5120 HEAD -- cep-qualification
+          if ($LASTEXITCODE -ne 0) { throw 'QUALIFIED_BYTES_CHANGED' }
+          python cep-view-parity-closeout/build-installer.py
+          if ($LASTEXITCODE -ne 0) { throw 'PACKAGE_FAILED' }
+      - name: Rehearse local update with exact original layout and preserved unrelated state
+        shell: powershell
+        run: ./cep-view-parity-closeout/rehearse-installer.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cep-local-view-paste-parity-installer
+          path: ${{ runner.temp }}/cep-view-parity-installer
+          if-no-files-found: error
+          retention-days: 14
