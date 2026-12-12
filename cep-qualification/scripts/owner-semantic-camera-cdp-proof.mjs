@@ -391,10 +391,11 @@ export async function runCutCamera({run,call,navigate,chord,click,seedStructured
  for(const [surface,id,locale,scale,width,height,operations] of cases){
   if(process.env.CEP_CLIPBOARD_RECOVERY_PROFILE==='plain'&&process.env.CEP_OWNER_ACK_SURFACE!=='all'&&surface!==process.env.CEP_OWNER_ACK_SURFACE)continue;
   await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
-  let noteId=null;if(id)await navigate(surface,id);else{if(surface==='sticky'||surface==='quick')await navigate('library',pair.library);if(surface==='manager')await navigate('shell','notes');noteId=(await run(noteGutterOpen,surface)).id;}
+  let noteId=null;if(id)await navigate(surface,id);else{if(surface==='sticky'||surface==='quick')await navigate('library',pair.library);if(surface==='manager'){if(process.env.CEP_CLIPBOARD_RECOVERY_PROFILE==='plain'){await navigate('library',pair.library);await run(async()=>{const f=window.CEPFoundation;await f.preferences.setMany({richPaste:false,clipboardMode:'plain'},'global');f.workspace.applyPreferences();});}await navigate('shell','notes');}noteId=(await run(noteGutterOpen,surface)).id;}
   await run(installFixture,noteId,locale,scale,process.env.CEP_CLIPBOARD_RECOVERY_PROFILE==='plain'?'recovery-plain':true);
   if(process.env.CEP_CLIPBOARD_RECOVERY_PROFILE==='plain'){
    const prefs=await run(()=>{const p=window.__semanticCamera,f=p.f;return {family:f.preferences.context.family,rich:f.preferences.resolve('richPaste',undefined,{...f.preferences.context,family:'structured'}),mode:f.preferences.resolve('clipboardMode',undefined,{...f.preferences.context,family:'structured'})};});
+   if(prefs.rich.preferredValue!==false||prefs.mode.preferredValue!=='plain')throw Error('RECOVERY_PREFERENCE_PRECONDITION:'+JSON.stringify(prefs));
    console.log('CLIPBOARD_RECOVERY_ACTUAL_PREFERENCES',JSON.stringify({surface,...prefs}));
   }
   const witnesses=new Map();
@@ -557,8 +558,9 @@ async function checkClipboardPresentationFault(){
 export async function runOutsideClipboardCamera({run,call,navigate,chord,click,seedStructuredPair,noteGutterOpen,actionsOnly=false}){
  const pair=await run(seedStructuredPair),surface=process.env.CEP_OWNER_ACK_SURFACE||'library',locale=surface==='learn'||surface==='manager'?'ar':'en',scale=surface==='learn'||surface==='manager'?1.25:1,width=surface==='learn'||surface==='quick'?900:1440,height=surface==='learn'||surface==='quick'?800:1000;
  await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
- let noteId=null;if(surface==='library'||surface==='learn')await navigate(surface,pair[surface]);else{if(surface==='manager')await navigate('shell','notes');else await navigate('library',pair.library);noteId=(await run(noteGutterOpen,surface)).id;}
+ let noteId=null;if(surface==='library'||surface==='learn')await navigate(surface,pair[surface]);else{if(surface==='manager'){if(process.env.CEP_CLIPBOARD_RECOVERY_PROFILE==='copy'){await navigate('library',pair.library);await run(async()=>{const f=window.CEPFoundation;await f.preferences.setMany({richPaste:false,clipboardMode:'formatted'},'global');f.workspace.applyPreferences();});}await navigate('shell','notes');}else await navigate('library',pair.library);noteId=(await run(noteGutterOpen,surface)).id;}
  await run(installFixture,noteId,locale,scale,process.env.CEP_CLIPBOARD_RECOVERY_PROFILE==='copy'?'recovery-copy':true);
+ if(process.env.CEP_CLIPBOARD_RECOVERY_PROFILE==='copy'){const prefs=await run(()=>{const f=window.CEPFoundation,c={...f.preferences.context,family:'structured'};return {rich:f.preferences.resolve('richPaste',undefined,c).preferredValue,mode:f.preferences.resolve('clipboardMode',undefined,c).preferredValue};});if(prefs.rich!==false||prefs.mode!=='formatted')throw Error('COPY_RECOVERY_PREFERENCE_PRECONDITION:'+JSON.stringify(prefs));console.log('COPY_RECOVERY_ACTUAL_PREFERENCES',JSON.stringify({surface,...prefs}));}
  if(process.env.CEP_CLIPBOARD_RECOVERY_PROFILE==='fault'){
   const failures=[];
   for(const fault of ['begin','commit','expiry']){

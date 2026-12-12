@@ -166,7 +166,9 @@ export function captureStructuredCutBoundary(adapter,host,roots){
 export function commitStructuredCutBoundary(boundary,adapter){
  if(!boundary)return null;
  const anchor=boundary.anchors.find(item=>adapter.findBlockRef(item.id));
- return commitStructuralViewportMutation(boundary.operation,anchor?.id||null);
+ const committed=commitStructuralViewportMutation(boundary.operation,anchor?.id||null);
+ if(committed)boundary.operation=committed;
+ return committed;
 }
 export function cancelStructuredCutBoundary(boundary){finishStructuralViewportMutation(boundary?.operation);}
 export function settleStructuredCutBoundary(boundary,adapter,host,realize=null){

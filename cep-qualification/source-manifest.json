@@ -1,6 +1,6 @@
 {
-  "commit": "fd7e819841b23275128b928633bf2a0df1697e86",
-  "tree": "edc0eab6a5190ccfb24809a937a30df8a49e9946",
+  "commit": "6c60fe97e2fcd4670c9113d197a347430c56ecba",
+  "tree": "04275f620af28257deae176d82f47bf4465ba89c",
   "files": [
     {
       "path": ".env.example",
@@ -719,8 +719,8 @@
     },
     {
       "path": "dist/foundation/global/viewport-intent.js",
-      "blob": "83da44fe75541cb11443642658b48fba5a7dce12",
-      "size": 36853
+      "blob": "54d56f88faaca694afb7ee0c94aa8c89b4484ef9",
+      "size": 37832
     },
     {
       "path": "dist/foundation/global/workspace-host-kernel.js",
@@ -1269,8 +1269,8 @@
     },
     {
       "path": "dist/foundation/structured/viewport-anchor.js",
-      "blob": "16848e7020575cc42abad81ca8f752695bc11cef",
-      "size": 14465
+      "blob": "c314212a6c60574fdf483f31fa8c94fd6a371242",
+      "size": 14539
     },
     {
       "path": "dist/foundation/timeline/replay-host.js",
@@ -1884,8 +1884,8 @@
     },
     {
       "path": "scripts/owner-semantic-camera-cdp-proof.mjs",
-      "blob": "2a80ac411730ebb01f7aabfba9c863f1b5533b6f",
-      "size": 79170
+      "blob": "ec04ca94e170cf37026778a60359ca2de7b4b49a",
+      "size": 80363
     },
     {
       "path": "scripts/owner-spatial-ack-cdp-proof.mjs",
@@ -3084,8 +3084,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/global/viewport-intent.ts",
-      "blob": "fb865c9dc433feabf3eaf1fbf219ea04d881fede",
-      "size": 36853
+      "blob": "3c07437f90184287cab8ca116ee4a3f5ec34e82e",
+      "size": 37832
     },
     {
       "path": "stack/native-typescript/foundation/global/workspace-host-kernel.ts",
@@ -3649,8 +3649,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/viewport-anchor.ts",
-      "blob": "8a35aeb1948c49b83cfb5e600aa1c7a497f4daa1",
-      "size": 14541
+      "blob": "68c39ed36beb717f30a64cec09c813eca5e2a96f",
+      "size": 14615
     },
     {
       "path": "stack/native-typescript/foundation/timeline/replay-host.ts",

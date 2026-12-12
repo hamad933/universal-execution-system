@@ -42,6 +42,7 @@ export function viewportIntentEpoch(doc){
 // One semantic mutation owns the camera from before commit through projection.
  // Keep the scope on the actual editor host, not the document or a shared outer port.
 const structuralViewportMutations=new WeakMap();
+const latestStructuralViewportMutations=new WeakMap();
 // A newly projected scrollport is a different DOM node. Its native anchor
 // must be leased as well as the surviving exterior ports during settlement.
 export function leaseStructuralViewportAnchor(mutation,node){
@@ -90,6 +91,7 @@ export function beginStructuralViewportMutation(root,adapter,kind,targetId=null)
  const events=new win.AbortController();
  const mutation={root,adapter,kind,targetId,originId:targetId,epoch,documentId:tx.documentId,activation:adapter.transactionOwner.activeDocumentGeneration,beforeRevision:tx.workingRevision,revision:null,expires:win.performance.now()+1800,beforeTable,beforeSourceClipped,beforePorts,events,restoreAnchors,timer:0};
  structuralViewportMutations.set(root,mutation);
+ latestStructuralViewportMutations.set(root,mutation);
  const cancel=event=>{if(event.isTrusted)finishStructuralViewportMutation(mutation);};
  for(const type of ['pointerdown','wheel','touchstart','keydown','beforeinput'])doc.addEventListener(type,cancel,{capture:true,passive:true,signal:events.signal});
  mutation.timer=win.setTimeout(()=>expireStructuralViewportMutation(mutation),1800);
@@ -131,6 +133,16 @@ export function activeStructuralViewportMutation(node){
  return m;
 }
 export function commitStructuralViewportMutation(mutation,targetId){
+ // A slow, admitted clipboard write may outlive its provisional camera lease.
+ // Renew only that exact expired precommit intent, not a cancelled or newer one.
+ // This is presentation only: the caller has already committed content once.
+ if(mutation?.expired&&mutation.revision===null&&['paste','cut'].includes(mutation.kind)){
+   const {root,adapter,kind,originId}=mutation;
+   if(latestStructuralViewportMutations.get(root)!==mutation||structuralViewportMutations.has(root)||!root.isConnected||root.closest('[hidden],[inert]')||adapter.readOnly||viewportIntentEpoch(root.ownerDocument)!==mutation.epoch)return null;
+   const tx=adapter.transactionDescriptor();
+   if(tx.documentId!==mutation.documentId||adapter.transactionOwner.activeDocumentGeneration!==mutation.activation)return null;
+   mutation=beginStructuralViewportMutation(root,adapter,kind,originId);
+ }
  if(!mutation||structuralViewportMutations.get(mutation.root)!==mutation||viewportIntentEpoch(mutation.root.ownerDocument)!==mutation.epoch)return null;
  const tx=mutation.adapter.transactionDescriptor();
  if(tx.documentId!==mutation.documentId||mutation.adapter.transactionOwner.activeDocumentGeneration!==mutation.activation){finishStructuralViewportMutation(mutation);return null;}
