@@ -1234,8 +1234,8 @@
     },
     {
       "path": "dist/foundation/structured/table-row-window.js",
-      "blob": "9a90e0d35a69da38ecbb6c0e31644167015817e4",
-      "size": 15181
+      "blob": "34320a35596cddb16a7eabd4f95263828fb2672a",
+      "size": 15322
     },
     {
       "path": "dist/foundation/structured/table-search.js",
@@ -4287,7 +4287,7 @@
   },
   "structuralMutationCandidate": {
     "privateBase": "9a1f8cbb7515b4b44e177d9993a1a50a3b9745cb",
-    "privateCandidate": "e2c3c1078239dfd67f398598bc8e9e6ac54a0438",
+    "privateCandidate": "bee33f8e53d9e13eaba0ff5ff0b129518c353939",
     "scope": "Canonical path retention and explicit realization outcomes; native cross-cell neutral edge and column/combined row-column qualification.",
     "changedProductPaths": [
       "stack/native-typescript/foundation/global/viewport-intent.ts",

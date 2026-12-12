@@ -183,7 +183,7 @@ export function restoreStructuredTableScroll(root           ,positions          
 
 /** Reveal every table-cell scope along one canonical block trail. The DOM
  * contains only visible rows, so it cannot determine the target's logical index. */
-export function resolveStructuredTablePath(root,path,revealToggle){
+export function resolveStructuredTablePath(root           ,path                  ,revealToggle                                  ){
   const terminal=path?.at(-1);
   if(!terminal)return {status:'failed',reason:'missing-canonical-path'};
   const mutation=activeStructuralViewportMutation(root),pending=reason=>({status:mutation?'pending':'failed',reason});
@@ -194,13 +194,13 @@ export function resolveStructuredTablePath(root,path,revealToggle){
       else if(table.open===false)return {status:'ineligible',reason:'collapsed-toggle'};
     }
     if(!table.table||!cell.cell)continue;
-    const host=root.querySelector('[data-structured-table="'+CSS.escape(table.id)+'"]');
+    const host=root.querySelector             ('[data-structured-table="'+CSS.escape(table.id)+'"]');
     if(!host)return pending('table-not-mounted');
     if(host.closest('[hidden],[inert]'))return {status:'ineligible',reason:'hidden-table'};
     const cellScope=()=>Array.from(host.querySelectorAll('[data-table-cell-scope="'+CSS.escape(cell.id)+'"]')).find(node=>node.closest('[data-structured-table]')===host&&!node.closest('[hidden],[inert]')&&node.getClientRects().length>0);
     if(cellScope())continue;
-    const row=table.table.rows.findIndex(item=>item.id===cell.cell.rowId);
-    const column=table.table.columns.findIndex(item=>item.id===cell.cell.columnId);
+    const row=table.table.rows.findIndex(item=>item.id===cell.cell .rowId);
+    const column=table.table.columns.findIndex(item=>item.id===cell.cell .columnId);
     if(row<0||column<0)return {status:'failed',reason:'invalid-cell-coordinate'};
     const viewport=host.querySelector(':scope > .structured-table-viewport');
     if(!viewport)return pending('viewport-not-mounted');
@@ -215,6 +215,6 @@ export function resolveStructuredTablePath(root,path,revealToggle){
   if(!target.getClientRects().length)return pending('target-has-no-layout');
   return {status:'mounted',target};
 }
-export function revealStructuredTablePath(root,path,revealToggle){
+export function revealStructuredTablePath(root           ,path                  ,revealToggle                                  ){
   return resolveStructuredTablePath(root,path,revealToggle).status==='mounted';
 }
