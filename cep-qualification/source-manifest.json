@@ -1,6 +1,6 @@
 {
-  "commit": "cb3cbd2f88212fd78ca3a4e4a6fad2b12c5029bf",
-  "tree": "2043ff0a7c64dd2ee0e0363303bb826fed5a17d2",
+  "commit": "3478e84aab48edc8df8492ed941f86277f40df2b",
+  "tree": "7b05f386fb24d34adc3d222020750b681127087b",
   "files": [
     {
       "path": ".gitattributes",
@@ -1324,8 +1324,8 @@
     },
     {
       "path": "dist/model-tests.js",
-      "blob": "925555a9e0276da925e224f512f9350dae43d240",
-      "size": 175212
+      "blob": "fccba597024fdca044324224278eb326dab654f1",
+      "size": 177122
     },
     {
       "path": "dist/startup.js",
@@ -3759,8 +3759,8 @@
     },
     {
       "path": "stack/native-typescript/model-tests.ts",
-      "blob": "6dc061528333f88d5de24f6b9218a6c28618784d",
-      "size": 175212
+      "blob": "77c6245d077131664a277ff41b7db4a86ec60bc0",
+      "size": 177122
     },
     {
       "path": "stack/native-typescript/startup.ts",
