@@ -1,13 +1,17 @@
-name: CEP Event229 exact native V5 qualification
+name: CEP Event229 exact native V5 independent Windows proofs
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  native-v5:
+  qualification:
     if: github.actor == github.repository_owner
+    strategy:
+      fail-fast: false
+      matrix:
+        phase: [model, conpty, provider, browser]
     runs-on: windows-2025
-    timeout-minutes: 18
+    timeout-minutes: 7
     steps:
       - shell: pwsh
         run: git config --global core.autocrlf false
@@ -18,7 +22,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Exact Event229 source and dependencies
+      - name: Reuse exact Event229 generated source; install runner dependencies
         shell: pwsh
         working-directory: cep-qualification
         run: |
@@ -26,38 +30,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm ci --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Deterministic runtime build
+      - name: Independent affected-owner proof
+        timeout-minutes: 4
         shell: pwsh
         working-directory: cep-qualification
         run: |
-          node tools/build-runtime.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node verify-event229-source.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Scoped group model and Windows ConPTY transport
-        shell: pwsh
-        working-directory: cep-qualification
-        run: |
-          node ues-event229-native-proof.mjs model
-          $model = $LASTEXITCODE
-          node ues-event229-native-proof.mjs conpty
-          $pty = $LASTEXITCODE
-          if ($model -ne 0 -or $pty -ne 0) { exit 1 }
-      - name: Official provider migration and actual native API
-        if: success() || failure()
-        shell: pwsh
-        working-directory: cep-qualification
-        run: |
-          node verify-event229-source.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node ues-event229-native-proof.mjs provider
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Actual Windows Chrome mounted appliance catalog
-        if: success() || failure()
-        shell: pwsh
-        working-directory: cep-qualification
-        run: |
-          node verify-event229-source.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node ues-event229-native-proof.mjs browser
+          node ues-event229-native-proof.mjs ${{ matrix.phase }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

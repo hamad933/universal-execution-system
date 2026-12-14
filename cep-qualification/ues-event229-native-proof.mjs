@@ -111,5 +111,10 @@ async function browser(){
   assert(visible.rect);pass('HEADED_CHROME_CATALOG',{visible,exceptions:errors.slice(0,5),scope:'configuration toolbar to provider write/readback'});
  }finally{ws.close();await stop(proc);}
 }
-try{if(phase==='model')group();else if(phase==='conpty')await conpty();else if(phase==='provider')await migrateAndApi();else if(phase==='browser')await browser();else throw Error('UNKNOWN_PHASE');}
-finally{for(const c of children.reverse())await stop(c);try{rmSync(root,{recursive:true,force:true,maxRetries:3,retryDelay:300});}catch(e){console.log('ISOLATED_TEMP_CLEANUP',e.code);}}
+const watchdog=setTimeout(()=>{console.error('EVENT229_PHASE_HARD_TIMEOUT',phase);for(const c of children)try{c.kill()}catch{};process.exit(124)},phase==='browser'?150000:phase==='provider'?120000:50000);
+try{
+  if(phase==='model')group();else if(phase==='conpty')await conpty();else if(phase==='provider')await migrateAndApi();else if(phase==='browser')await browser();else throw Error('UNKNOWN_PHASE');
+  for(const c of children.reverse())await stop(c);
+  try{rmSync(root,{recursive:true,force:true,maxRetries:3,retryDelay:300});}catch(e){console.log('ISOLATED_TEMP_CLEANUP',e.code);}
+  clearTimeout(watchdog);process.exit(0);
+}catch(e){console.error('EVENT229_PHASE_FAILED',phase,e.stack||String(e));for(const c of children)try{c.kill()}catch{};clearTimeout(watchdog);process.exit(1);}
