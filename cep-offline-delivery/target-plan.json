@@ -1,0 +1,982 @@
+{
+  "format": "cep.offline-target-bundle.v1",
+  "baselineMain": "ce713491b5ccbde7b4e10ad79e84b86ca27346df",
+  "targetMain": "3478e84aab48edc8df8492ed941f86277f40df2b",
+  "targetTree": "7b05f386fb24d34adc3d222020750b681127087b",
+  "targetLight": "af377abdefe6509d736922d7103ed84c6e2dfe2a",
+  "qualificationRun": 49197133783,
+  "productQualificationRuns": [
+    49192999830,
+    49193806320,
+    49194088662
+  ],
+  "sourceStage": "377d0f137f2e3a2a78659f1335922d2a7c164689",
+  "files": [
+    {
+      "path": "dist/adapters/related-context-navigation.js",
+      "baseBlob": "87c11546b8e45865caf279b054384411db92479c",
+      "baseBytes": 3239,
+      "targetBlob": "234dbd7a20e55ae4242c6df7e55f9823ac84b381",
+      "targetBytes": 4315
+    },
+    {
+      "path": "dist/adapters/runs/authored-input.js",
+      "baseBlob": "4327c493960676ce7fcb37c27f1abe980b1c42fb",
+      "baseBytes": 3142,
+      "targetBlob": "65c36edfefae3434839e8f139205c16794cd735e",
+      "targetBytes": 6477
+    },
+    {
+      "path": "dist/adapters/simulation.js",
+      "baseBlob": "50add27b43c6fe2a43e6af5a2f6d93564b1c84e4",
+      "baseBytes": 6669,
+      "targetBlob": "2176156b424276d65e969e9e739c5ff39ed44bb1",
+      "targetBytes": 13692
+    },
+    {
+      "path": "dist/adapters/w03-runs.js",
+      "baseBlob": "6a0025843999c48f6d287b04166e8b44a319d219",
+      "baseBytes": 35137,
+      "targetBlob": "60b0a8699afa1580ff55643f11eb459243206a81",
+      "targetBytes": 35363
+    },
+    {
+      "path": "dist/adapters/windows-terminal-runtime.js",
+      "baseBlob": "ef2b3290828f7a64e84926e571a8f21d6fb07baf",
+      "baseBytes": 10701,
+      "targetBlob": "eae83cc0b785f67e8df443864c0fd8c7116e29d1",
+      "targetBytes": 12722
+    },
+    {
+      "path": "dist/foundation/accepted-runtime.js",
+      "baseBlob": "e4c84cf03f89622f5e4531ced63a2df4a0867496",
+      "baseBytes": 368608,
+      "targetBlob": "36fa2215919bf5bf4fe5b7c3eb5f6d8d0bfec456",
+      "targetBytes": 366976
+    },
+    {
+      "path": "dist/foundation/contracts/platform-window-capability.js",
+      "baseBlob": "13aea75b56717d217ee711d1207e884ca3c0fe14",
+      "baseBytes": 20440,
+      "targetBlob": "6d6e78d099209be91929d6419a28bf50c7f8300e",
+      "targetBytes": 20555
+    },
+    {
+      "path": "dist/foundation/extensions.css",
+      "baseBlob": "8deac78b02bffdb244dd920d76b4559131344b2d",
+      "baseBytes": 119196,
+      "targetBlob": "accf0e8a7fff62acccf6d58bb31e3367b1d0b43d",
+      "targetBytes": 120492
+    },
+    {
+      "path": "dist/foundation/global/bottom-shelf.js",
+      "baseBlob": "c764f8025c5885638d7a56088e7963c401bb80f1",
+      "baseBytes": 26949,
+      "targetBlob": "ce0eb11455c104791b9e4f5b9a680c4054b3ad0b",
+      "targetBytes": 27128
+    },
+    {
+      "path": "dist/foundation/global/contextual-completion.js",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "f24fe6cd4a5ff269498cb79413dc279a572a04b0",
+      "targetBytes": 8134
+    },
+    {
+      "path": "dist/foundation/global/system-clipboard.js",
+      "baseBlob": "1aa35b3300ca5bdca6dd518e2c83edfd014778e9",
+      "baseBytes": 15698,
+      "targetBlob": "3f4964ba3479ce5576c8ec4ddb127f228f8e5377",
+      "targetBytes": 16914
+    },
+    {
+      "path": "dist/foundation/notes/catalog.js",
+      "baseBlob": "3387ddfa0af4c8bb34fac05a506dc223b7a4754e",
+      "baseBytes": 111044,
+      "targetBlob": "fc2de72adbc502a1cfef18852e9513f3a841e231",
+      "targetBytes": 114089
+    },
+    {
+      "path": "dist/foundation/notes/transfer-picker.js",
+      "baseBlob": "6d6061d4be4595ace424268c0b24197ed1c13f7e",
+      "baseBytes": 13977,
+      "targetBlob": "528cc6694ba806f66a4089da8e6f440f400a37e0",
+      "targetBytes": 14094
+    },
+    {
+      "path": "dist/foundation/operational/container-session-route.js",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "77436cd0a8e82e0124b80ba7ce100cf7339072fe",
+      "targetBytes": 2111
+    },
+    {
+      "path": "dist/foundation/operational/native-terminal-projection.js",
+      "baseBlob": "7090d9ed5887fe210eec24bed1021beb45047e05",
+      "baseBytes": 10481,
+      "targetBlob": "12307b11d396397e5a01857865cebda2c1045759",
+      "targetBytes": 15896
+    },
+    {
+      "path": "dist/foundation/operational/node-session-route.js",
+      "baseBlob": "2d63c55b003a971ec69a073beeeea0ce5a002e08",
+      "baseBytes": 35787,
+      "targetBlob": "aaa4bae5898fff7ddaafac4af0a340a6cd0160ac",
+      "targetBytes": 38614
+    },
+    {
+      "path": "dist/foundation/operational/powershell-caret-input.js",
+      "baseBlob": "47315d08234887f699ce61713ec397ccd45a3a05",
+      "baseBytes": 1202,
+      "targetBlob": "ca87dd3811bdb0424ff44b5d884a5a7e231cd5ad",
+      "targetBytes": 1239
+    },
+    {
+      "path": "dist/foundation/operational/session-router.js",
+      "baseBlob": "138e1aa3775ce54350131aa759cbd1cc31967b44",
+      "baseBytes": 12675,
+      "targetBlob": "24ad0a9d88e26a0a3e2092034d6c113480462f30",
+      "targetBytes": 31724
+    },
+    {
+      "path": "dist/foundation/operational/terminal-clipboard.js",
+      "baseBlob": "814b9c2dabd8edb57adeac462b72fe1af0cb5090",
+      "baseBytes": 8000,
+      "targetBlob": "43fc303ed7d2054e507c31f445490ebe7b80a317",
+      "targetBytes": 10463
+    },
+    {
+      "path": "dist/foundation/operational/terminal-host.js",
+      "baseBlob": "1d3072186bd7bb7dd80b46d201adaf175ec30033",
+      "baseBytes": 34139,
+      "targetBlob": "233e4387cc7eff3203c37feb0dfbc1c46766c19b",
+      "targetBytes": 35568
+    },
+    {
+      "path": "dist/foundation/operational/xterm-renderer.js",
+      "baseBlob": "76933b76d94da10ed75726507fb4a42a2f5bf1b9",
+      "baseBytes": 45744,
+      "targetBlob": "35f301ea0c9b445f9d2568bd168a98fe6d4935ce",
+      "targetBytes": 54823
+    },
+    {
+      "path": "dist/foundation/spatial/contextual-tools.js",
+      "baseBlob": "e6c2e1d07eb0545cdb7e163c83af117c0e71d26e",
+      "baseBytes": 101322,
+      "targetBlob": "d9bdf30cabc1834a722d1196a6a49b4b5c00a2aa",
+      "targetBytes": 103803
+    },
+    {
+      "path": "dist/foundation/spatial/navigator.js",
+      "baseBlob": "70bfb69c7578b88fe570a1dece339128aad6fabc",
+      "baseBytes": 29113,
+      "targetBlob": "ad49df307189df8abb7a28b674499b389a050c9c",
+      "targetBytes": 29803
+    },
+    {
+      "path": "dist/foundation/structured.js",
+      "baseBlob": "5ce5b9ccb957df10210b88c7181171e672e8bde0",
+      "baseBytes": 114402,
+      "targetBlob": "902e20e8bdf74915e7831d2358c5a67fe1a5c8b0",
+      "targetBytes": 115141
+    },
+    {
+      "path": "dist/foundation/structured/clipboard-intent.js",
+      "baseBlob": "b89992d8ddc6e0c290b26f6d18f3e850ef36eede",
+      "baseBytes": 5361,
+      "targetBlob": "4f63fab841486bbbb5953984aef6bcde22d97f80",
+      "targetBytes": 6381
+    },
+    {
+      "path": "dist/foundation/structured/code-block.js",
+      "baseBlob": "f77d0ca998308f5f5c52dcb87f94b2d2cb2824e1",
+      "baseBytes": 38947,
+      "targetBlob": "021aa5debef56a43c5c109d789c44777cb896f5d",
+      "targetBytes": 41910
+    },
+    {
+      "path": "dist/foundation/structured/inline-position.js",
+      "baseBlob": "dd3a498745d497e364c9d1fde6eda02ca17a0a8a",
+      "baseBytes": 2888,
+      "targetBlob": "212d0763a451a960d7da84cfc6abda799d2597a7",
+      "targetBytes": 4696
+    },
+    {
+      "path": "dist/foundation/structured/input-keymap.js",
+      "baseBlob": "ba12f7815a31967c3645a4a6bb6a88c123b8e7c2",
+      "baseBytes": 23502,
+      "targetBlob": "2e66ffdbb33cafd177a976b4bb8b450c7e4d340a",
+      "targetBytes": 25501
+    },
+    {
+      "path": "dist/foundation/structured/markdown-clipboard.js",
+      "baseBlob": "8e9924ea011db728c3c1a0d5105f55e5ae977133",
+      "baseBytes": 14465,
+      "targetBlob": "2bca7c6eb21c80de2034360333283dd21864d110",
+      "targetBytes": 15200
+    },
+    {
+      "path": "dist/foundation/structured/markdown-content.js",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "15a71828005a03ab3d825220cc79d393fa2bdc5a",
+      "targetBytes": 1901
+    },
+    {
+      "path": "dist/foundation/structured/math-presentation.js",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "2efc206793bde8a34d2aa0407095cd78ca786710",
+      "targetBytes": 1362
+    },
+    {
+      "path": "dist/foundation/structured/organization-tree.js",
+      "baseBlob": "0613647cf7342a1692397f1b788197f09fe35a69",
+      "baseBytes": 49681,
+      "targetBlob": "69da47d351108709d25b1980af07b0dc281c82ab",
+      "targetBytes": 50851
+    },
+    {
+      "path": "dist/foundation/structured/outline-descriptor.js",
+      "baseBlob": "4ead39138d9bd6607dff3b793acbc39261de02b8",
+      "baseBytes": 18451,
+      "targetBlob": "84c53bbd22a7053afae012ffd31b7a05d0991987",
+      "targetBytes": 18538
+    },
+    {
+      "path": "dist/foundation/structured/presentation-bridge.js",
+      "baseBlob": "8bdc7f2e4c67c17ad591b9268dbfecade113aeb2",
+      "baseBytes": 62110,
+      "targetBlob": "c244da9c04093f48d5430f3849803664dd094f58",
+      "targetBytes": 62697
+    },
+    {
+      "path": "dist/foundation/structured/reference-route.js",
+      "baseBlob": "9f09a319c09708924403606cc9a8fbc74c9cc604",
+      "baseBytes": 18289,
+      "targetBlob": "c43af6d3247229150051204d16b4163df9b5b6f5",
+      "targetBytes": 20049
+    },
+    {
+      "path": "dist/foundation/structured/rich-content.js",
+      "baseBlob": "4d8e5cebd33bcff2eab6e081b3c9731d3cbb1870",
+      "baseBytes": 27961,
+      "targetBlob": "8d311ed64be3bf9b2db83e3e050e548d1140bc3e",
+      "targetBytes": 29053
+    },
+    {
+      "path": "dist/foundation/structured/sanitization-policy.js",
+      "baseBlob": "208d24de44dca398c98bdfde74111c8a3aee5a9d",
+      "baseBytes": 12001,
+      "targetBlob": "ebb1aafaed61d88ce938e37bafa85d69296d928d",
+      "targetBytes": 12123
+    },
+    {
+      "path": "dist/foundation/structured/schema-validation.js",
+      "baseBlob": "ad89b12640bcf5406ddf6cd7b941871bbeb6f482",
+      "baseBytes": 5476,
+      "targetBlob": "d49ca2886e6c67b97d54f9442707b93e94b750c3",
+      "targetBytes": 5711
+    },
+    {
+      "path": "dist/foundation/structured/shorthand.js",
+      "baseBlob": "5815a9fcef849fec2f8c028acbf7bf86126a1eb3",
+      "baseBytes": 1395,
+      "targetBlob": "c8e4f79468c9a4ffed0a4a8a7015e529b00186b8",
+      "targetBytes": 2985
+    },
+    {
+      "path": "dist/foundation/structured/surface-host.js",
+      "baseBlob": "cb912b6359ff46455a313415606648ecc321d8dc",
+      "baseBytes": 68317,
+      "targetBlob": "ba39bb4e05d9bf9fdbbfabfcae2c1091cbc19fff",
+      "targetBytes": 67933
+    },
+    {
+      "path": "dist/foundation/structured/table-clipboard.js",
+      "baseBlob": "51f88691ddd69315329871ffd0b017b3649fbc18",
+      "baseBytes": 26222,
+      "targetBlob": "121ebe49bbf72006c73750d6a3ac2a12284cd56b",
+      "targetBytes": 28603
+    },
+    {
+      "path": "dist/foundation/structured/table-presentation.js",
+      "baseBlob": "078ec38dca5a3b6f7bcf74bfb4fb3f596b65834a",
+      "baseBytes": 118570,
+      "targetBlob": "f1e915879b2189355e87c1ce0ca34c75cdd76838",
+      "targetBytes": 119511
+    },
+    {
+      "path": "dist/foundation/structured/table-row-window.js",
+      "baseBlob": "b4f8a12d561484e80330e4c481f5a18374acf973",
+      "baseBytes": 16375,
+      "targetBlob": "568a089e3923857c617bef982c1ede7a94f33d5d",
+      "targetBytes": 17112
+    },
+    {
+      "path": "dist/foundation/structured/table.js",
+      "baseBlob": "d916205fe154bca6a17b45f52bd6a67936539791",
+      "baseBytes": 49181,
+      "targetBlob": "1deefb1197ca66729f3384b1b32e8b8353211a39",
+      "targetBytes": 49183
+    },
+    {
+      "path": "dist/foundation/structured/unified-editor.js",
+      "baseBlob": "62d00aaea416090c0eb628eb4a6de447670cfe33",
+      "baseBytes": 158896,
+      "targetBlob": "1b40ac7b01454055456472ddb01894fb535320d1",
+      "targetBytes": 165626
+    },
+    {
+      "path": "dist/foundation/structured/vendor/prism-grammar.js",
+      "baseBlob": "239dbe925ecb9a8b8896eac05cb9888e9c4d6062",
+      "baseBytes": 89529,
+      "targetBlob": "943f13473b96adeee39c2322ecebf5a1d0278517",
+      "targetBytes": 180678
+    },
+    {
+      "path": "dist/foundation/wave3-assembly.js",
+      "baseBlob": "1a4619244a96f6273423d025bdc5640f328ba1e0",
+      "baseBytes": 25165,
+      "targetBlob": "00a58f05454b9a25cb1509d0634258e49681b4b2",
+      "targetBytes": 25735
+    },
+    {
+      "path": "dist/foundation/workspace.js",
+      "baseBlob": "3e536c10c702ccc06142cd180a75b5c7c9b447b2",
+      "baseBytes": 57490,
+      "targetBlob": "72a28af312a782fa96ed8f3f20602a1beffa190d",
+      "targetBytes": 58605
+    },
+    {
+      "path": "dist/main.js",
+      "baseBlob": "ad4e2684eb4cd7609c53cb7feb2c3aba26fb751a",
+      "baseBytes": 107818,
+      "targetBlob": "3de48bbf878373c6cdb957c6e60ba6b16416bb54",
+      "targetBytes": 112414
+    },
+    {
+      "path": "dist/model-tests.js",
+      "baseBlob": "d1a18b36e0457bb01069a25e7eadfd2c3e3fa6af",
+      "baseBytes": 175495,
+      "targetBlob": "fccba597024fdca044324224278eb326dab654f1",
+      "targetBytes": 177122
+    },
+    {
+      "path": "dist/surfaces/enterprise/presentation.js",
+      "baseBlob": "d518312be45f7540aa900843f9023f969b01f9a6",
+      "baseBytes": 77162,
+      "targetBlob": "0b5c46cf8a6454959c62159efdc6f4164154253f",
+      "targetBytes": 77518
+    },
+    {
+      "path": "dist/surfaces/labs/board.js",
+      "baseBlob": "073cd7399e27f8ced6da030b69d7eb7d5932ee8a",
+      "baseBytes": 49722,
+      "targetBlob": "8ad7045f1feea17a1b66794f09505378d7a41a7c",
+      "targetBytes": 49037
+    },
+    {
+      "path": "dist/surfaces/labs/context.js",
+      "baseBlob": "9d9f2a04fd6ad6ff941233704521d8cd6ed66c8d",
+      "baseBytes": 13225,
+      "targetBlob": "2815642dd6c0dc61fc3dd644303cdd00e732c540",
+      "targetBytes": 13517
+    },
+    {
+      "path": "dist/surfaces/learn/composition.js",
+      "baseBlob": "168703b5437f0f6ddaa68cb28285079499cf3df6",
+      "baseBytes": 43659,
+      "targetBlob": "232fe003848f58649313effb45f7c505b313cea0",
+      "targetBytes": 44595
+    },
+    {
+      "path": "dist/surfaces/scenarios/catalog.js",
+      "baseBlob": "2574d5b2223c435946c81c693e8936333e92786b",
+      "baseBytes": 4391,
+      "targetBlob": "f08c4898d84fedd4ff752353d862041f20ab5bec",
+      "targetBytes": 5392
+    },
+    {
+      "path": "dist/surfaces/scenarios/inspector.js",
+      "baseBlob": "30eb2603585ab8a08f7eb9ecff012db0c46327b6",
+      "baseBytes": 11642,
+      "targetBlob": "c981303296e87f56abf59a9e0fc371373a4383c1",
+      "targetBytes": 11739
+    },
+    {
+      "path": "dist/surfaces/scenarios/presentation.js",
+      "baseBlob": "15d17f31d7f2b93321a848745366122ffecb2944",
+      "baseBytes": 95396,
+      "targetBlob": "f068fb075bbd3ab4ceef6186d6bd04aff164f7d8",
+      "targetBytes": 94534
+    },
+    {
+      "path": "dist/surfaces/visualize/surface.js",
+      "baseBlob": "43e178f99053dbac552a24d36c0e677aa78b893f",
+      "baseBytes": 176721,
+      "targetBlob": "d930c7aebb542a30d456a2413d28b56defa1e69d",
+      "targetBytes": 176011
+    },
+    {
+      "path": "dist/vendor/katex/LICENSE",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "37c6433e3bedca7a97e08fe35d98582a5f7bac0c",
+      "targetBytes": 1107
+    },
+    {
+      "path": "dist/vendor/katex/katex.min.mjs",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "f59062a93d6fdb5c2e1059c5161746102f105e51",
+      "targetBytes": 276701
+    },
+    {
+      "path": "stack/local-runtime/local-client-boundary.mjs",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "d9d0d78bb2a040af6904fc0eb9a9a6b9a163c65f",
+      "targetBytes": 600
+    },
+    {
+      "path": "stack/local-runtime/persistence/native-knowledge-admission.mjs",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "393098e5224448c712ad3520208d9fc86f7da5bc",
+      "targetBytes": 12587
+    },
+    {
+      "path": "stack/local-runtime/persistence/native-knowledge-domain-admission.mjs",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "07e135ed8aba1359d71d6e6568e87667687721f4",
+      "targetBytes": 15509
+    },
+    {
+      "path": "stack/local-runtime/persistence/sqlite-persistence-provider.mjs",
+      "baseBlob": "1e97f6d663b757cb4807951a8be56f042dfecdf3",
+      "baseBytes": 97125,
+      "targetBlob": "a99085fe81ae3cb238f07f7e7fa8d773884414bc",
+      "targetBytes": 98249
+    },
+    {
+      "path": "stack/local-runtime/server.mjs",
+      "baseBlob": "999faa5e381e511b3532a46e91aadf07cd44d615",
+      "baseBytes": 45558,
+      "targetBlob": "970a70a314dbf0f92fbdd700ecf47b88d3225cfe",
+      "targetBytes": 50753
+    },
+    {
+      "path": "stack/local-runtime/terminal/bash-readline-profile.mjs",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "4862877129496b577d37bd9e2bff5b62ace3f9a2",
+      "targetBytes": 2134
+    },
+    {
+      "path": "stack/local-runtime/terminal/conpty-terminal-manager.mjs",
+      "baseBlob": "04b94220f60511e11d2b159023f86265552e7731",
+      "baseBytes": 12255,
+      "targetBlob": "132b207be936983297984ec11ad30ac863f18877",
+      "targetBytes": 15450
+    },
+    {
+      "path": "stack/local-runtime/terminal/docker-exec-transport.mjs",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "3ec3a47a215645651d208a8761412aed3d20b185",
+      "targetBytes": 4405
+    },
+    {
+      "path": "stack/local-runtime/terminal/docker-terminal-target.mjs",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "ac1e94d65c9fb929cc2dcd26e32b5c0fb6077e48",
+      "targetBytes": 7869
+    },
+    {
+      "path": "stack/local-runtime/terminal/powershell-readline-profile.mjs",
+      "baseBlob": "3a2286c8388ee166174c8da158f6b08344bd7497",
+      "baseBytes": 3551,
+      "targetBlob": "e14e8d3c89b174638afa6ad6f124735615d9c41f",
+      "targetBytes": 4881
+    },
+    {
+      "path": "stack/native-typescript/adapters/related-context-navigation.ts",
+      "baseBlob": "87c11546b8e45865caf279b054384411db92479c",
+      "baseBytes": 3239,
+      "targetBlob": "234dbd7a20e55ae4242c6df7e55f9823ac84b381",
+      "targetBytes": 4315
+    },
+    {
+      "path": "stack/native-typescript/adapters/runs/authored-input.ts",
+      "baseBlob": "9e1e0f4f18552de073bc2dd167ce41e70f6a17e1",
+      "baseBytes": 3142,
+      "targetBlob": "d24bbf0d3497056a5a3f40995cff2cc597cb728c",
+      "targetBytes": 6477
+    },
+    {
+      "path": "stack/native-typescript/adapters/simulation.ts",
+      "baseBlob": "bea3a813334e9e4de662fbc6269f6cdd43eb5a01",
+      "baseBytes": 8065,
+      "targetBlob": "61ea7cdec8c8f106292a6c86c213312c78f0f42b",
+      "targetBytes": 15670
+    },
+    {
+      "path": "stack/native-typescript/adapters/w03-runs.ts",
+      "baseBlob": "a398a6370988442bbca4260824ce704ff6d02012",
+      "baseBytes": 37365,
+      "targetBlob": "d5ec264faa263a1ba545c4c43867f4b9c14c257f",
+      "targetBytes": 37591
+    },
+    {
+      "path": "stack/native-typescript/adapters/windows-terminal-runtime.ts",
+      "baseBlob": "b88a71753326d15fd5beba9493544e6fb3f39910",
+      "baseBytes": 11387,
+      "targetBlob": "aba2e47f71f3249ac94787b505cf9f60dda16563",
+      "targetBytes": 13408
+    },
+    {
+      "path": "stack/native-typescript/foundation/accepted-runtime.ts",
+      "baseBlob": "88726d28375be91716187153a24664caab5fa3f7",
+      "baseBytes": 371305,
+      "targetBlob": "8d57b4c00d07066699b511b20c6296ac033450d4",
+      "targetBytes": 369673
+    },
+    {
+      "path": "stack/native-typescript/foundation/contracts/platform-window-capability.ts",
+      "baseBlob": "420fb63c6caad2de1ad83cc533824f5aa948e4df",
+      "baseBytes": 22012,
+      "targetBlob": "4d6a3e91d2f723a4fb069b06289de8915acac232",
+      "targetBytes": 22127
+    },
+    {
+      "path": "stack/native-typescript/foundation/extensions.css",
+      "baseBlob": "8deac78b02bffdb244dd920d76b4559131344b2d",
+      "baseBytes": 119196,
+      "targetBlob": "accf0e8a7fff62acccf6d58bb31e3367b1d0b43d",
+      "targetBytes": 120492
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/bottom-shelf.ts",
+      "baseBlob": "a674ce6e4fc17886a3c887942a8fd16e3ce16488",
+      "baseBytes": 27588,
+      "targetBlob": "7b12d6fb81b589df76eff89524fe880e090e4187",
+      "targetBytes": 27767
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/contextual-completion.ts",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "1f961acd6839b688e39becaab79f0295a41ca54d",
+      "targetBytes": 8688
+    },
+    {
+      "path": "stack/native-typescript/foundation/global/system-clipboard.ts",
+      "baseBlob": "f594115ddfdb0c6dc0cca3cf251e40d5146c2840",
+      "baseBytes": 15882,
+      "targetBlob": "db1e7a45e97e3159eb5cadc833e363fe3cc73e29",
+      "targetBytes": 17098
+    },
+    {
+      "path": "stack/native-typescript/foundation/notes/catalog.ts",
+      "baseBlob": "9723bb36630fc680ad94e0c8ccd576ba96a33a94",
+      "baseBytes": 111044,
+      "targetBlob": "756d0a163f45225065d1d8037e8756d1db6b861a",
+      "targetBytes": 114089
+    },
+    {
+      "path": "stack/native-typescript/foundation/notes/transfer-picker.ts",
+      "baseBlob": "712105c0acaa00b02d0c65df730e827cf718a36f",
+      "baseBytes": 13977,
+      "targetBlob": "3063ac90f6e9a029472575694e7043ac20759487",
+      "targetBytes": 14094
+    },
+    {
+      "path": "stack/native-typescript/foundation/operational/container-session-route.ts",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "7b945cab7b21c4621057491cbecb744e350cc74a",
+      "targetBytes": 2111
+    },
+    {
+      "path": "stack/native-typescript/foundation/operational/native-terminal-projection.ts",
+      "baseBlob": "fad86b62135d1d8cc00c6467c0b18dc75c7bbe5a",
+      "baseBytes": 10588,
+      "targetBlob": "3becfb493df0be34b521e224c2788f914559ba09",
+      "targetBytes": 16003
+    },
+    {
+      "path": "stack/native-typescript/foundation/operational/node-session-route.ts",
+      "baseBlob": "d1d78a2cb67bc7a10829b1027e3c7905c5229bf1",
+      "baseBytes": 35787,
+      "targetBlob": "fb2eee51db3b6410ac0659f05a01333a67b8e1ef",
+      "targetBytes": 38614
+    },
+    {
+      "path": "stack/native-typescript/foundation/operational/powershell-caret-input.ts",
+      "baseBlob": "75c5cd9fc06cbb8a694ebf135afbf9ced4273810",
+      "baseBytes": 1202,
+      "targetBlob": "250720951be93f35536fec94e80ad748d4794845",
+      "targetBytes": 1239
+    },
+    {
+      "path": "stack/native-typescript/foundation/operational/session-router.ts",
+      "baseBlob": "b02f0574079a34711495b69eb7d3f027c61a7e04",
+      "baseBytes": 12675,
+      "targetBlob": "0dadac5bf0e250c12b634e18344f5b623e492388",
+      "targetBytes": 32304
+    },
+    {
+      "path": "stack/native-typescript/foundation/operational/terminal-clipboard.ts",
+      "baseBlob": "b51884416349d04bfff78d3c6eb8b9b74197e7c7",
+      "baseBytes": 8000,
+      "targetBlob": "c73fecb15166cc75ddcc04e0e498a74c1ad126ea",
+      "targetBytes": 10516
+    },
+    {
+      "path": "stack/native-typescript/foundation/operational/terminal-host.ts",
+      "baseBlob": "8b2104a876d54187d8e62372702b33ee25378923",
+      "baseBytes": 34139,
+      "targetBlob": "f60991f944ff206eba833fdd47352df8755da92e",
+      "targetBytes": 35568
+    },
+    {
+      "path": "stack/native-typescript/foundation/operational/xterm-renderer.ts",
+      "baseBlob": "551bac4bff339421b9555e1a5200a518105a44eb",
+      "baseBytes": 45744,
+      "targetBlob": "7b808bef17539944126957855b3b9254f5facea2",
+      "targetBytes": 54823
+    },
+    {
+      "path": "stack/native-typescript/foundation/spatial/contextual-tools.ts",
+      "baseBlob": "6eecef77a9fe98406cc121201700e6ce48613e05",
+      "baseBytes": 101322,
+      "targetBlob": "bb2bc041551ff63be0934e6e2984dfff583407b8",
+      "targetBytes": 103803
+    },
+    {
+      "path": "stack/native-typescript/foundation/spatial/navigator.ts",
+      "baseBlob": "577d831feb6c31ea88b4f9aa5005e32dff6d1d48",
+      "baseBytes": 29113,
+      "targetBlob": "b6fee560fc22bcc7cc7537cbefac2ac24d8e315b",
+      "targetBytes": 29803
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured.ts",
+      "baseBlob": "4a8fe661e8eb9f78f1c1aaf72fd59c0325c3b156",
+      "baseBytes": 116415,
+      "targetBlob": "328a2aae8743eb2ff1a50ddd8eef37ef6764cbd0",
+      "targetBytes": 117326
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/clipboard-intent.ts",
+      "baseBlob": "c32f3a6ded92cb51f158722fc27d76e0e4a56c3a",
+      "baseBytes": 5421,
+      "targetBlob": "ed1769ab29f27d5a88c64fdf2668346d6001659b",
+      "targetBytes": 6441
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/code-block.ts",
+      "baseBlob": "1ca8dd58372779d3610b105a4f4420e94dbccf47",
+      "baseBytes": 39099,
+      "targetBlob": "7b65001a5e63db927ccc2958268d08dfd5f82053",
+      "targetBytes": 42062
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/inline-position.ts",
+      "baseBlob": "7ce31028862b5cfaf453cc9839b764678dae48d6",
+      "baseBytes": 2888,
+      "targetBlob": "6c1b6559f38401528fee34db79d6dd3523792997",
+      "targetBytes": 4696
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/input-keymap.ts",
+      "baseBlob": "dcf7760e0fade43a648b218f5da80cfa08105334",
+      "baseBytes": 24539,
+      "targetBlob": "03441655bb8c3384d160163acd66ea0e6aaf6220",
+      "targetBytes": 26560
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/markdown-clipboard.ts",
+      "baseBlob": "a8bc6aab2554541f0315e9a42bfab532015c0ee0",
+      "baseBytes": 14515,
+      "targetBlob": "685a1618f6e845899485961fdc73903c5e4a084d",
+      "targetBytes": 15250
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/markdown-content.ts",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "f5588979ee1d79d026d5f0f7c5d3601789056d94",
+      "targetBytes": 1952
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/math-presentation.ts",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "26ed5c18baefee107c49da4c2e27e4bc1fbe4f70",
+      "targetBytes": 1509
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/organization-tree.ts",
+      "baseBlob": "54d6efa01e7cde2beb08845050918e5430bbe25d",
+      "baseBytes": 49681,
+      "targetBlob": "5414038190d34caecf1ad1457330ac1a2c42c90b",
+      "targetBytes": 50851
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/outline-descriptor.ts",
+      "baseBlob": "3a7f3fb1518a403e1df6f77773d520d811a57b90",
+      "baseBytes": 18712,
+      "targetBlob": "894e0d7414d85da7b791735dd97972ed071ba730",
+      "targetBytes": 18799
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/presentation-bridge.ts",
+      "baseBlob": "1cd24c6404d6bd67d225c28499f9c15c65e3de82",
+      "baseBytes": 62406,
+      "targetBlob": "ffac86813bbf798f27fdfbf2242763c73d8396e2",
+      "targetBytes": 62993
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/reference-route.ts",
+      "baseBlob": "c9df17e2729f1d33024befab280195c36aeff8a5",
+      "baseBytes": 18289,
+      "targetBlob": "8561653887723c1f484153831abce4b8df517a4f",
+      "targetBytes": 20049
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/rich-content.ts",
+      "baseBlob": "fc4a643fb6cbd9ce7676631da9a055c3b0d26d1f",
+      "baseBytes": 28087,
+      "targetBlob": "aa2f62e76ef431af476b97c2c87d4ebad7b0a2d9",
+      "targetBytes": 29179
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/sanitization-policy.ts",
+      "baseBlob": "b44d6d8eff01d748fe9da53d403cd75f2a2b69fa",
+      "baseBytes": 12001,
+      "targetBlob": "0abf752d90178073883ffdfc6d907a80ff4a65ce",
+      "targetBytes": 12123
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/schema-validation.ts",
+      "baseBlob": "fec485d2c4c9dc9400fd11db56dc03ee0baa5867",
+      "baseBytes": 5476,
+      "targetBlob": "9ca3bc8fc7bdb7382195a43b0aa210abc8b3f94b",
+      "targetBytes": 5711
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/shorthand.ts",
+      "baseBlob": "7e6150cdc3b7d36169e5a94f03d0d2d3298ff5fc",
+      "baseBytes": 1592,
+      "targetBlob": "e70176d791872a900cd65cb79a3d24000b6c0a58",
+      "targetBytes": 3385
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/surface-host.ts",
+      "baseBlob": "c18f8cad0703e8a41c372881913c7e7d0aa8c0b5",
+      "baseBytes": 68528,
+      "targetBlob": "5d83edef4ff841b82d88b8dbe98c1d085c898f04",
+      "targetBytes": 68144
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/table-clipboard.ts",
+      "baseBlob": "2fcf6b88c2bf3216ee9ac3a43af4cd3c084f8e70",
+      "baseBytes": 26347,
+      "targetBlob": "53e58fd24bf53c71e4f58ce9686fa3a4152b23f0",
+      "targetBytes": 28979
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/table-presentation.ts",
+      "baseBlob": "399b4c3123a3767c352c019ce509fbb42fc07a94",
+      "baseBytes": 119263,
+      "targetBlob": "31cda16592477dddaf745f4c57d042111fe941c8",
+      "targetBytes": 120204
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/table-row-window.ts",
+      "baseBlob": "8f8a6b664577e9f215fffa2b094bc6549a47b7b8",
+      "baseBytes": 16670,
+      "targetBlob": "b7e9487003390d05e1029090473983cb55ca1614",
+      "targetBytes": 17407
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/table.ts",
+      "baseBlob": "c6bcef070ea159cc3071cc9ec50d16e8a5af496d",
+      "baseBytes": 52695,
+      "targetBlob": "dff0799087febf432a3d2243bc859a87b69eb32a",
+      "targetBytes": 52977
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
+      "baseBlob": "af9bffcb73fc90a26720c216a61bb565751f808e",
+      "baseBytes": 160717,
+      "targetBlob": "d5af6827a68c1cb6312ca24a9a027e2c74976e5b",
+      "targetBytes": 167554
+    },
+    {
+      "path": "stack/native-typescript/foundation/structured/vendor/prism-grammar.ts",
+      "baseBlob": "239dbe925ecb9a8b8896eac05cb9888e9c4d6062",
+      "baseBytes": 89529,
+      "targetBlob": "943f13473b96adeee39c2322ecebf5a1d0278517",
+      "targetBytes": 180678
+    },
+    {
+      "path": "stack/native-typescript/foundation/wave3-assembly.ts",
+      "baseBlob": "daa0018ba5080fd2fb67fa955613a45f15257d6b",
+      "baseBytes": 27962,
+      "targetBlob": "6e6d5ff504320759bd426c81a54a86350fa868f9",
+      "targetBytes": 28532
+    },
+    {
+      "path": "stack/native-typescript/foundation/workspace.ts",
+      "baseBlob": "a0d0f25b8cb1303833c61e0f2e3fcd7c3b0c662d",
+      "baseBytes": 59242,
+      "targetBlob": "df803c688336200291a4f475a4768926055a263c",
+      "targetBytes": 60357
+    },
+    {
+      "path": "stack/native-typescript/main.ts",
+      "baseBlob": "27253d1d752a4ba0c186d2c8818dd30fae493769",
+      "baseBytes": 107999,
+      "targetBlob": "bbdfc4c4befdcdec27360e552b0a8319b1aabef4",
+      "targetBytes": 112595
+    },
+    {
+      "path": "stack/native-typescript/model-tests.ts",
+      "baseBlob": "fd09b7f61d9fbe57cb1ba50994e8906e52256437",
+      "baseBytes": 175495,
+      "targetBlob": "77c6245d077131664a277ff41b7db4a86ec60bc0",
+      "targetBytes": 177122
+    },
+    {
+      "path": "stack/native-typescript/surfaces/enterprise/presentation.ts",
+      "baseBlob": "ef6b3bcfb0363a737e98a65c1d1bc9214210de56",
+      "baseBytes": 77162,
+      "targetBlob": "27a2fcc977cae56e9a7fd44f82b1c3726c34493c",
+      "targetBytes": 77518
+    },
+    {
+      "path": "stack/native-typescript/surfaces/labs/board.ts",
+      "baseBlob": "6cd904613884dcef5a0aaa6eb7d6b0f23250d2ff",
+      "baseBytes": 49907,
+      "targetBlob": "5418f7144eb5511778b5909ff477381bc67b7710",
+      "targetBytes": 49222
+    },
+    {
+      "path": "stack/native-typescript/surfaces/labs/context.ts",
+      "baseBlob": "25d39c5b3c9394ff5a1c2853143e1a0724d70b04",
+      "baseBytes": 13565,
+      "targetBlob": "80a24abd961d92539d2ce501b61a5ab6db6a08d9",
+      "targetBytes": 13857
+    },
+    {
+      "path": "stack/native-typescript/surfaces/learn/composition.ts",
+      "baseBlob": "d0d2705ff7312c22cc32adf2eb85b9dd44b5b2c4",
+      "baseBytes": 43747,
+      "targetBlob": "eab0d8588b486f966b4cbf965ac4b243868c0873",
+      "targetBytes": 44683
+    },
+    {
+      "path": "stack/native-typescript/surfaces/scenarios/catalog.ts",
+      "baseBlob": "0d7595fa6269b772a48bba7394d2e9fbb89ec6bd",
+      "baseBytes": 4391,
+      "targetBlob": "1deb23d43a3a85b90f606b1b0bd1c52eb8e50d45",
+      "targetBytes": 5392
+    },
+    {
+      "path": "stack/native-typescript/surfaces/scenarios/inspector.ts",
+      "baseBlob": "406703e9a8023cb506a807ce2633cd0180c3c81d",
+      "baseBytes": 12007,
+      "targetBlob": "6da4e23d5cc8fc3c8105832107aa24d4f42f3a4e",
+      "targetBytes": 12104
+    },
+    {
+      "path": "stack/native-typescript/surfaces/scenarios/presentation.ts",
+      "baseBlob": "b9e6a4a46b3ac055b3c889f7b1c07e1541f75c6a",
+      "baseBytes": 95660,
+      "targetBlob": "2d81b63a6a82411abf391a36061359254511ec7a",
+      "targetBytes": 94798
+    },
+    {
+      "path": "stack/native-typescript/surfaces/visualize/surface.ts",
+      "baseBlob": "f8563cf7320b3317da5c5dd712e21ae0d122022f",
+      "baseBytes": 176721,
+      "targetBlob": "2f89f0b2f4ca8c15761db13b93a663eb0fb8ec27",
+      "targetBytes": 176011
+    },
+    {
+      "path": "support/vendor/katex/LICENSE",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "37c6433e3bedca7a97e08fe35d98582a5f7bac0c",
+      "targetBytes": 1107
+    },
+    {
+      "path": "support/vendor/katex/katex.min.cjs",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "f59062a93d6fdb5c2e1059c5161746102f105e51",
+      "targetBytes": 276701
+    },
+    {
+      "path": "tools/admit-native-knowledge.mjs",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "841210600bfbd305cb9d52b2dee8d33a7b985945",
+      "targetBytes": 4558
+    },
+    {
+      "path": "tools/build-runtime.mjs",
+      "baseBlob": "71759822d42cf97e95cdb64a3a37b63562b7e59a",
+      "baseBytes": 4523,
+      "targetBlob": "ff930b279ba2363657149ee59f3776a6e4dc1d4f",
+      "targetBytes": 4933
+    },
+    {
+      "path": "tools/index-accepted-knowledge-input.mjs",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "89068bbf85851b0caec64724f67adc68018c6e2b",
+      "targetBytes": 8121
+    },
+    {
+      "path": "tools/koc-reader-projection.mjs",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "c3180a5321bcb1ece44fe6d2f6fe6bb804b5837c",
+      "targetBytes": 21773
+    },
+    {
+      "path": "tools/native-knowledge-package.mjs",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "55a34b16e324a5488a54ef1a2a121f09d1dff38b",
+      "targetBytes": 9679
+    },
+    {
+      "path": "tools/prepare-native-knowledge-domains.mjs",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "194252ad21e4a872123a2ff856ed4b23a8145c6c",
+      "targetBytes": 23345
+    },
+    {
+      "path": "tools/prepare-native-knowledge.mjs",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "c03e486714268560ebccabfc7f45020365b6c9a2",
+      "targetBytes": 37001
+    },
+    {
+      "path": "tools/prepare-portable-knowledge.mjs",
+      "baseBlob": null,
+      "baseBytes": null,
+      "targetBlob": "3fc24b2719f1d405686ebf7ea5849158d589187f",
+      "targetBytes": 13390
+    }
+  ]
+}

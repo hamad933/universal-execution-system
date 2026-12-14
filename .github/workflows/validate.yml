@@ -1,38 +1,23 @@
-name: CEP Event222 synthetic model-only qualification
+name: CEP exact offline delivery payload
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  model:
+  package:
     if: github.actor == github.repository_owner
-    runs-on: windows-2025
-    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - shell: pwsh
-        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - name: Package exact qualified target files only
+        run: python3 cep-offline-delivery/package.py
+      - uses: actions/upload-artifact@v4
         with:
-          node-version: '22.16.0'
-      - name: Verify exact source and install dependencies
-        shell: pwsh
-        working-directory: cep-qualification
-        run: |
-          node verify-event222-source.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm ci --ignore-scripts --no-audit --no-fund
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Verify deterministic generated outputs and run full model suite
-        shell: pwsh
-        working-directory: cep-qualification
-        run: |
-          node tools/build-runtime.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node verify-event222-source.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node ues-event222-synthetic-model-proof.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          name: CEP_EVENT222_OFFLINE_TARGET_3478e84a
+          path: CEP_EVENT222_OFFLINE_TARGET_3478e84a.zip
+          if-no-files-found: error
+          retention-days: 3
