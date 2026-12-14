@@ -1,6 +1,6 @@
 {
-  "commit": "a0b1282da571ef5f15ff01dfa24034ec647d653d",
-  "tree": "0532e46f06f3a43a1221237fc47dc55279ffde44",
+  "commit": "5d1a4888d99fad31ba72bac806685bf10d0dfcb7",
+  "tree": "c7cd64574ed60292e432e9f327e957dbdc381cc0",
   "files": [
     {
       "path": ".gitattributes",
@@ -679,8 +679,8 @@
     },
     {
       "path": "dist/foundation/global/system-clipboard.js",
-      "blob": "1aa35b3300ca5bdca6dd518e2c83edfd014778e9",
-      "size": 15698
+      "blob": "3f4964ba3479ce5576c8ec4ddb127f228f8e5377",
+      "size": 16914
     },
     {
       "path": "dist/foundation/global/tokens/scale.css",
@@ -1044,8 +1044,8 @@
     },
     {
       "path": "dist/foundation/structured/clipboard-intent.js",
-      "blob": "b89992d8ddc6e0c290b26f6d18f3e850ef36eede",
-      "size": 5361
+      "blob": "4f63fab841486bbbb5953984aef6bcde22d97f80",
+      "size": 6381
     },
     {
       "path": "dist/foundation/structured/clipboard-owner.js",
@@ -1264,8 +1264,8 @@
     },
     {
       "path": "dist/foundation/structured/unified-editor.js",
-      "blob": "169e508523619def6a9a07c122583e97b58973de",
-      "size": 164265
+      "blob": "1b40ac7b01454055456472ddb01894fb535320d1",
+      "size": 165626
     },
     {
       "path": "dist/foundation/structured/vendor/prism-grammar.js",
@@ -3104,8 +3104,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/global/system-clipboard.ts",
-      "blob": "f594115ddfdb0c6dc0cca3cf251e40d5146c2840",
-      "size": 15882
+      "blob": "db1e7a45e97e3159eb5cadc833e363fe3cc73e29",
+      "size": 17098
     },
     {
       "path": "stack/native-typescript/foundation/global/tokens/scale.css",
@@ -3479,8 +3479,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/clipboard-intent.ts",
-      "blob": "c32f3a6ded92cb51f158722fc27d76e0e4a56c3a",
-      "size": 5421
+      "blob": "ed1769ab29f27d5a88c64fdf2668346d6001659b",
+      "size": 6441
     },
     {
       "path": "stack/native-typescript/foundation/structured/clipboard-owner.ts",
@@ -3699,8 +3699,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/structured/unified-editor.ts",
-      "blob": "e1adb5fb18cc0ed0fb15e65796fa81fcf0ddec9c",
-      "size": 166193
+      "blob": "d5af6827a68c1cb6312ca24a9a027e2c74976e5b",
+      "size": 167554
     },
     {
       "path": "stack/native-typescript/foundation/structured/vendor/PRISM_PROVENANCE.json",

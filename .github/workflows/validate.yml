@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [cell-placement, semantic-camera-quick]
+        case: [cell-placement, semantic-camera-notes, semantic-camera]
     steps:
       - shell: pwsh
         run: git config --global core.autocrlf false

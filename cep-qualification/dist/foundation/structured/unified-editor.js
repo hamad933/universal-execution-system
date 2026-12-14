@@ -5,7 +5,7 @@ import {bindStructuredImages,chooseStructuredImage,confirmClipboardAssets,isStru
 import {createStructuredTable} from './table.js';
 import {readDelimitedTable,readStructuredHTML} from './table-clipboard.js';
 import {potentialClipboardMarkdown,clipboardHTMLIsSourceWrapper,readAutomaticMarkdownClipboard} from './markdown-clipboard.js';
-import {structuredPasteMode,dispatchStructuredPaste,readStructuredSystemPaste,settleStructuredPaste,settleClipboardPresentation,attemptClipboardPresentation,structuredClipboardRichMode,watchStructuredPaste,isStructuredPasteGesture} from './clipboard-intent.js';
+import {structuredPasteMode,dispatchStructuredPaste,readStructuredSystemPaste,settleStructuredPaste,settleClipboardPresentation,attemptClipboardPresentation,structuredClipboardRichMode,watchStructuredPaste,isStructuredPasteGesture,readPendingStructuredCopy} from './clipboard-intent.js';
 import {bindStructuredTables} from './table-presentation.js';
 import {CollectionMarqueeInteractionBridge,structuredBlockSideGutter} from '../collection/collection-marquee-bridge.js';
 import {revealStructuredTablePath,resolveStructuredTablePath} from './table-row-window.js';
@@ -17,7 +17,7 @@ import {disposeStructuredMeasuredPaint} from './presentation-bridge.js';
 import {toggleTitleMarkup} from './rich-content.js';
 import {mountCanonicalBlockMenu} from './action-surfaces/canonical-block-menu.js';
 import {renderTextSelectionToolbar,renderTextSelectionColorSwatches,StructuredActionSurfacePresentationHost} from './action-surfaces/presentation-host.js';
-import {writeSystemClipboard,assertStructuredImageCutProjection,structuralClipboardKey,nativeClipboardKeyFallback} from '../global/system-clipboard.js';
+import {writeSystemClipboard,assertStructuredImageCutProjection,structuralClipboardKey,nativeClipboardKeyFallback,pendingStructuredSystemCopy} from '../global/system-clipboard.js';
 import {hasStructuredNativeCustody} from '../global/clipboard-custody.js';
 import {SemanticCommandBus} from '../global/commands.js';
 import {eventTargetElement} from '../global/input-ownership-contract.js';
@@ -389,17 +389,25 @@ export class UnifiedEditor {
       if(!isStructuredPasteGesture(event)||event.defaultPrevented||!event.clipboardData||this.adapter.readOnly||this.state.surface.mode!=='edit')return;
       const source=targetElement(event.target),doc=root.ownerDocument;
       if(!source||source.closest('[data-unified-editor]')!==root||source.closest('input,textarea,select,[data-input-owner],.xterm'))return;
-      if(!pasteTail){
+      const pendingCopy=event.isTrusted?pendingStructuredSystemCopy():null;
+      if(!pasteTail&&!pendingCopy){
         trackPaste(watchStructuredPaste(event));
         setTimeout(()=>{if(!event.defaultPrevented)settleStructuredPaste(event,{ok:false,code:'STRUCTURED_PASTE_TARGET_UNHANDLED'});},0);
         return;
       }
-      const earlier=pasteTail,epoch=pasteDestinations,mode=structuredPasteMode(event),data=new DataTransfer();
-      const initialFocus=doc.activeElement,initialRevision=this.adapter.transactionDescriptor().workingRevision;
+      const earlier=pasteTail,epoch=pasteDestinations,mode=structuredPasteMode(event);
+      let data=new DataTransfer();
+      const initialFocus=doc.activeElement,initialTx=this.adapter.transactionDescriptor(),initialRevision=initialTx.workingRevision,activation=this.adapter.transactionOwner.activeDocumentGeneration;
+      const initialSelection=JSON.stringify(this.adapter.selectedFragmentIdentity());
+      const nativeRange=()=>{const s=doc.getSelection();return [s?.anchorNode,s?.anchorOffset,s?.focusNode,s?.focusOffset];};
+      const initialRange=nativeRange();
       event.preventDefault();event.stopImmediatePropagation();
-      for(const type of event.clipboardData.types)if(type!=='Files')data.setData(type,event.clipboardData.getData(type));
-      for(const file of event.clipboardData.files)data.items.add(file);
+      if(!pendingCopy){
+        for(const type of event.clipboardData.types)if(type!=='Files')data.setData(type,event.clipboardData.getData(type));
+        for(const file of event.clipboardData.files)data.items.add(file);
+      }else root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_PENDING';
       const apply=async()=>{
+        if(pendingCopy)data=await readPendingStructuredCopy(doc,pendingCopy);
         // Bind the transfer while the initiating system item is still current.
         const intent=retainStructuredClipboardIntent(data,doc);
         if(!intent.portable&&(intent.markedCopy||intent.markedMove)){
@@ -409,7 +417,11 @@ export class UnifiedEditor {
         }
         const prior=await earlier;
         const destination=doc.activeElement;
-        if(!prior?.ok&&(destination!==initialFocus||this.adapter.transactionDescriptor().workingRevision!==initialRevision))return prior;
+        if(!prior?.ok&&(destination!==initialFocus||this.adapter.transactionDescriptor().workingRevision!==initialRevision)){
+          if(pendingCopy)throw Error('STRUCTURED_PASTE_TARGET_CHANGED');return prior;
+        }
+        if(pendingCopy&&!prior?.ok&&(JSON.stringify(this.adapter.selectedFragmentIdentity())!==initialSelection||nativeRange().some((value,i)=>value!==initialRange[i])))throw Error('STRUCTURED_PASTE_TARGET_CHANGED');
+        if(pendingCopy&&(this.adapter.transactionOwner.activeDocumentGeneration!==activation||this.adapter.transactionDescriptor().documentId!==initialTx.documentId||this.adapter.readOnly||this.state.surface.mode!=='edit'))throw Error('STRUCTURED_PASTE_TARGET_CHANGED');
         if(pasteSignal.aborted||epoch!==pasteDestinations||!root.isConnected||!(destination instanceof HTMLElement)||!root.contains(destination))
           throw Error('STRUCTURED_PASTE_TARGET_CHANGED');
         return dispatchStructuredPaste(destination,data,mode,{awaitCompletion:true});
@@ -718,7 +730,7 @@ export class UnifiedEditor {
         const gesture=++clipboardGeneration;
         const fail=error=>{if(gesture!==clipboardGeneration)return;root.dataset.clipboardReceipt='SYSTEM_CLIPBOARD_FAILED';root.dataset.clipboardError=String(error?.code||error?.message||error);root.ownerDocument.defaultView?.CEPFoundation?.workspace?.status?.(root.dataset.clipboardError,'error');};
         try{
-          if(command==='paste'){void readStructuredSystemPaste(root.ownerDocument).then(data=>{if(!clipboardBindingCurrent(gesture,tx,activation,active)||JSON.stringify(this.adapter.selectedFragmentIdentity())!==selectionKey)throw Error('STRUCTURED_PASTE_TARGET_CHANGED');return dispatchStructuredPaste(active               ,data,undefined,{awaitCompletion:true,queue:true});}).catch(fail);return;}
+          if(command==='paste'){const pending=pendingStructuredSystemCopy();void (pending?readPendingStructuredCopy(root.ownerDocument,pending):readStructuredSystemPaste(root.ownerDocument)).then(data=>{if(!clipboardBindingCurrent(gesture,tx,activation,active)||JSON.stringify(this.adapter.selectedFragmentIdentity())!==selectionKey)throw Error('STRUCTURED_PASTE_TARGET_CHANGED');return dispatchStructuredPaste(active               ,data,undefined,{awaitCompletion:true,queue:true});}).catch(fail);return;}
           const prefs=this.preferences?.()||{},projection=this.adapter.projectSystemClipboard({clipboardMode:command==='cut'?'formatted':prefs.clipboardMode,preferences:prefs,document:root.ownerDocument});
           if(!transferStructuredClipboard(projection,command,null,gesture)){if(command==='cut')throw Error('STRUCTURED_CUT_REQUIRES_PORTABLE_CLIPBOARD');void writeStructuredClipboardCopy(root,projection).catch(fail);}
         }catch(error){fail(error);}

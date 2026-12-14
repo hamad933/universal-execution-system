@@ -67,6 +67,23 @@ export function dispatchStructuredPaste(target:HTMLElement,data:DataTransfer,mod
 // projecting it to text. A structural cut may not be silently downgraded.
 import {retainStructuredClipboardIntent,CEP_STRUCTURED_CLIPBOARD_MIME,readCoherentStructuredClipboardItem} from './clipboard-owner.js';
 import {imageMimeTypes} from './image.js';
+import {confirmedStructuredSystemCopy,structuredSystemCopyCurrent} from '../global/system-clipboard.js';
+import {recoverStructuredClipboardPortable} from './clipboard-owner.js';
+import {losslessJson} from './json-text.js';
+/** Re-read the actual OS item after the pending copy, never replay a cached projection. */
+export async function readPendingStructuredCopy(doc,ticket){
+  const token=await confirmedStructuredSystemCopy(ticket);
+  const data=await readStructuredSystemPaste(doc);
+  const intent=retainStructuredClipboardIntent(data,doc);
+  const portable=intent.portable|| (intent.markedCopy?await recoverStructuredClipboardPortable(data.getData('text/html'),doc):null);
+  if(!structuredSystemCopyCurrent(ticket)||portable?.source?.copyToken!==token||intent.nativeMove||intent.markedMove)
+    throw Error('STRUCTURED_COPY_CLIPBOARD_CHANGED');
+  if(!intent.portable){
+    data.setData('web '+CEP_STRUCTURED_CLIPBOARD_MIME,losslessJson(portable));
+    retainStructuredClipboardIntent(data,doc);
+  }
+  return data;
+}
 export async function readStructuredSystemPaste(doc,{textOnly=false}={}){
   const clipboard=doc.defaultView.navigator.clipboard;
   if(typeof clipboard?.read==='function'){

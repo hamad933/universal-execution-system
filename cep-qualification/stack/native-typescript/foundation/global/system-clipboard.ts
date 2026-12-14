@@ -1,6 +1,6 @@
 import {embedPortableClipboardImages} from '../structured/image.js';
 import {losslessJson} from '../structured/json-text.js';
-import {beginClipboardCustody,noteClipboardWrite,completeClipboardCustody,persistClipboardFallback,sealClipboardCustody} from './clipboard-custody.js';
+import {beginClipboardCustody,noteClipboardWrite,completeClipboardCustody,persistClipboardFallback,sealClipboardCustody,hasStructuredNativeCustody} from './clipboard-custody.js';
 export function supportsWebClipboardMime(mime){return !!mime&&typeof navigator.clipboard?.write==='function'&&!!globalThis.ClipboardItem&&ClipboardItem.supports?.('web '+mime)===true;}
 // Use an actual OS HTML clipboard, never a plaintext-only substitute for a move.
 export async function writeHtmlClipboard(plain,html,onWrite=()=>{}){
@@ -115,9 +115,26 @@ export async function writeRichFormats(formats,onWrite=()=>{}){
 }
 
 /** System transport only; canonical content and preference resolution belong to callers. */
+let latestSystemWrite=null,pendingStructuredCopy=null;
+// A user paste that arrives before the actual OS write must not consume the preceding item.
+export function pendingStructuredSystemCopy(){return pendingStructuredCopy;}
+export async function confirmedStructuredSystemCopy(ticket){
+  let timer;
+  try{
+    const receipt=await Promise.race([ticket.completion,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('STRUCTURED_COPY_WRITE_TIMEOUT')),5000);})]);
+    if(latestSystemWrite!==ticket||!hasStructuredNativeCustody(ticket.projection,receipt)||!receipt.copyToken)throw Error('STRUCTURED_COPY_CLIPBOARD_CHANGED');
+    return receipt.copyToken;
+  }finally{clearTimeout(timer);}
+}
+export function structuredSystemCopyCurrent(ticket){return latestSystemWrite===ticket;}
 export async function writeSystemClipboard(projection){
-  const attempt=beginClipboardCustody(),receipt=await writeSystemClipboardAttempt(projection,attempt);
-  return completeClipboardCustody(attempt,receipt);
+  const attempt=beginClipboardCustody();
+  const ticket={projection,completion:null};
+  latestSystemWrite=ticket;
+  pendingStructuredCopy=!projection.moveToken&&projection.customMime==='application/x-cep-structured+json'&&projection.customData&&projection.html?ticket:null;
+  ticket.completion=(async()=>completeClipboardCustody(attempt,await writeSystemClipboardAttempt(projection,attempt)))();
+  try{return await ticket.completion;}
+  finally{if(pendingStructuredCopy===ticket)pendingStructuredCopy=null;}
 }
 async function writeSystemClipboardAttempt(projection,attempt){
   const plain=String(projection.plain??'');
@@ -138,7 +155,7 @@ async function writeSystemClipboardAttempt(projection,attempt){
   // normalization request may still be pending when the next paste arrives.
   const wrote=()=>{noteClipboardWrite(attempt);if(nonce)sealClipboardCustody(attempt,nonce,projection.customMime,nativeData,projection,{ok:true});};
   const result=(transport,types)=>transport?.ok!==true?transport:nonce
-    ? sealClipboardCustody(attempt,nonce,projection.customMime,nativeData,projection,{...transport,mode:'formatted',types,custody:'BOUND_HTML'})
+    ? sealClipboardCustody(attempt,nonce,projection.customMime,nativeData,projection,{...transport,mode:'formatted',types,custody:'BOUND_HTML',...(!projection.moveToken?{copyToken:transferToken}:{})})
     : {...transport,mode:'formatted',types};
   const writeFormats=formats=>writeRichFormats(formats,wrote);
   const boundHtml=async(html)=>{
