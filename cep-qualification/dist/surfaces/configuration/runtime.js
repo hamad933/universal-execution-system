@@ -331,7 +331,7 @@ export function createConfigurationRevisionRuntime({adapter,commands}           
        labels, which mutates the DOM, which re-runs the governor — an infinite loop. */
     const signature=`${ctx.locale}|${ctx.validatedCount}|${ctx.summary.total}|${ctx.summary.publishable}|${view.selectedDomain}`;
     if(signature!==toolbarSignature||toolbarNeedsWork(ctx)){
-      try{ws.toolbar([...TOOLBAR_COMMANDS],{contextProvider:()=>({surface:'configuration',revision:DRAFT_REVISION,domain:view.selectedDomain})})}catch{}
+      try{ws.toolbar([...TOOLBAR_COMMANDS,'configuration.appliances'],{contextProvider:()=>({surface:'configuration',revision:DRAFT_REVISION,domain:view.selectedDomain})})}catch{}
       toolbarSignature=signature;
     }
     localizeToolbar(host,ctx.locale);

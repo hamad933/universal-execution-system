@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {spawn} from 'node:child_process';
+import {DatabaseSync} from 'node:sqlite';
+import {CepSqlitePersistenceProvider} from './stack/local-runtime/persistence/sqlite-persistence-provider.mjs';
+import {ConptyTerminalManager} from './stack/local-runtime/terminal/conpty-terminal-manager.mjs';
+import {TerminalGroups} from './dist/foundation/operational/terminal-groups.js';
+const phase=process.argv[2],sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const sha=b=>createHash('sha256').update(b).digest('hex'),blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
+const source='186d84f9be7bf83b9cc6564b83565f2bed69f2f5';
+const pass=(name,data={})=>console.log('PASS_EVENT229_'+name,JSON.stringify({source,...data}));
+const root=mkdtempSync(join(realpathSync(tmpdir()),'CEP_EVENT229_'));
+const children=[];
+function child(cmd,args,options={}){const p=spawn(cmd,args,{stdio:'inherit',windowsHide:true,...options});children.push(p);p.on('error',e=>console.error('CHILD_START_ERROR',e.message));return p;}
+async function until(fn,label,timeout=45000){const deadline=Date.now()+timeout;let last;while(Date.now()<deadline){try{const r=await fn();if(r)return r;}catch(e){last=e.message;}await sleep(200);}throw Error(label+(last?' '+last:''));}
+async function stop(p){if(!p||p.exitCode!==null||p.signalCode!==null||!p.pid)return;await new Promise(r=>{const timer=setTimeout(r,4000);p.once('exit',()=>{clearTimeout(timer);r()});p.kill();});}
+const tables=['native_appliance_profiles','native_appliance_assets','native_appliance_profile_assets','native_appliance_instances','native_appliance_links','native_appliance_link_ports','native_appliance_operations'];
+const dbPath=join(root,'cep.sqlite');
+function readFacts(path){const d=new DatabaseSync(path,{readOnly:true});try{
+  const ledger=d.prepare('SELECT version,name,checksum FROM schema_migrations ORDER BY version').all();
+  const counts=d.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'native_appliance_%' AND name<>'schema_migrations' ORDER BY name").all().map(({name})=>[name,d.prepare('SELECT count(*) AS n FROM "'+name.replaceAll('"','""')+'"').get().n]);
+  const native=tables.map(n=>[n,!!d.prepare('SELECT 1 FROM sqlite_master WHERE type=? AND name=?').get('table',n)]);
+  return {ledger,counts,native};
+}finally{d.close()}}
+function env(){return {...process.env,CEP_SQLITE_PATH:dbPath,CEP_LOCAL_RUNTIME_ROOT:root,CEP_STAGING_ROOT:join(root,'staging'),CEP_APPLIANCE_STORAGE_ROOT:join(root,'appliances'),CEP_LOCAL_RUNTIME_HOST:'127.0.0.1',CEP_LOCAL_RUNTIME_PORT:'4174'};}
+function provider(){return new CepSqlitePersistenceProvider({databasePath:dbPath});}
+function setup(){Object.assign(process.env,env());mkdirSync(process.env.CEP_APPLIANCE_STORAGE_ROOT,{recursive:true});}
+const origin='http://127.0.0.1:4173',api='http://127.0.0.1:4174';
+async function request(path,body,expected=200,headers={}){
+ const res=await fetch(api+path,{headers:{Origin:origin,...(body?{'content-type':'application/json'}:{}),...headers},...(body?{method:'POST',body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(20000)});
+ const j=await res.json();assert.equal(res.status,expected,JSON.stringify(j));assert.equal(j.ok,expected===200,JSON.stringify(j));return j;
+}
+async function startApi(){const p=child(process.execPath,['stack/local-runtime/server.mjs'],{env:env()});await until(async()=>{if(p.exitCode!==null)throw Error('API_EXIT '+p.exitCode);const h=await request('/v1/persistence/health');return h.driverId==='node:sqlite'&&h.schemaVersion===36&&h.foreignKeysEnabled&&h;},'API_READY');return p;}
+function group(){
+ const g=new TerminalGroups();g.sync(['a','b','c'],'a');const first=g.current;
+ assert(g.move('b',{group:first,edge:'right'}));const second=g.current;
+ assert(g.move('c',{group:second,edge:'bottom'}));const third=g.current;
+ assert.equal(g.groups.size,3);assert(!g.move('c',{group:third,edge:'left'}));
+ const h=new TerminalGroups();assert(h.restore(g.toPreference()));assert.equal(h.toPreference(),g.toPreference());
+ assert(h.moveGroup(third,{group:second}));assert.equal(h.groups.size,2);assert.equal(h.groupOf('b').id,h.groupOf('c').id);
+ assert(h.move('c',{geometry:{x:30,y:40,width:300,height:250}}));assert(h.dock(h.current));
+ assert.deepEqual([...h.groups.values()].flatMap(x=>x.tabs).sort(),['a','b','c']);assert(!h.restore('{"version":0}'));
+ pass('TERMINAL_GROUP_MODEL',{scope:'split move restore merge float dock; not native windows'});
+}
+async function conpty(){
+ const m=new ConptyTerminalManager({archiveRoot:join(root,'archive')});assert(m.available(),JSON.stringify(m.descriptor()));
+ try{
+  const s=m.open({executable:'powershell.exe',args:['-NoLogo','-NoProfile','-Command','[Console]::WriteLine("CEP_229_WINDOWS_TRANSPORT"); exit 0']});
+  let output='',cursor=0;await until(()=>{const r=m.output(s.id,cursor);output+=Buffer.from(r.dataBase64,'base64').toString('utf8');cursor=r.nextCursor;if(r.state==='completed'&&!r.hasMore){assert.equal(r.exitCode,0);assert(output.includes('CEP_229_WINDOWS_TRANSPORT'));return true;}},'CONPTY_OUTPUT',30000);
+  pass('WINDOWS_CONPTY_OUTPUT',{bytes:cursor,provider:m.descriptor().providerId,scope:'native PowerShell process output; not IOS input'});
+ }finally{await m.shutdown();}
+}
+async function migrateAndApi(){
+ const prior=resolve('../cep-light-prior/cep.sqlite');const original=readFileSync(prior);assert.equal(blob(original),'95535136945c735593c446c2ec05d398018e3672');copyFileSync(prior,dbPath);setup();
+ const before=readFacts(dbPath);assert.equal(before.ledger.at(-1).version,35);assert.equal(before.ledger.length,35);assert(before.native.every(x=>!x[1]));
+ assert.throws(()=>new CepSqlitePersistenceProvider({databasePath:dbPath,faultMode:'migration-before-commit'}),/INJECTED_MIGRATION_INTERRUPTION/);
+ assert.deepEqual(readFacts(dbPath),before);pass('V36_ATOMIC_ROLLBACK',{fixture:'approved existing light seed copy'});
+ let p=provider();try{assert.equal(p.connection.runtimeHealth().schemaVersion,36);assert(p.connection.runtimeHealth().ok);}finally{p.close();}
+ const migrated=readFacts(dbPath);assert.deepEqual(migrated.ledger.slice(0,35),before.ledger);assert.deepEqual(migrated.counts,before.counts);assert(migrated.native.every(x=>x[1]));assert.deepEqual(migrated.ledger.at(-1),{version:36,name:'native-appliance-runtime',checksum:sha(readFileSync('stack/local-runtime/persistence/schema-native-appliances-v36.sql'))});
+ p=provider();p.close();assert.deepEqual(readFacts(dbPath),migrated);assert.equal(blob(readFileSync(prior)),blob(original));
+ pass('V35_TO_V36_OFFICIAL_PROVIDER',{seedBlob:blob(original),newTables:7,ledgerPreserved:true,existingTableCountsPreserved:true,reopen:true,seedUntouched:true});
+ let apiChild=await startApi();
+ const engines=await request('/v1/appliances/engines');for(const name of ['qemu','image','dynamips','nvram','vpcs','docker'])assert(engines.engines.some(x=>x.name===name));
+ console.log('EVENT229_ENGINE_AVAILABILITY',JSON.stringify(engines.engines.map(x=>({name:x.name,installed:!!x.installed,reason:x.reason||null}))));
+ const initial=await request('/v1/appliances/catalog');assert.equal(initial.profiles.length,0);
+ const command={operationId:'ues-event229-vpcs-profile'};
+ const first=await request('/v1/appliances/action/vpcs-profile',command);assert.equal(first.profiles.length,1);const profileId=first.profiles[0].id;
+ const again=await request('/v1/appliances/action/vpcs-profile',command);assert.equal(again.idempotentReplay,true);assert.equal(again.profiles[0].id,profileId);
+ const collision=await request('/v1/appliances/action/vpcs-profile',{...command,other:1},409);assert.equal(collision.code,'APPLIANCE_OPERATION_ID_COLLISION');
+ const catalog=await request('/v1/appliances/catalog');assert.equal(catalog.profiles.length,1);assert.equal(catalog.profiles[0].id,profileId);assert.equal(catalog.profiles[0].engine,'vpcs');
+ const readiness=await request('/v1/appliances/preflight',{profileIds:[profileId]});assert.equal(readiness.profiles[0].profileId,profileId);assert(['READY','UNAVAILABLE'].includes(readiness.profiles[0].status));
+ await request('/v1/appliances/preflight',{profileIds:[]},422);
+ await request('/v1/appliances/catalog',null,403,{Origin:'https://invalid.example'});
+ const invalid=await request('/v1/appliances/action/create',{operationId:'ues-invalid-run',instances:[{profileId,name:'Invalid run',binding:{}}]},422);assert.equal(invalid.code,'NATIVE_APPLIANCE_RUN_BINDING_REQUIRED');
+ await stop(apiChild);
+ apiChild=await startApi();
+ const reopened=await request('/v1/appliances/catalog');assert.deepEqual(reopened.profiles,catalog.profiles);
+ const replay=await request('/v1/appliances/action/vpcs-profile',command);assert.equal(replay.idempotentReplay,true);
+ await stop(apiChild);
+ const d=new DatabaseSync(dbPath,{readOnly:true});try{assert.equal(d.prepare('SELECT count(*) n FROM native_appliance_profiles').get().n,1);assert.equal(d.prepare('SELECT count(*) n FROM native_appliance_instances').get().n,0);assert.deepEqual(d.prepare('PRAGMA foreign_key_check(native_appliance_profiles)').all(),[]);assert.equal(d.prepare('SELECT state FROM native_appliance_operations WHERE id=?').get(command.operationId).state,'COMMITTED');}finally{d.close();}
+ pass('ACTUAL_NATIVE_HTTP_PROVIDER',{profileId,readiness:readiness.profiles[0],replay:true,restartReadback:true,invalidRunRejected:true,originNegative:true,scope:'no actual guest launch'});
+}
+async function browser(){
+ setup();new DatabaseSync(dbPath).close();const p=provider();p.close();
+ await startApi();const ui=child(process.execPath,['tools/serve.mjs','--port','4173','--host','127.0.0.1'],{env:env()});
+ await until(async()=>ui.exitCode===null&&(await fetch(origin+'/')).ok,'UI_READY');
+ const chrome=[process.env.CEP_CHROME_BINARY,join(process.env.ProgramFiles||'C:/Program Files','Google','Chrome','Application','chrome.exe'),join(process.env['ProgramFiles(x86)']||'C:/Program Files (x86)','Google','Chrome','Application','chrome.exe')].filter(Boolean).find(existsSync);assert(chrome,'CHROME_NOT_INSTALLED');
+ const profile=join(root,'chrome');mkdirSync(profile);const proc=child(chrome,['--window-size=1440,1000','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-extensions','--disable-background-networking','--no-proxy-server','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+ const port=await until(()=>{const f=join(profile,'DevToolsActivePort');if(existsSync(f))return Number(readFileSync(f,'utf8').split(/\r?\n/)[0])||null;},'CHROME_CDP_PORT');
+ const page=await until(async()=>{const a=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();return a.find(x=>x.type==='page'&&x.webSocketDebuggerUrl);},'CHROME_PAGE');
+ const ws=new WebSocket(page.webSocketDebuggerUrl);let i=0;const pending=new Map(),errors=[];
+ await new Promise((ok,fail)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',fail,{once:true});});
+ ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const f=pending.get(m.id);pending.delete(m.id);m.error?f.reject(Error(m.error.message)):f.resolve(m.result);}else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.text);});
+ const call=(method,params={})=>new Promise((resolve,reject)=>{const id=++i;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));setTimeout(()=>{if(pending.delete(id))reject(Error('CDP_TIMEOUT '+method));},10000).unref();});
+ const evaluate=async expression=>{const r=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;};
+ const click=async selector=>{const xy=await until(()=>evaluate('(()=>{const e=document.querySelector('+JSON.stringify(selector)+');if(!e||e.disabled||!e.getClientRects().length)return null;const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()'),'VISIBLE_CONTROL '+selector,15000);await call('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...xy});await call('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...xy});};
+ try{
+  await call('Runtime.enable');await call('Page.enable');await call('Page.navigate',{url:origin+'/?surface=configuration&persistencePort=4174'});await call('Page.bringToFront');
+  await until(()=>evaluate("window.CEPFoundation?.consumer==='configuration'&&!!document.querySelector('.foundation-shell')"),'CONFIGURATION_HYDRATION');
+  const command='[data-foundation-command="configuration.appliances"]';
+  const isVisible=await evaluate('(()=>{const e=document.querySelector('+JSON.stringify(command)+');return !!e&&!e.disabled&&!!e.getClientRects().length;})()');
+  if(!isVisible)await click('[data-foundation-toolbar-more]');
+  await click(command);
+  await until(()=>evaluate("!!document.querySelector('form[data-appliance-catalog]')&&document.querySelector('form[data-appliance-catalog]').getClientRects().length>0"),'CATALOG_MOUNTED');
+  await click('[data-appliance-vpcs]');
+  await until(async()=>{const c=await request('/v1/appliances/catalog');return c.profiles.length===1&&c.profiles[0].engine==='vpcs';},'VPCS_PROVIDER_WRITE_FROM_MOUNTED_UI');
+  const visible=await until(()=>evaluate("(()=>{const f=document.querySelector('form[data-appliance-catalog]'),l=f?.querySelector('[data-appliance-profiles]');return l?.innerText.includes('VPCS')&&{text:l.innerText,rect:!!l.getClientRects().length};})()"),'CATALOG_VISIBLE_PROFILE');
+  assert(visible.rect);pass('HEADED_CHROME_CATALOG',{visible,exceptions:errors.slice(0,5),scope:'configuration toolbar to provider write/readback'});
+ }finally{ws.close();await stop(proc);}
+}
+try{if(phase==='model')group();else if(phase==='conpty')await conpty();else if(phase==='provider')await migrateAndApi();else if(phase==='browser')await browser();else throw Error('UNKNOWN_PHASE');}
+finally{for(const c of children.reverse())await stop(c);try{rmSync(root,{recursive:true,force:true,maxRetries:3,retryDelay:300});}catch(e){console.log('ISOLATED_TEMP_CLEANUP',e.code);}}

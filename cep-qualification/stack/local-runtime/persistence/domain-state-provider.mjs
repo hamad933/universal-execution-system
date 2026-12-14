@@ -1,5 +1,6 @@
 import {W03ScenarioDomain} from '../../../dist/adapters/scenarios/domain.js';
 import {W03LabDomain} from '../../../dist/adapters/labs/domain.js';
+import {nativeRunEvents} from '../../../dist/adapters/runs/native-run-events.js';
 import {canonicalJson,sha256} from './sqlite-persistence-provider.mjs';
 import {canonicalParsedJson} from './structured-write-provider-preparation.mjs';
 import {createHash} from 'node:crypto';
@@ -312,13 +313,26 @@ export class SealedResultsProvider{
    if(!Number.isSafeInteger(sourceRef.storageRevision)||sourceRef.storageRevision<1||typeof sourceRef.storageDigest!=='string')fail('SEALED_RESULT_RUN_SNAPSHOT_REQUIRED');
    // The existing immutable COMMITTED history is the Runs source, never mutable runs/current.
    // This check and Result insertion share one BEGIN IMMEDIATE on the existing SQLite owner.
-   const source=new DomainWorkingStateProvider({connection:this.db}).read({domain:'runs',stateId:'current',slotKind:'COMMITTED',storageRevision:sourceRef.storageRevision});
+   const stateId=sourceRef.stateId??'current';
+   if(stateId!=='current'&&(!/^node:(labs|enterprise|scenarios):/.test(stateId)||!stateId.includes(':native:')))fail('SEALED_RESULT_RUN_SLOT_INVALID');
+   const source=new DomainWorkingStateProvider({connection:this.db}).read({domain:'runs',stateId,slotKind:'COMMITTED',storageRevision:sourceRef.storageRevision});
    if(source.state!=='READY'||source.digest!==sourceRef.storageDigest)fail('SEALED_RESULT_RUN_SNAPSHOT_MISMATCH');
    const run=source.payload,seal=run?.sealedReceipt;
    if(run?.schema!=='cep.runs.working.v1'||run.production!==true||run.runId!==sourceRef.runId||run.run?.id!==sourceRef.runId||run.run?.version!==sourceRef.runVersion||run.run.pending!==null||run.run.lifecycle!==record.outcome||run.manifest?.id!==sourceRef.manifestId||run.manifest?.digest!==record.manifestDigest||sourceRef.manifestDigest!==record.manifestDigest)fail('SEALED_RESULT_TERMINAL_RUN_MISMATCH');
    const terminal=(run.lifecycleTransitions||[]).findLast(row=>row.stage==='COMPLETED'&&row.accepted===true&&row.after?.version===run.run.version&&row.after?.id===run.runId&&row.after?.lifecycle===run.run.lifecycle);
    if(!terminal||canonicalJson(terminal.after)!==canonicalJson(run.run))fail('SEALED_RESULT_TERMINAL_TRANSITION_REQUIRED');
    if(!seal||seal.id!==record.resultId||seal.revision!==record.revisionId||seal.runId!==sourceRef.runId||seal.runVersion!==sourceRef.runVersion||seal.outcome!==record.outcome||seal.completeness!==record.completeness||canonicalJson(seal.events)!==canonicalJson(record.recordedEvents)||canonicalJson(seal.gaps)!==canonicalJson(record.recordedGaps))fail('SEALED_RESULT_SOURCE_FACTS_MISMATCH');
+   if(run.manifest.mode==='NATIVE_DEVICE'){
+    if(stateId==='current'||run.manifest.engine!=='NativeApplianceProvider'||seal.runtimeTruth!=='NATIVE_DEVICE'||
+       record.provenance?.kind!=='CURRENT_NATIVE_DEVICE'||!terminal.nativeReceipt||
+       canonicalJson(nativeRunEvents(run.runId,run.lifecycleTransitions))!==canonicalJson(seal.events))fail('SEALED_NATIVE_RESULT_PROVENANCE_INVALID');
+    for(const transition of run.lifecycleTransitions.filter(row=>row.stage==='COMPLETED'&&row.accepted)){
+     const proof=transition.nativeReceipt;
+     const operation=proof&&this.db.prepare("SELECT result_json FROM native_appliance_operations WHERE id=? AND kind='run-lifecycle' AND state='COMMITTED'").get(proof.operationId);
+     if(!operation||proof.runId!==run.runId||proof.invocationId!==transition.invocationId||
+        canonicalJson(JSON.parse(operation.result_json))!==canonicalJson(proof))fail('SEALED_NATIVE_RESULT_OPERATION_MISMATCH');
+    }
+   }else if(stateId!=='current'||record.provenance?.kind==='CURRENT_NATIVE_DEVICE')fail('SEALED_RESULT_RUN_SLOT_INVALID');
    this.db.prepare('INSERT INTO sealed_results(result_id,revision_id,manifest_digest,payload_json,payload_digest,created_at) VALUES(?,?,?,?,?,?)').run(record.resultId,record.revisionId,record.manifestDigest,bytes,digest,stamp());return {ok:true,persisted:true,digest};});}
  /** Independent readback: distinguish a recorded historical operation from current AAR. */
  operation(input){

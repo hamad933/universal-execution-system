@@ -1,4 +1,4 @@
-import {execFile} from 'node:child_process';
+import {execFile,spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {promisify} from 'node:util';
@@ -140,4 +140,52 @@ export async function provisionLocalDockerTarget({imageId,daemonId,name}={},auth
   if(!idPattern.test(created?.Id||''))throw Error('CONTAINER_CREATED_IDENTITY_INVALID');
   try{return await startLocalDockerTarget({id:created.Id,imageId,daemonId,engineName:'/'+name});}
   catch(error){throw Error('CONTAINER_CREATED_BUT_NOT_OPENED:'+name+':'+String(error.message||error));}
+}
+
+export async function inspectLocalDockerImage(imageId){
+  if(!imagePattern.test(imageId||''))throw Error('CONTAINER_IMMUTABLE_LOCAL_IMAGE_REQUIRED');
+  const daemon=await describeLocalDocker();
+  const image=await daemonRequest('/images/'+encodeURIComponent(imageId)+'/json');
+  if(image?.Id!==imageId||image.Os!=='linux')throw Error('CONTAINER_LOCAL_IMAGE_CHANGED');
+  return {...daemon,imageId,tags:image.RepoTags||[],bytes:image.Size};
+}
+
+export async function stopLocalDockerTarget(expected){
+  const current=await resolveDockerTarget(expected,{probeShell:false});
+  assertSameDockerTarget(expected,current);
+  await daemonRequest('/containers/'+current.containerId+'/stop?t=5','POST').catch(error=>{
+    if(error.message!=='DOCKER_ENGINE_HTTP_304')throw error;
+  });
+  const final=await inspectContainer(current.containerId);
+  if(final.state.Running||final.state.StartedAt!==current.startedAt)throw Error('CONTAINER_STOP_READBACK_MISMATCH');
+  return {containerId:current.containerId,state:final.state.Status,finishedAt:final.state.FinishedAt};
+}
+
+export async function launchLocalDockerTap({target,imageId,name,script,address}){
+  const exact=await resolveDockerTarget(target,{probeShell:false});
+  assertSameDockerTarget(target,exact);
+  const owner=await daemonRequest('/containers/'+exact.containerId+'/json');
+  if(owner.HostConfig?.NetworkMode!=='none'||!owner.Config?.Labels?.['com.cep.terminal.provision-intent']){
+    throw Error('CONTAINER_TAP_REQUIRES_OWNED_ISOLATED_NAMESPACE');
+  }
+  await inspectLocalDockerImage(imageId);
+  if(!/^cep-tap-[a-f0-9-]{36}$/.test(name)||typeof script!=='string'||script.length>12000)throw Error('CONTAINER_TAP_INTENT_INVALID');
+  const args=['run','--pull=never','--rm','-i','--name',name,'--network','container:'+exact.containerId,
+    '--user','0:0','--read-only','--cap-drop','ALL','--cap-add','NET_ADMIN','--device','/dev/net/tun:/dev/net/tun:rwm',
+    '--security-opt','no-new-privileges','--label','com.cep.appliance.tap='+exact.containerId,
+    '--entrypoint','python3',imageId,'-u','-c',script,address||''];
+  const child=spawn(executable(),[...daemonArgs,...args],{env:dockerTerminalEnvironment(),windowsHide:true,stdio:['pipe','pipe','pipe']});
+  const stop=async()=>{
+    const relay=await daemonRequest('/containers/'+name+'/json').catch(error=>{
+      if(error.message==='DOCKER_ENGINE_HTTP_404')return null;
+      throw error;
+    });
+    if(!relay)return;
+    if(!idPattern.test(relay.Id)||relay.Name!=='/'+name||relay.Image!==imageId||
+      relay.Config?.Labels?.['com.cep.appliance.tap']!==exact.containerId)throw Error('CONTAINER_TAP_OWNERSHIP_CHANGED');
+    await daemonRequest('/containers/'+relay.Id+'/stop?t=3','POST').catch(error=>{
+      if(!['DOCKER_ENGINE_HTTP_304','DOCKER_ENGINE_HTTP_404'].includes(error.message))throw error;
+    });
+  };
+  return {child,stop};
 }

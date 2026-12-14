@@ -14,6 +14,7 @@ export const DEFAULT_WINDOWS_SIDECAR=resolve(fileURLToPath(new URL('.',import.me
 let native=null,nativeError=null;
 if(process.platform==='win32')try{native=require('node-pty');}catch(error){nativeError=String(error.message);}
 
+
 /** Official Windows runtime boundary. node-pty owns the native ConPTY byte
  * transport; CEP retains session identity, lifecycle and readback. */
 export class ConptyTerminalManager extends EventEmitter {
@@ -28,7 +29,10 @@ export class ConptyTerminalManager extends EventEmitter {
   const transport=await openDockerExecTransport(target,profile);
   return this.open(profile,{target,authoredContext},transport);
  }
- open(profile={},containerBinding=null,transport=null){
+ openDevice(profile,binding,transport=null){
+  return this.open({...profile,sessionId:binding.sessionId},null,transport,binding);
+ }
+ open(profile={},containerBinding=null,transport=null,deviceBinding=null){
   if(!transport&&!this.available())throw Error('WINDOWS_CONPTY_UNAVAILABLE');const requestedExecutable=String(profile.executable||'').trim();if(!requestedExecutable)throw Error('TERMINAL_EXECUTABLE_REQUIRED');
   const id=String(profile.sessionId||`conpty-${randomUUID()}`);if(this.sessions.has(id))throw Error('TERMINAL_SESSION_ALREADY_OPEN:'+id);
   const integrated=profile.shellIntegration===POWERSHELL_READLINE_INTEGRATION&&/(?:^|[\\/])(?:powershell|pwsh)(?:\.exe)?$/i.test(requestedExecutable);
@@ -46,6 +50,12 @@ export class ConptyTerminalManager extends EventEmitter {
     session.runId=containerBinding.authoredContext.runId;
     session.detail='Docker Engine exec attached.';
     session.lastResize={cols,rows};
+  }
+  if(deviceBinding){
+    session.deviceBinding=copy(deviceBinding);
+    session.deviceId=deviceBinding.nodeId;
+    session.runId=deviceBinding.runId;
+    session.detail='Device console attached.';
   }
   if(this.archiveRoot)try{
     mkdirSync(this.archiveRoot,{recursive:true,mode:0o700});
@@ -103,7 +113,7 @@ export class ConptyTerminalManager extends EventEmitter {
     return bytes;
   }finally{closeSync(file);}
  }
- session(id){const s=this.sessions.get(id);return s?copy({id:s.id,deviceId:s.deviceId,toolId:s.toolId,runId:s.runId,epoch:s.epoch,processId:s.pty.pid,inputSequenceHighWatermark:s.inputSequenceHighWatermark||0,inputRetiredThrough:s.inputRetiredThrough||0,profile:s.profile,state:s.state,detail:s.detail,presentation:{state:s.state,detail:s.detail,sequence:s.outputSequence,transitions:[]},lines:s.lines,history:s.history,outputSequence:s.outputSequence,exitCode:s.exitCode,error:s.error,restartCount:s.restartCount,createdAt:s.createdAt,...(s.containerBinding?{runtimeTruth:'CONTAINER',containerBinding:s.containerBinding,execId:s.pty.execId,terminalGeometry:s.lastResize}:{})}):null;}
+ session(id){const s=this.sessions.get(id);return s?copy({id:s.id,deviceId:s.deviceId,toolId:s.toolId,runId:s.runId,epoch:s.epoch,processId:s.pty.pid,inputSequenceHighWatermark:s.inputSequenceHighWatermark||0,inputRetiredThrough:s.inputRetiredThrough||0,profile:s.profile,state:s.state,detail:s.detail,presentation:{state:s.state,detail:s.detail,sequence:s.outputSequence,transitions:[]},lines:s.lines,history:s.history,outputSequence:s.outputSequence,exitCode:s.exitCode,error:s.error,restartCount:s.restartCount,createdAt:s.createdAt,...(s.containerBinding?{runtimeTruth:'CONTAINER',containerBinding:s.containerBinding,execId:s.pty.execId,terminalGeometry:s.lastResize}:{}),...(s.deviceBinding?{runtimeTruth:'DEVICE',deviceBinding:s.deviceBinding}:{})}):null;}
  output(id,cursor=0){
   const s=this._session(id),requested=Number.isSafeInteger(cursor)&&cursor>=0?cursor:0;
   let start=Math.min(s.outputSequence,Math.max(s.outputBase,requested));
@@ -159,6 +169,7 @@ export class ConptyTerminalManager extends EventEmitter {
  async restart(id){
   if(this.restarting.has(id))throw Error('TERMINAL_SESSION_RESTART_IN_PROGRESS:'+id);
   const prior=this._session(id),profile={...prior.profile,...prior.lastResize,sessionId:id,restartCount:prior.restartCount+1};
+  if(prior.deviceBinding)throw Error('DEVICE_LIFECYCLE_COMMAND_REQUIRED');
   this.restarting.add(id);
   try{
     const container=prior.containerBinding;

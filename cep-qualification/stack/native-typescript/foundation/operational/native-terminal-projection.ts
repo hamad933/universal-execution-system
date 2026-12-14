@@ -101,6 +101,21 @@ export class NativeTerminalProjection {
   void this.enqueue(()=>this.paint());
   return draft;
  }
+ restoreRejectedPromptDraft(draft:NonNullable<NativeTerminalProjection['promptDraft']>,sequence:number){
+  return this.enqueue(async()=>{
+   // A new prompt or foreground application may have arrived before the receipt.
+   if(this.promptSequence!==sequence||!this.active||this.promptDraft)return false;
+   const {input,modeReady,topPrompt}=this;
+   this.input=this.modeReady=this.topPrompt=true;
+   if(!this.canComposePrompt()){
+    Object.assign(this,{input,modeReady,topPrompt});
+    return false;
+   }
+   this.promptDraft=draft;
+   await this.paint();
+   return this.promptDraft===draft;
+  });
+ }
  private inputColors(){
   const origin=this.inputOrigin,buffer=this.parser.buffer.active,text=this.readline?.line;
   if(!origin?.marker||origin.marker.isDisposed||!text||buffer.type!=='normal'||/[\r\n\x00-\x1f]/.test(text))return null;

@@ -7,7 +7,7 @@ export function composeLabsSurface({domain=new W03LabDomain(),bus=new SemanticCo
   const r=(id,label,run,available                            =()=>true)=>{const command=bus.registerCommand(id,domain.owner,label,run);command.available=available;return command;};
   r('labs.author','Author Lab',p=>domain.author(p),()=>domain.pendingPublication||domain.publicationPending?{enabled:false,code:'W03_PUBLICATION_PENDING',reason:'Publication readback is pending; authoring is retained and locked.',availabilityOwner:domain.owner}:domain.lifecycle==='PUBLISHED'?{enabled:false,code:'PUBLISHED_REVISION_IMMUTABLE',reason:'Published Lab revisions require labs.revise before mutation.',availabilityOwner:domain.owner}:true);
   r('labs.validateDefinition','Validate Lab definition',()=>domain.validate());
-  r('labs.preflight','Preflight Lab',p=>domain.preflight(p));
+  r('labs.preflight','Preflight Lab',p=>domain.refreshPreflight(p));
   r('labs.publish','Publish validated Lab revision',p=>domain.publish(p),p=>{
     if(domain.publicationPending)return {enabled:false,code:'W03_PUBLICATION_PENDING',reason:'Publication readback is pending.',availabilityOwner:domain.owner};
     if(domain.pendingPublication)return true;

@@ -2,6 +2,9 @@ import {authoredNodeContract} from '../../adapters/runs/device-capabilities.js';
 import {DomainWorkingStateClient} from '../../adapters/persistence/domain-state-client.js';
 import {WindowsTerminalRuntimeAdapter} from '../../adapters/windows-terminal-runtime.js';
 import {containerSessionActions} from './container-session-route.js';
+import {applianceSessionActions,openApplianceNetwork} from './appliance-actions.js';
+import {applianceInstanceList,applyNativeLifecycle,openNativeLabBatchPicker,openNativeRunPicker} from './native-run-route.js';
+import {wireAppliancePorts} from '../spatial/appliance-port-gesture.js';
 import {TerminalSessionRouter} from './session-router.js';
 import {OperationalSessionOwner} from './session-owner.js';
 import {OperationalTerminalHost} from './terminal-host.js';
@@ -24,6 +27,7 @@ export function resolveNodeRunBinding({surface,node,definition,baseline,runState
  const sourceMatches=surface==='enterprise'?manifest.baselineId===baseline.id&&manifest.baselineDigest===baseline.digest:
    manifest.definitionId===definition?.id&&(manifest.authoredNodeBindings||manifest.definitionRevision===definition?.revision);
  if(!sourceMatches||!device)return denied('NODE_RUN_DEVICE_BINDING_ABSENT',T('هذه عقدة تأليف بلا ربط مطابق بمصدر التشغيل وجهازه.','This authored node has no matching Run source and device binding.'));
+ if(manifest.engine==='NativeApplianceProvider'&&manifest.mode==='NATIVE_DEVICE'&&manifest.nativeBindings?.[node.id])return {enabled:true,code:'AVAILABLE',reason:'',runId:runState.runId,deviceId:device.id,provider:'NativeApplianceProvider',availabilityOwner:'W03RunDomain'};
  if(manifest.engine!=='InternalSimulationAdapter'||manifest.mode!=='INTERNAL_SIMULATION')return denied('NODE_RUNTIME_PROVIDER_UNSUPPORTED',T('موفر الجلسة غير مدعوم هنا.','This session provider is unsupported here.'));
  if(!device.capabilities?.includes('OPEN_TERMINAL'))return denied('NODE_TERMINAL_CAPABILITY_ABSENT',T('الجهاز المحدد لا يدعم الطرفية.','The selected device does not support a terminal.'));
  return {enabled:true,code:'AVAILABLE',reason:'',runId:runState.runId,deviceId:device.id,provider:'InternalSimulationAdapter',availabilityOwner:'W03RunDomain'};
@@ -51,7 +55,24 @@ export function mountNodeSessionRoute({surface,domain,workspace,registry,openBas
  // Older captured Runs can occupy a slot with an incompatible frozen binding.
  // Keep them intact and select a deterministic successor, never rebind a live Run.
  const readSlot=async(node=selected())=>{
+  if(environmentEntry){
+   const current=environmentEntry.runtime.workingState();
+   const expected=surface==='enterprise'?domain.enterpriseId:domain.definition?.id;
+   if(current.sourceLatest.definitionId===expected&&current.manifest.authoredNodeBindings?.[node.id]===authoredNodeContract(surface,node)&&
+       !['STOPPED','COMPLETED','FAILED'].includes(current.run.lifecycle))return environmentEntry;
+  }
   const contract=authoredNodeContract(surface,node);let key=await slot(node);
+  const sourceId=surface==='enterprise'?domain.enterpriseId:domain.definition?.id;
+  let exactNativeSlot:string|null=null;
+  try{exactNativeSlot=sessionStorage.getItem('cep.operational.native-run:'+key);}catch{}
+  const groupSlot=exactNativeSlot?.startsWith('node:'+surface+':'+encodeURIComponent(sourceId)+':')&&
+    /:native:group(?::successor:RUN-[a-f0-9-]+)?$/.test(exactNativeSlot);
+  if(exactNativeSlot&&(exactNativeSlot.startsWith(key+':native:')||groupSlot)){
+   const native=await runs.read(exactNativeSlot);
+   if(native.runtime.manifest.mode==='NATIVE_DEVICE'&&native.runtime.manifest.definitionId===sourceId&&
+      native.runtime.manifest.authoredNodeBindings?.[node.id]===contract&&
+      !['STOPPED','COMPLETED','FAILED'].includes(native.runtime.run.lifecycle))return native;
+  }
   for(let attempt=0;attempt<8;attempt++){
    const entry=await runs.read(key),manifest=entry.runtime.manifest,bindings=manifest.authoredNodeBindings;
    const baselineMatches=surface!=='enterprise'||manifest.baselineDigest===domain.baseline?.digest;
@@ -60,13 +81,16 @@ export function mountNodeSessionRoute({surface,domain,workspace,registry,openBas
   }
   throw Error('NODE_RUN_SUCCESSOR_CHAIN_INVALID');
  };
+ let environmentEntry:any=null;
  let refreshGeneration=0,inputPending=false;
  const refresh=async({admitRuntime=false}={})=>{const generation=++refreshGeneration;try{const node=selected();if(!node||!authoredNodeTerminalEligible(surface,node)){selectedEntry=null;runtime=null;runDomain=null;state=null;error=false;if(terminal&&!inputPending&&!opening){terminal.setReadOnly(false,{render:false});terminal.render();}render();return;}const entry=await readSlot(node);if(generation!==refreshGeneration||selected()?.id!==node.id)return;if(admitRuntime)await runs.refresh(entry);if(generation!==refreshGeneration||selected()?.id!==node.id)return;selectedEntry=entry;runtime=entry.runtime;runDomain=entry.domain;state=runtime.workingState();error=false;}catch(failure){if(generation!==refreshGeneration)return;error=true;}
   if(terminal&&!inputPending&&!opening){const token=inputStateToken(),changed=terminal.root.dataset.inputAvailability!==token;terminal.root.dataset.inputAvailability=token;terminal.setReadOnly(false,{render:false});if(changed)terminal.render();}render();};
  const sessionAvailability=(tab:any):any=>{
   if(domain.pendingRoleChange&&domain.pendingRoleChange.nodeId===tab?.deviceId)return {enabled:false,code:'ROLE_COMMIT_PENDING',reason:T('تغيير الدور غير مؤكد.','Role commit is unconfirmed.')};
-  if(tab&&owner.providerDescriptor(tab.providerId)?.rawTerminal){const simulation=sessionRouter?.simulationFor(tab.presentationId);return simulation?sessionAvailability(owner.tab(simulation)):{enabled:false,code:'NODE_REAL_SESSION_SOURCE_REQUIRED'};}
-  const entry=runs.byTab(tab);if(!entry)return {enabled:false,code:'NODE_SESSION_BINDING_CHANGED'};
+  const descriptor=tab&&owner.providerDescriptor(tab.providerId);
+  if(descriptor?.rawTerminal){const root=sessionRouter?.contextRootFor(tab.presentationId);if(root&&root!==tab.presentationId)return sessionAvailability(owner.tab(root));}
+  const entry=['DEVICE','CONTAINER'].includes(descriptor?.runtimeTruth)?[...runs.entries.values()].find(entry=>entry.runtime.runId===tab?.runId&&
+    entry.runtime.manifest.mode==='NATIVE_DEVICE'):runs.byTab(tab);if(!entry)return {enabled:false,code:'NODE_SESSION_BINDING_CHANGED'};
   const nodes=surface==='enterprise'?domain.relations?.nodes||[]:surface==='labs'?domain.definition?.tasks||[]:(domain.definition?.phases||[]).flatMap(phase=>phase.elements||[]),node=nodes.find(node=>node.id===tab?.deviceId);
   return resolveNodeSessionRoute({surface,node,definition:domain.definition,baseline:domain.baseline,runState:entry.runtime.workingState(),version:domain.version});
  };
@@ -81,10 +105,11 @@ export function mountNodeSessionRoute({surface,domain,workspace,registry,openBas
      await runs.refresh(entry);inputPending=true;entry.inputPending=true;try{const check=sessionAvailability(tab);if(!check.enabled)throw Error(check.code);const result=entry.domain.input({deviceId:tab.deviceId,command:input.rawInput,invocationId:input.invocationId});await entry.runtime.flushWorkingPersistence();return result;}finally{inputPending=false;entry.inputPending=false;}},
     routeRestart:async(input)=>{const tab=owner.tab(input.presentationId)||owner.activeTab();const current=sessionAvailability(tab);if(!current.enabled)throw Error(current.code);if(owner.providerDescriptor(tab.providerId)?.rawTerminal)return owner.providerRuntime(tab.providerId).restart(tab.runtimeSessionId);const entry=runs.byTab(tab);if(!entry)throw Error('NODE_SESSION_BINDING_CHANGED');const result=entry.domain.reconnect({deviceId:tab.deviceId});await entry.runtime.flushWorkingPersistence();return result;},
     onGeometryRequest:()=>workspace.picker(T('حجم الطرفية','Terminal size'),'<label>Height <input data-terminal-height type="range" min="180" max="500" value="300"></label>',{onMount:host=>{host.querySelector('input').oninput=event=>{owner.setGeometry({...owner.snapshot().chrome.geometry,height:Number(event.target.value)});root.style.setProperty('--operational-dock-height',event.target.value+'px');};}}),
-    onActionsRequest:anchor=>{const box=anchor.getBoundingClientRect();workspace.menu([...['pause','resume','stop'].map(action=>surface+'.nodeRun.'+action),surface+'.prepareNodeRun'],box.left,box.bottom,{contextProvider:()=>({presentationId:owner.activeTab()?.presentationId})});},
+    onActionsRequest:anchor=>{const box=anchor.getBoundingClientRect();workspace.menu([...['pause','resume','stop'].map(action=>surface+'.nodeRun.'+action),surface+'.prepareNodeRun',surface+'.prepareEnvironmentRun',surface+'.startNativeDevice',surface+'.devicePorts',surface+'.wirePorts'],box.left,box.bottom,{contextProvider:()=>({presentationId:owner.activeTab()?.presentationId})});},
     sessionRouter:()=>sessionRouter,
     onError:error=>workspace.status(String(error.message||error),'error')
   });
+  terminal.groupPrefs=workspace.preferences;
   return root;
  };
  // Registry availability can return a synchronous denial. All UI callers use
@@ -98,6 +123,15 @@ export function mountNodeSessionRoute({surface,domain,workspace,registry,openBas
   const entry=selectedEntry,admittedRuntime=entry.runtime,admittedDomain=entry.domain;
   const revalidated=resolveNodeSessionRoute({surface,node:selected(),definition:domain.definition,baseline:domain.baseline,runState:admittedRuntime.workingState(),version:domain.version});
   if(!revalidated.enabled)return {ok:false,...revalidated};
+  if(revalidated.provider==='NativeApplianceProvider'){
+   const instances=await applianceInstanceList(revalidated.runId),device=instances.find(row=>row.nodeId===nodeId);
+   if(!device||!device.capabilities.serial&&!device.capabilities.display&&!device.capabilities.container)throw Error('APPLIANCE_DEVICE_NOT_RUNNING');
+   const attached=await sessionRouter.deviceActions.attach(device,device.capabilities.display?'display':'serial');
+   if(selected()?.id!==nodeId||selectedEntry?.runtime.runId!==revalidated.runId)throw Error('APPLIANCE_RUN_DEVICE_CHANGED');
+   const root=ensureTerminal();owner.openChrome();terminal.setReadOnly(false,{render:false});
+   root.dataset.inputAvailability=inputStateToken();await present(attached.tab.presentationId);
+   return {ok:true,status:'NATIVE_DEVICE_SESSION_READY',surface,...revalidated,presentationId:attached.tab.presentationId};
+  }
   const result=admittedDomain.openTerminal({deviceId:revalidated.deviceId});
   if(admittedRuntime.pendingPersistence){const receipt=await admittedRuntime.pendingPersistence;if(receipt?.ok!==true)return {ok:false,code:'SESSION_PERSISTENCE_FAILED',retainedPresentationId:result.tab.presentationId};}
   const currentNode=selected(),currentBinding=resolveNodeSessionRoute({surface,node:currentNode,definition:domain.definition,baseline:domain.baseline,runState:admittedRuntime.workingState(),version:domain.version});
@@ -110,8 +144,11 @@ export function mountNodeSessionRoute({surface,domain,workspace,registry,openBas
  };
  const binding=()=>resolveNodeRunBinding({surface,node:selected(),definition:domain.definition,baseline:domain.baseline,runState:state,version:domain.version});
  for(const [action,label,states] of [['pause','Pause Run / إيقاف مؤقت',['RUNNING']],['resume','Resume Run / استئناف',['PAUSED']],['stop','Stop Run / إيقاف التشغيل',['RUNNING','PAUSED']]])registry.register(surface+'.nodeRun.'+action,'W03RunDomain',label,async(payload:any={})=>{
-  await refresh();const sourceId=payload.presentationId&&(sessionRouter?.simulationFor(payload.presentationId)||payload.presentationId);const entry=sourceId?runs.byTab(owner.tab(sourceId)):selectedEntry;if(!entry)return {ok:false,code:'NODE_RUN_LIFECYCLE_UNAVAILABLE'};await runs.refresh(entry);if(!states.includes(entry.runtime.run.lifecycle))return {ok:false,code:'NODE_RUN_LIFECYCLE_UNAVAILABLE'};
-  const receipt=entry.runtime.lifecycle(action,{invocationId:'node-'+action+'-'+crypto.randomUUID()});await entry.runtime.flushWorkingPersistence();await refresh();terminal?.render();return {ok:true,runId:entry.runtime.runId,lifecycle:entry.runtime.run.lifecycle,receipt};
+  await refresh();const sourceId=payload.presentationId&&(sessionRouter?.contextRootFor(payload.presentationId)||payload.presentationId);
+  const tab=sourceId?owner.tab(sourceId):null;
+  const entry=tab?(runs.byTab(tab)||[...runs.entries.values()].find(entry=>entry.runtime.runId===tab.runId&&entry.runtime.manifest.mode==='NATIVE_DEVICE')):selectedEntry;
+  if(!entry)return {ok:false,code:'NODE_RUN_LIFECYCLE_UNAVAILABLE'};await runs.refresh(entry);if(!states.includes(entry.runtime.run.lifecycle))return {ok:false,code:'NODE_RUN_LIFECYCLE_UNAVAILABLE'};
+  const receipt=entry.runtime.manifest.mode==='NATIVE_DEVICE'?await applyNativeLifecycle(entry,action,surface):entry.runtime.lifecycle(action,{invocationId:'node-'+action+'-'+crypto.randomUUID()});await entry.runtime.flushWorkingPersistence();await refresh();terminal?.render();return {ok:true,runId:entry.runtime.runId,lifecycle:entry.runtime.run.lifecycle,receipt};
  },()=>true);
  let nativeRuntime:any=null,nativeOwner:any=null,nativeTerminal:any=null,nativeOpening=false;
  const openNative=async(options:any={})=>{
@@ -128,36 +165,64 @@ export function mountNodeSessionRoute({surface,domain,workspace,registry,openBas
    nativeOwner.openChrome();root.dataset.inputAvailability=inputStateToken();if(options.activate!==false)nativeTerminal.render({focusInput:tab.presentationId});return {ok:true,provider:'WindowsConptyRuntimeAdapter',sessionId:session.id,presentationId:tab.presentationId,hostProcess:true};
   }finally{nativeOpening=false;}
  };
- const container=containerSessionActions(owner,simulationPresentationId=>{
-  const simulation=owner.tab(simulationPresentationId),entry=runs.byTab(simulation);
+ const sourceFor=simulationPresentationId=>{
+  const simulation=owner.tab(simulationPresentationId),
+    entry=runs.byTab(simulation)||[...runs.entries.values()].find(entry=>simulation&&entry.runtime.runId===simulation.runId&&entry.runtime.manifest.mode==='NATIVE_DEVICE');
   if(!entry||!sessionAvailability(simulation).enabled)return null;
   const source=entry.runtime.sourceLatest;
   return {surface,runSlot:entry.slot,runId:entry.runtime.runId,deviceId:simulation.deviceId,
     definitionId:source.definitionId,definitionRevision:source.definitionRevision,environmentDigest:source.environmentDigest};
- });
- sessionRouter=new TerminalSessionRouter(owner,workspace,openNative,(id,options={})=>{ensureTerminal();owner.selectTab(id);terminal.render(options.focus===false?{}:{focusInput:id});return terminal.mounting;},container);
+ };
+ const present=(id,options={focus:true})=>{ensureTerminal();owner.selectTab(id);terminal.render(options.focus===false?{}:{focusInput:id});return terminal.mounting;};
+ sessionRouter=new TerminalSessionRouter(owner,workspace,openNative,present,containerSessionActions(owner,sourceFor),applianceSessionActions(owner,sourceFor,present));
+ registry.register(surface+'.devicePorts','NativeApplianceProvider',T('منافذ التشغيل','Run ports'),payload=>{
+  const presentationId=payload?.presentationId||owner.activePresentationId;
+  const current=sourceFor(sessionRouter.contextRootFor(presentationId)||presentationId);
+  if(!current)throw Error('APPLIANCE_RUN_DEVICE_REQUIRED');
+  return openApplianceNetwork(workspace,payload?.invoker||pane?.querySelector('[data-terminal-actions]'),current);
+ },()=>!!sourceFor(sessionRouter.contextRootFor(owner.activePresentationId)||owner.activePresentationId));
+ registry.register(surface+'.wirePorts','NativeApplianceProvider',T('توصيل منافذ التشغيل','Wire Run ports'),payload=>{
+  const presentationId=payload?.presentationId||owner.activePresentationId;
+  const current=sourceFor(sessionRouter.contextRootFor(presentationId)||presentationId);
+  if(!current)throw Error('APPLIANCE_RUN_DEVICE_REQUIRED');
+  const live=()=>sourceFor(sessionRouter.contextRootFor(presentationId)||presentationId);
+  const scope=()=>JSON.stringify([domain.definition?.id||domain.enterpriseId,domain.version,live()?.runId,live()?.definitionRevision]);
+  return wireAppliancePorts({workspace,invoker:payload?.invoker,runId:current.runId,scope,
+    view:()=>window.CEPFoundation?.spatialTools?.view?.()||window.CEPFoundation?.m0Composition?.presentation?.spatial?.()});
+ },()=>!!sourceFor(sessionRouter.contextRootFor(owner.activePresentationId)||owner.activePresentationId));
  registry.register(surface+'.openHostPowerShell','TerminalRuntimeCapability',T('فتح PowerShell للمضيف — ConPTY','Open host PowerShell — ConPTY'),async(payload:any={})=>{const targetId=payload.nodeId||selected()?.id;const opened=await open(targetId);if(!opened.ok)return opened;return sessionRouter.requestReal(opened.presentationId);},()=>!nativeOpening&&!rolePending(selected())&&authoredNodeTerminalEligible(surface,selected())||T('حدد جهاز محاكاة محفوظًا أولًا.','Select a committed simulated device first.'));
+ registry.register(surface+'.startNativeDevice','W03RunDomain',T('بدء جهاز محلي','Start native device'),
+  payload=>openNativeRunPicker({surface,workspace,domain,selected,slot,runs,open,invoker:payload?.invoker}),
+  ()=>!rolePending(selected())&&!baselineRequired()&&authoredNodeTerminalEligible(surface,selected()));
  const primaryOpen=async(payload:any={})=>{
   const targetId=payload.nodeId||selected()?.id;if(!targetId||targetId!==selected()?.id)return {ok:false,code:'NODE_SELECTION_CHANGED'};
   if(availability().enabled)return open(targetId);
-  await refresh();if(targetId!==selected()?.id)return {ok:false,code:'NODE_SELECTION_CHANGED'};const a=availability(),target=selected(),escape=value=>String(value||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));if(a.enabled)return open(targetId);
+  await refresh();if(targetId!==selected()?.id)return {ok:false,code:'NODE_SELECTION_CHANGED'};if(selected()?.nativeApplianceProfileId&&!availability().enabled)return registry.execute(surface+'.startNativeDevice',payload);const a=availability(),target=selected(),escape=value=>String(value||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));if(a.enabled)return open(targetId);
   const setup=baselineRequired()&&typeof openBaselineComposer==='function';
   if(setup){
    workspace.picker(T('فتح الطرفية هنا','Open terminal here'),`<p role="status">${escape(baselineReason())}</p><button type="button" class="btn" data-node-terminal-baseline>${T('إعداد Baseline','Set up Baseline')}</button>`,{invoker:payload.invoker||document.activeElement,onMount:host=>{host.querySelector('[data-node-terminal-baseline]').onclick=()=>{workspace.closeMenu();openBaselineComposer();};}});
    return {ok:true,status:'TERMINAL_BASELINE_SETUP_REQUIRED',reasonCode:'ENTERPRISE_BASELINE_REQUIRED'};
   }
-  workspace.picker(T('فتح الطرفية هنا','Open terminal here'),`<p role="status">${escape(a.reason)}</p><dl><dt>${T('المصدر / المراجعة','Source / revision')}</dt><dd dir="auto">${escape(domain.definition?.id||domain.baseline?.id)} · ${escape(domain.definition?.revision||domain.version)}</dd><dt>${T('العقدة المحددة','Selected node')}</dt><dd dir="auto">${escape(target?.title||target?.label||target?.id)}</dd></dl>${authoredNodeTerminalEligible(surface,target)?`<button class="btn" data-terminal-prepare>${T('إعداد وتشغيل المحاكاة وفتح الطرفية','Prepare/start simulation and open terminal')}</button>`:''}<p>${T('PowerShell عملية على جهاز المضيف، مستقلة عن جهاز المحاكاة.','PowerShell runs on the host, independently of the simulated device.')}</p><button class="btn" data-terminal-native>${T('فتح PowerShell للمضيف — ConPTY','Open host PowerShell — ConPTY')}</button>`,{invoker:payload.invoker||document.activeElement,onMount:host=>{for(const [selector,command] of [['[data-terminal-prepare]',surface+'.prepareNodeRun'],['[data-terminal-native]',surface+'.openHostPowerShell']]){const button=host.querySelector(selector);if(button)button.onclick=async()=>{button.disabled=true;try{workspace.closeMenu();const result=await registry.execute(command,{route:'in-place-terminal-chooser',nodeId:targetId});if(result?.ok===false)workspace.status(result.reason||result.code,'error');}catch(error){workspace.status(error.message,'error');}finally{button.disabled=false;}};}}});return {ok:true,status:'TERMINAL_PREPARATION_CHOOSER',reasonCode:a.code};
+  workspace.picker(T('فتح الطرفية هنا','Open terminal here'),`<p role="status">${escape(a.reason)}</p><dl><dt>${T('المصدر / المراجعة','Source / revision')}</dt><dd dir="auto">${escape(domain.definition?.id||domain.baseline?.id)} · ${escape(domain.definition?.revision||domain.version)}</dd><dt>${T('العقدة المحددة','Selected node')}</dt><dd dir="auto">${escape(target?.title||target?.label||target?.id)}</dd></dl>${authoredNodeTerminalEligible(surface,target)?`<button class="btn" data-terminal-prepare>${T('إعداد وتشغيل المحاكاة وفتح الطرفية','Prepare/start simulation and open terminal')}</button>`:''}<p>${T('PowerShell عملية على جهاز المضيف، مستقلة عن جهاز المحاكاة.','PowerShell runs on the host, independently of the simulated device.')}</p><button class="btn" data-terminal-native>${T('فتح PowerShell للمضيف — ConPTY','Open host PowerShell — ConPTY')}</button><button class="btn" data-terminal-device>${T('بدء جهاز محلي','Start native device')}</button>`,{invoker:payload.invoker||document.activeElement,onMount:host=>{for(const [selector,command] of [['[data-terminal-prepare]',surface+'.prepareNodeRun'],['[data-terminal-native]',surface+'.openHostPowerShell'],['[data-terminal-device]',surface+'.startNativeDevice']]){const button=host.querySelector(selector);if(button)button.onclick=async()=>{button.disabled=true;try{workspace.closeMenu();const result=await registry.execute(command,{route:'in-place-terminal-chooser',nodeId:targetId});if(result?.ok===false)workspace.status(result.reason||result.code,'error');}catch(error){workspace.status(error.message,'error');}finally{button.disabled=false;}};}}});return {ok:true,status:'TERMINAL_PREPARATION_CHOOSER',reasonCode:a.code};
  };
  const id=surface+'.openTerminal';registry.register(id,'W03RunDomain',T('فتح طرفية العقدة','Open node terminal'),primaryOpen,()=>!rolePending(selected())&&authoredNodeTerminalEligible(surface,selected())?true:{enabled:false,code:rolePending(selected())?'ROLE_COMMIT_PENDING':'NODE_TERMINAL_CAPABILITY_ABSENT',reason:T('حدد جهاز محاكاة محفوظًا أولًا.','Select a committed simulated device first.')});
  mountAuthoredSpatialActions({surface,domain,workspace,registry});
+ if(surface==='labs'){
+  registry.register('labs.addAppliance',domain.owner,T('إضافة أجهزة','Add devices'),
+   payload=>openNativeLabBatchPicker({domain,workspace,invoker:payload?.invoker,refresh:()=>window.CEPFoundation?.m0Composition?.presentation?.refresh?.()}),
+   ()=>domain.lifecycle!=='PUBLISHED'&&!domain.pendingPublication&&!domain.publicationPending&&domain.storageState!=='unavailable');
+  workspace.toolbar([...new Set([...workspace.toolbarIds,'labs.addAppliance'])],{contextProvider:workspace.toolbarContextProvider});
+ }
  let preparing=false;
  const prepare=async(payload:any={})=>{
   if(preparing)return {ok:false,code:'NODE_RUN_PREPARATION_PENDING'};
   const target=selected();if(payload.nodeId&&payload.nodeId!==target?.id)return {ok:false,code:'NODE_SELECTION_CHANGED'};if(rolePending(target))return {ok:false,code:'ROLE_COMMIT_PENDING'};if(!authoredNodeTerminalEligible(surface,target))return {ok:false,code:'NODE_TERMINAL_CAPABILITY_ABSENT'};
   if(baselineRequired())return {ok:false,code:'ENTERPRISE_BASELINE_REQUIRED',reason:baselineReason()};
+  if(target.nativeApplianceProfileId)return registry.execute(surface+'.startNativeDevice',payload);
   const targetId=target.id;preparing=true;
   try{
-  await refresh();if(selected()?.id!==targetId)return {ok:false,code:'NODE_SELECTION_CHANGED'};if(availability().enabled)return await open(targetId);
+  const wholeEnvironment=payload.environment===true;
+  await refresh();if(selected()?.id!==targetId)return {ok:false,code:'NODE_SELECTION_CHANGED'};if(!wholeEnvironment&&availability().enabled)return await open(targetId);
   const sourceClient=domain.persistence||new DomainWorkingStateClient(surface),sourceId=domain.workingStateId||'current';
   if(domain.workingPersistenceBinding)await domain.workingPersistenceBinding.flush();
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -165,9 +230,11 @@ export function mountNodeSessionRoute({surface,domain,workspace,registry,openBas
   const source=await sourceClient.read(sourceId);if(source.state!=='READY')throw Error('AUTHORED_SOURCE_READBACK_REQUIRED');
   const compiled=await compileAuthoredRunInput(surface,source.payload);
   if(selected()?.id!==targetId||!compiled.devices.some(d=>d.id===targetId))return {ok:false,code:'NODE_SELECTION_CHANGED'};
-  const entry=await readSlot(target),preparationRuntime=entry.runtime;if(selected()?.id!==targetId)return {ok:false,code:'NODE_SELECTION_CHANGED'};
+  const entry=wholeEnvironment?await runs.read(runs.slot(surface,compiled.source.definitionId,compiled.source.definitionDigest,0,'environment')):await readSlot(target);
+  const preparationRuntime=entry.runtime;
+  if(selected()?.id!==targetId)return {ok:false,code:'NODE_SELECTION_CHANGED'};
   if(preparationRuntime.run.pending)return {ok:false,code:'RUN_LIFECYCLE_PENDING'};
-  if(['RUNNING','PAUSED'].includes(preparationRuntime.run.lifecycle)){await refresh();return await open(targetId);}
+  if(['RUNNING','PAUSED'].includes(preparationRuntime.run.lifecycle)){if(wholeEnvironment)environmentEntry=entry;await refresh();return await open(targetId);}
   if(['STOPPED','COMPLETED','FAILED'].includes(preparationRuntime.run.lifecycle)){const previousProviderId=preparationRuntime.descriptor().id;for(const tab of owner.tabsSnapshot())if(tab.providerId===previousProviderId)owner.closeTab(tab.presentationId);if(!preparationRuntime.sealedReceipt){preparationRuntime.sealPreview();await preparationRuntime.flushWorkingPersistence();}await preparationRuntime.beginNewRun();owner.providers.delete(previousProviderId);}
   if(['BLOCKED','READY'].includes(preparationRuntime.run.lifecycle)){
    const previousProviderId=preparationRuntime.descriptor().id;
@@ -178,16 +245,21 @@ export function mountNodeSessionRoute({surface,domain,workspace,registry,openBas
   const devices=[targetDevice,...compiled.devices.filter(device=>peerIds.has(device.id)).map(peer=>({
     ...peer,observedOnly:true,capabilities:[],links:[]
   }))];
-  preparationRuntime.bindAuthoredInput({...compiled,devices});
+  preparationRuntime.bindAuthoredInput({...compiled,devices:wholeEnvironment?compiled.devices:devices});
   const receipt=await entry.scoped.save('current',preparationRuntime.workingState());if(receipt.persisted!==true)throw Error('AUTHORED_RUN_SAVE_REQUIRED');
   const prepared=preparationRuntime.prepare({invocationId:'node-prepare-'+crypto.randomUUID()});if(!prepared.ok)throw Error('AUTHORED_RUN_PREFLIGHT_FAILED');await preparationRuntime.flushWorkingPersistence();
   preparationRuntime.lifecycle('start');await preparationRuntime.flushWorkingPersistence();
   const read=await entry.scoped.read();if(read.payload?.runId!==preparationRuntime.runId||read.payload?.run?.lifecycle!=='RUNNING')throw Error('AUTHORED_RUN_START_READBACK_REQUIRED');
   if(selected()?.id!==targetId)return {ok:false,code:'NODE_SELECTION_CHANGED'};
+  if(wholeEnvironment)environmentEntry=entry;
   await refresh();return await open(targetId);
   }finally{preparing=false;render();}
  };
  registry.register(surface+'.prepareNodeRun','W03RunDomain',T('إعداد وفتح طرفية العقدة هنا','Prepare and open node terminal here'),prepare,()=>!rolePending(selected())&&authoredNodeTerminalEligible(surface,selected())?true:{enabled:false,code:'NODE_TERMINAL_CAPABILITY_ABSENT',reason:T('اختر جهاز محاكاة مؤهلًا.','Select an eligible simulated device.')});
+ registry.register(surface+'.prepareEnvironmentRun','W03RunDomain',T('بدء تشغيل البيئة','Start environment Run'),
+  payload=>selected()?.nativeApplianceProfileId&&['labs','enterprise'].includes(surface)?
+    openNativeRunPicker({surface,workspace,domain,selected,slot,runs,open,invoker:payload?.invoker,environment:true}):
+    prepare({...payload,environment:true}),()=>!rolePending(selected())&&authoredNodeTerminalEligible(surface,selected()));
  if(surface==='scenarios')registry.register('scenarios.conditionalRun','W03RunDomain',T('التشغيل الشرطي','Conditional Run'),async()=>{
   const definitionId=domain.definition.id;
   const entry=await runs.read(runs.slot(surface,definitionId,'conditional',1,'tabletop'));
@@ -261,18 +333,21 @@ export function mountNodeSessionRoute({surface,domain,workspace,registry,openBas
   const source=domain.definition,capabilities=new Set<string>(),tools=Object.create(null),observations=[];
   for(const tab of owner.tabsSnapshot()){
     if(!sessionAvailability(tab).enabled)continue;
-    const simulation=owner.tab(sessionRouter.simulationFor(tab.presentationId)),entry=runs.byTab(simulation);
+    const sourceTab=owner.tab(sessionRouter.contextRootFor(tab.presentationId));
+    const entry=runs.byTab(sourceTab)||[...runs.entries.values()].find(item=>
+      item.runtime.runId===sourceTab?.runId&&item.runtime.manifest.mode==='NATIVE_DEVICE');
     if(!entry||entry.runtime.sourceLatest.definitionId!==source.id||entry.runtime.sourceLatest.definitionRevision!==source.revision)continue;
     const descriptor=owner.providerDescriptor(tab.providerId),session:any=owner.readRuntimeSession(tab.presentationId);
     if(!session||descriptor.connected===false||descriptor.rawTerminal&&['completed','error','unavailable'].includes(session.presentation?.state))continue;
     capabilities.add(descriptor.runtimeTruth);
     for(const capability of descriptor.capabilities)capabilities.add(capability);
     if(descriptor.runtimeTruth==='INTERNAL_SIMULATION'){
-      for(const capability of entry.runtime.devices.find(device=>device.id===simulation.deviceId)?.capabilities||[])capabilities.add(capability);
+      for(const capability of entry.runtime.devices.find(device=>device.id===sourceTab?.deviceId)?.capabilities||[])capabilities.add(capability);
     }
     tools[descriptor.id]={providerId:descriptor.id,runtimeTruth:descriptor.runtimeTruth,revision:descriptor.contract?.version};
-    observations.push({deviceId:simulation.deviceId,runId:simulation.runId,providerId:descriptor.id,
-      runtimeTruth:descriptor.runtimeTruth,sessionId:session.id,epoch:session.epoch,containerId:session.containerBinding?.target?.containerId});
+    observations.push({deviceId:sourceTab.deviceId,runId:sourceTab.runId,providerId:descriptor.id,
+      runtimeTruth:descriptor.runtimeTruth,sessionId:session.id,epoch:session.epoch,
+      instanceId:session.deviceBinding?.instanceId,containerId:session.containerBinding?.target?.containerId});
   }
   if(!observations.length)return null;
   return {sourceKind:'CEP_INTERNAL_DOMAIN_PROVIDER',current:true,tools,

@@ -1,0 +1,876 @@
+import {createHash, randomUUID} from 'node:crypto';
+import {createReadStream} from 'node:fs';
+import {mkdir, readFile, readdir, realpath, rename, stat, statfs, unlink, writeFile} from 'node:fs/promises';
+import {dirname, extname, isAbsolute, join, resolve} from 'node:path';
+import {isIP} from 'node:net';
+import {setTimeout as delay} from 'node:timers/promises';
+import {EthernetFabric} from '../appliances/ethernet-fabric.mjs';
+import {inspectImport, readAssetLocation, resolveVariantMedia, stageImport, stageIndependentQemuCopy} from '../appliances/catalog-import.mjs';
+import {engineStatus,runTool,tool} from '../appliances/engine-tools.mjs';
+import {dynamipsStartupPath,frameOf,startEngine} from '../appliances/native-engine.mjs';
+import {openDockerFabric} from '../appliances/docker-fabric.mjs';
+import {canonicalJson} from './sqlite-persistence-provider.mjs';
+import {inspectLocalDockerImage,provisionLocalDockerTarget,stopLocalDockerTarget} from '../terminal/docker-terminal-target.mjs';
+
+const digest = value => createHash('sha256').update(canonicalJson(value)).digest('hex');
+const now = () => new Date().toISOString();
+const parse = text => text == null ? null : JSON.parse(text);
+const error = (code, status = 422) => Object.assign(Error(code), {code,status});
+const validId = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,159}$/.test(value);
+const validName = value => typeof value === 'string' && Boolean(value.trim()) && value.length <= 180 && !/[\u0000-\u001f]/.test(value);
+async function artifactDigest(path) {
+  const hash=createHash('sha256');
+  for await(const chunk of createReadStream(path))hash.update(chunk);
+  return hash.digest('hex');
+}
+const actionSet = new Set(['import','vpcs-profile','docker-profile','create','start','stop','pause','resume','restart','reconcile',
+  'connect','disconnect','capture-start','capture-stop','capture-cancel','snapshot','restore-snapshot','clone-disk','export-disk','stage-startup-config','run-lifecycle']);
+const qcodes = new Set([
+  'esc','1','2','3','4','5','6','7','8','9','0','minus','equal','backspace','tab',
+  ...'abcdefghijklmnopqrstuvwxyz','bracket_left','bracket_right','backslash','ret','caps_lock','semicolon',
+  'apostrophe','grave','comma','dot','slash','spc','shift','shift_r','ctrl','ctrl_r','alt','alt_r','meta_l','meta_r',
+  ...Array.from({length:12}, (_,i) => 'f' + (i + 1)), 'insert','delete','home','end','pgup','pgdn','up','down','left','right',
+]);
+
+export class NativeApplianceProvider {
+  active = new Map();
+  operations = new Map();
+  lifecycle = new Map();
+  fabric = new EthernetFabric();
+  importQueue = Promise.resolve();
+  rootKey = null;
+  stopping = false;
+
+  constructor(provider, terminal, {root, assertRun,readRun}) {
+    this.connection = provider.connection;
+    this.terminal = terminal;
+    this.configuredRoot = root;
+    this.assertRun = assertRun;
+    this.readRun = readRun;
+    this.terminal.on('exit', event => this.terminalExited(event));
+    for (const row of this.connection.prepare('SELECT id FROM native_appliance_links ORDER BY id').all()) this.projectLink(row.id);
+  }
+
+  storage() {
+    this.rootKey ??= this.openStorage().catch(error => { this.rootKey = null; throw error; });
+    return this.rootKey;
+  }
+
+  async openStorage() {
+    if (!this.configuredRoot || !isAbsolute(this.configuredRoot)) throw error('APPLIANCE_STORAGE_NOT_CONFIGURED');
+    const root = await realpath(this.configuredRoot);
+    if (root !== resolve(this.configuredRoot)) throw error('APPLIANCE_STORAGE_PATH_CHANGED');
+    const marker = join(root,'.cep-appliance-storage');
+    try { await writeFile(marker, randomUUID() + '\n', {flag:'wx'}); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    const id = (await readFile(marker,'utf8')).trim();
+    if (!/^[a-f0-9-]{36}$/.test(id)) throw error('APPLIANCE_STORAGE_MARKER_INVALID');
+    return {root, rootId:id};
+  }
+
+  discover() {
+    const expires = Date.now() + 15000;
+    if (!this.engines || Date.now() >= this.engines.expires) this.engines = {expires,result:engineStatus()};
+    return this.engines.result;
+  }
+
+  profiles() {
+    const data = this.connection.prepare('SELECT * FROM native_appliance_profiles ORDER BY source_key,id').all();
+    return data.map(row => {
+      const specification = parse(row.specification_json);
+      const assets = this.assets(row.id);
+      return {id:row.id, engine:row.engine, revision:row.revision, specification, assets:assets.map(asset => ({
+        id:asset.id, slot:asset.slot, format:asset.format, bytes:asset.byte_length, virtual:asset.virtual_length,
+        custody:asset.root_id ? 'MANAGED' : 'EXTERNAL_READ_ONLY',
+      })), availability:specification.limitations?.length ? 'INCOMPATIBLE_CONFIGURATION' :
+        !assets.length && row.engine !== 'vpcs' && !specification.dockerImage ? 'MISSING_ASSET' : 'COMPATIBILITY_PROBE_REQUIRED'};
+    });
+  }
+
+  async profileReadiness(profileIds) {
+    if (!Array.isArray(profileIds) || !profileIds.length || profileIds.length > 256 || !profileIds.every(validId)) {
+      throw error('APPLIANCE_READINESS_PROFILE_IDS_REQUIRED');
+    }
+    const selected = [...new Set(profileIds)];
+    return Promise.all(selected.map(async profileId => {
+      let profile;
+      try {
+        profile = this.profile(profileId);
+        const {engine,specification} = profile;
+        if (specification.limitations?.length) throw error(specification.limitations[0]);
+        if (engine === 'docker') {
+          const image = specification.dockerImage;
+          if (!image) throw error('APPLIANCE_DOCKER_IMAGE_REQUIRED');
+          const images = await Promise.all([image.imageId,image.relayImageId].filter(Boolean).map(inspectLocalDockerImage));
+          if (images.some(item => item.daemonId !== image.daemonId)) throw error('CONTAINER_LOCAL_IMAGE_CHANGED');
+        } else {
+          const assets = this.assets(profileId);
+          if (engine !== 'vpcs' && !assets.length) throw error('APPLIANCE_PROFILE_MEDIA_REQUIRED');
+          const engines = await this.discover();
+          const required = engine === 'qemu' ? ['qemu','image'] :
+            engine === 'dynamips' && specification.platform === '2691' ? ['dynamips','nvram'] : [engine];
+          for (const name of required) {
+            const found = engines.find(item => item.name === name);
+            if (!found?.installed) throw error(found?.reason || 'APPLIANCE_ENGINE_MISSING:' + name);
+          }
+          const {root,rootId} = await this.storage();
+          await Promise.all(assets.map(asset => readAssetLocation(asset,root,rootId)));
+        }
+        return {profileId,revision:profile.revision,status:'READY'};
+      } catch (failure) {
+        const code = failure.code || failure.message;
+        return {profileId,revision:profile?.revision ?? null,status:'UNAVAILABLE',reason:code};
+      }
+    }));
+  }
+
+  assets(id) {
+    return this.connection.prepare('SELECT a.*,r.slot FROM native_appliance_profile_assets r JOIN native_appliance_assets a ON a.id=r.asset_id WHERE r.profile_id=? ORDER BY r.slot').all(id);
+  }
+
+  profile(id) {
+    const row = this.connection.prepare('SELECT * FROM native_appliance_profiles WHERE id=?').get(id);
+    if (!row) throw error('APPLIANCE_PROFILE_NOT_FOUND',404);
+    return {...row, specification:parse(row.specification_json)};
+  }
+
+  instance(id) {
+    const row = this.connection.prepare('SELECT * FROM native_appliance_instances WHERE id=?').get(id);
+    if (!row) throw error('APPLIANCE_INSTANCE_NOT_FOUND',404);
+    return row;
+  }
+
+  describe(row) {
+    const live = this.active.get(row.id);
+    const recorded = parse(row.runtime_json);
+    const profile = this.profile(row.profile_id);
+    const disks=profile.engine==='qemu'&&row.state==='STOPPED'?this.assets(profile.id):[];
+    return {id:row.id, profileId:row.profile_id, runId:row.run_id, definitionId:row.definition_id,
+      definitionRevision:row.definition_revision, nodeId:row.node_id, name:row.name, revision:row.revision,
+      engine:profile.engine, ports:profile.specification.ports,
+      state:row.state !== 'STOPPED' && !live ? 'UNRECONCILED' : row.state,
+      runtime:recorded, capabilities:live ? {serial:!live.container, container:!!live.container, display:!!live.qmp,
+        pause:!!live.qmp, resizeSerial:profile.engine !== 'qemu'} : {start:row.state === 'STOPPED',diskCopy:disks.length===1&&disks[0].format!=='iso',
+        startupConfig:row.state==='STOPPED'&&profile.engine==='dynamips'&&profile.specification.platform==='2691'}};
+  }
+
+  devices(runId) {
+    if (!validId(runId)) throw error('APPLIANCE_RUN_ID_REQUIRED');
+    return this.connection.prepare('SELECT * FROM native_appliance_instances WHERE run_id=? ORDER BY name,id').all(runId)
+      .map(row => this.describe(row));
+  }
+
+  projectLink(id) {
+    const link = this.connection.prepare('SELECT * FROM native_appliance_links WHERE id=?').get(id);
+    if (!link) return this.fabric.removeLink(id);
+    const endpoints = this.connection.prepare('SELECT * FROM native_appliance_link_ports WHERE link_id=? ORDER BY instance_id,port_id').all(id)
+      .map(row => ({id:row.instance_id + '/' + row.port_id, vlanMode:row.vlan_mode, vlan:row.vlan}));
+    this.fabric.setLink({...link,endpoints});
+  }
+
+  links(runId) {
+    if (!validId(runId)) throw error('APPLIANCE_RUN_ID_REQUIRED');
+    return this.connection.prepare('SELECT * FROM native_appliance_links WHERE run_id=? ORDER BY id').all(runId)
+      .map(link => ({...this.fabric.descriptor(link.id), revision:link.revision, runId}));
+  }
+
+  async preview(input) {
+    if (input?.folder) {
+      if (!isAbsolute(input.folder) || input.folder.startsWith('\\\\')) throw error('APPLIANCE_LOCAL_SOURCE_PATH_REQUIRED');
+      const root = await realpath(input.folder);
+      const entries = await readdir(root,{withFileTypes:true});
+      const descriptors = entries.filter(entry => entry.isFile() &&
+        ['.gns3a','.gns3','.vmx','.vbox','.ovf','.ova'].includes(extname(entry.name).toLowerCase()));
+      const plans = [];
+      for (const entry of descriptors) {
+        const path = join(root,entry.name);
+        try { plans.push(await inspectImport(path)); }
+        catch (e) { plans.push({file:path, reason:e.message}); }
+      }
+      return {folder:root,plans};
+    }
+    return inspectImport(input.path,input.options);
+  }
+
+  keepProfile(plan, assets) {
+    const revision = digest({variant:plan.variant, specification:plan.profile, sourceRevision:plan.revision,
+      assets:assets.map(asset => asset.id)});
+    const source = plan.sourceKey || plan.engine + ':asset:' + assets.map(asset => asset.id).join(':');
+    const id = 'appliance-' + digest([source,revision]);
+    this.connection.prepare('INSERT INTO native_appliance_profiles(id,source_key,revision,engine,specification_json) VALUES(?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
+      .run(id,source,revision,plan.engine,canonicalJson({...plan.profile,name:plan.name,source:plan.file,
+        descriptor:plan.descriptor ?? plan.native ?? null,variant:plan.variant ?? null}));
+    assets.forEach((asset, index) => {
+      const recorded = this.connection.prepare('SELECT locator,root_id,format,byte_length,virtual_length,source_json FROM native_appliance_assets WHERE id=?').get(asset.id);
+      if (recorded && (recorded.locator !== asset.locator || recorded.root_id !== asset.rootId)) {
+        throw error('APPLIANCE_ASSET_CUSTODY_CONFLICT',409);
+      }
+      if(recorded&&(recorded.format!==asset.format||recorded.byte_length!==asset.bytes||recorded.virtual_length!==asset.virtual||
+          parse(recorded.source_json).digest!==asset.source.digest))throw error('APPLIANCE_ASSET_CONTENT_CONFLICT',409);
+      this.connection.prepare('INSERT INTO native_appliance_assets(id,format,byte_length,virtual_length,root_id,locator,source_json) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
+        .run(asset.id,asset.format,asset.bytes,asset.virtual,asset.rootId,asset.locator,canonicalJson(asset.source));
+      this.connection.prepare('INSERT INTO native_appliance_profile_assets(profile_id,slot,asset_id) VALUES(?,?,?) ON CONFLICT(profile_id,slot) DO NOTHING')
+        .run(id,index,asset.id);
+    });
+    return {id,revision,engine:plan.engine,assetIds:assets.map(asset => asset.id)};
+  }
+
+  async import(input, signal) {
+    let plan = await inspectImport(input.path,input.options,signal);
+    if (plan.variants && input.variant !== undefined) {
+      const variant = plan.variants.find(item => item.name === input.variant);
+      if (!variant) throw error('APPLIANCE_TEMPLATE_VARIANT_REQUIRED');
+      plan = await resolveVariantMedia(plan,variant,input.media,input.customVariant,signal);
+    }
+    if (plan.project) throw error('APPLIANCE_GNS3_PROJECT_REQUIRES_LABS_DOMAIN_COMMIT');
+    if (plan.variants) {
+      return this.connection.transaction(() => ({profiles:plan.variants.map(variant => this.keepProfile({
+        ...plan, profile:{...variant.profile, imageSlots:variant.images}, variant:variant.name,
+      },[]))}));
+    }
+    const managed = input.managed !== false;
+    const storage = managed ? await this.storage() : {};
+    const assets = await stageImport(plan,{...storage,managed,signal,operationId:input.operationId});
+    signal.throwIfAborted();
+    return this.connection.transaction(() => ({profiles:[this.keepProfile(plan,assets)]}));
+  }
+
+  operation(kind, input) {
+    if (this.stopping) throw error('APPLIANCE_RUNTIME_SHUTTING_DOWN',503);
+    if (!actionSet.has(kind) || !validId(input.operationId)) throw error('APPLIANCE_OPERATION_ID_OR_ACTION_INVALID');
+    const requestDigest = digest([kind,input]);
+    const id = input.operationId;
+    const same = this.operations.get(id);
+    if (same) {
+      if (same.digest !== requestDigest) throw error('APPLIANCE_OPERATION_ID_COLLISION',409);
+      return same.promise;
+    }
+    const prior = this.connection.prepare('SELECT * FROM native_appliance_operations WHERE id=?').get(id);
+    let recovering = false;
+    if (prior) {
+      if (prior.request_digest !== requestDigest) throw error('APPLIANCE_OPERATION_ID_COLLISION',409);
+      if (prior.state === 'COMMITTED') return {...parse(prior.result_json), idempotentReplay:true};
+      if (prior.state === 'FAILED') throw error(parse(prior.result_json).code);
+      if(prior.kind==='import'&&['PENDING','UNCERTAIN'].includes(prior.state))recovering=true;
+      if (prior.kind==='run-lifecycle'&&prior.state==='UNCERTAIN'){
+        const current=this.readRun(input.binding);
+        const instances=this.devices(current.runId);
+        recovering=current.run.pending?.invocationId===input.invocationId&&current.run.pending.action===input.action&&
+          instances.length===current.devices.length&&instances.every(instance=>['STOPPED','RUNNING','PAUSED'].includes(instance.state));
+      }
+      if(!recovering)throw error('APPLIANCE_OPERATION_RECONCILIATION_REQUIRED',409);
+    }
+    if(recovering)this.recordOperation(id,'PENDING',null);
+    else this.connection.prepare("INSERT INTO native_appliance_operations(id,request_digest,kind,state,changed_at) VALUES(?,?,?,'PENDING',?)")
+      .run(id,requestDigest,kind,now());
+    const controller = new AbortController();
+    const promise = Promise.resolve().then(() => this.dispatch(kind,input,controller.signal)).then(result => {
+      const receipt = {ok:true,operationId:id,...result};
+      this.recordOperation(id,'COMMITTED',receipt);
+      return receipt;
+    },e => {
+      const interrupted=controller.signal.reason?.code==='APPLIANCE_IMPORT_INTERRUPTED';
+      if(interrupted)e=controller.signal.reason;
+      this.recordOperation(id,(interrupted||e.uncertain) ? 'UNCERTAIN' : 'FAILED',{code:e.code || e.message,
+        ...(e.instances?{instances:e.instances}:{}),...(e.recoverySnapshot?{recoverySnapshot:e.recoverySnapshot}:{})});
+      throw e;
+    }).finally(() => this.operations.delete(id));
+    this.operations.set(id,{digest:requestDigest,kind,controller,promise});
+    return promise;
+  }
+
+  recordOperation(id,state,receipt) {
+    this.connection.prepare('UPDATE native_appliance_operations SET state=?,result_json=?,changed_at=? WHERE id=?')
+      .run(state,canonicalJson(receipt),now(),id);
+  }
+
+  cancel(id) {
+    const running = this.operations.get(id);
+    if (running?.kind !== 'import') throw error('APPLIANCE_IMPORT_NOT_CANCELLABLE',409);
+    running.controller.abort();
+    return {ok:true,cancellationRequested:true,operationId:id};
+  }
+
+  async dispatch(kind,input,signal) {
+    switch (kind) {
+      case 'import': {
+        const job = this.importQueue.then(() => {
+          signal.throwIfAborted();
+          return this.import(input,signal);
+        });
+        this.importQueue = job.catch(() => {});
+        return job;
+      }
+      case 'vpcs-profile':
+        return {profiles:[this.keepProfile({engine:'vpcs', name:'VPCS', sourceKey:'cep:vpcs',profile:{
+          ports:[{id:'eth0',label:'eth0',adapter:0,port:0}],limitations:[]}},[])]};
+      case 'docker-profile': {
+        const image = await inspectLocalDockerImage(input.imageId);
+        const relay=input.relayImageId?await inspectLocalDockerImage(input.relayImageId):null;
+        if(relay&&relay.daemonId!==image.daemonId)throw error('APPLIANCE_DOCKER_RELAY_DAEMON_MISMATCH');
+        return {profiles:[this.keepProfile({engine:'docker',name:image.tags[0] ?? image.imageId,
+          sourceKey:'docker:' + image.daemonId + ':' + image.imageId,
+          profile:{ports:relay?[{id:'eth0',label:'ceptap0',adapter:0,port:0}]:[],limitations:[],
+            dockerImage:{imageId:image.imageId,daemonId:image.daemonId,relayImageId:relay?.imageId??null}}},[])]};
+      }
+      case 'create': return this.create(input);
+      case 'run-lifecycle': return this.runLifecycle(input);
+      case 'connect': return this.connect(input);
+      case 'disconnect': return this.disconnect(input);
+      case 'capture-start':
+      case 'capture-cancel':
+      case 'capture-stop': return this.capture(kind,input);
+      default: return this.changeInstance(kind,input);
+    }
+  }
+
+  create(input) {
+    const candidates = input.instances;
+    if (!Array.isArray(candidates) || !candidates.length) throw error('APPLIANCE_INSTANCE_BATCH_REQUIRED');
+    return this.connection.transaction(() => ({instances:candidates.map(request => {
+      if (!validName(request.name)) throw error('APPLIANCE_INSTANCE_NAME_INVALID');
+      const profile = this.profile(request.profileId);
+      this.assertRun(request.binding,profile.id);
+      const {runId,deviceId,definitionId,definitionRevision} = request.binding;
+      if (![runId,deviceId,definitionId].every(validId)) throw error('APPLIANCE_DEFINITION_IDENTITY_INVALID');
+      const existing = this.connection.prepare('SELECT * FROM native_appliance_instances WHERE run_id=? AND node_id=?').get(runId,deviceId);
+      const address=request.networkAddress??null;
+      if(address!==null){
+        if(typeof address!=='string'||!/^([0-9.]+)\/([1-9]|[12][0-9]|3[0-2])$/.test(address)||
+          isIP(address.split('/')[0])!==4||!profile.specification.dockerImage?.relayImageId)throw error('APPLIANCE_DOCKER_IPV4_INTERFACE_INVALID');
+      }
+      const binding={...request.binding,...(address?{networkAddress:address}:{})};
+      if (existing) {
+        if (existing.profile_id !== profile.id || existing.binding_json !== canonicalJson(binding)) throw error('APPLIANCE_INSTANCE_BINDING_CONFLICT',409);
+        return this.describe(existing);
+      }
+      const id = randomUUID();
+      this.connection.prepare("INSERT INTO native_appliance_instances(id,profile_id,definition_id,definition_revision,node_id,run_id,binding_json,name,state) VALUES(?,?,?,?,?,?,?,?,'STOPPED')")
+        .run(id,profile.id,definitionId,definitionRevision,deviceId,runId,canonicalJson(binding),request.name.trim());
+      return this.describe(this.instance(id));
+    })}));
+  }
+
+  async runLifecycle({binding,invocationId,action}) {
+    const run=this.readRun(binding);
+    if (run.sourceLatest.mode!=='NATIVE_DEVICE' || run.run.pending?.invocationId!==invocationId ||
+        run.run.pending.action!==action || !['start','stop','pause','resume'].includes(action) ||
+        !run.devices.length) throw error('NATIVE_RUN_PENDING_INVOCATION_MISMATCH',409);
+    let devices=this.devices(run.runId);
+    let importedLinks=[];
+    if(action==='start'){
+      const prepared=this.connection.transaction(()=>{
+        const instances=this.create({instances:run.devices.map(device=>({profileId:run.sourceLatest.nativeBindings[device.id],
+          name:device.name||device.id,binding:{...binding,deviceId:device.id}}))}).instances;
+        const links=this.stageImportedRunCables(run.runId,run.sourceLatest.nativeLinks??[],instances);
+        return {instances,links};
+      });
+      devices=prepared.instances;importedLinks=prepared.links;
+      for(const id of importedLinks)this.projectLink(id);
+    }
+    if(devices.length!==run.devices.length)throw error('NATIVE_RUN_DEVICE_SET_MISMATCH',409);
+    if(['pause','resume'].includes(action)&&devices.some(device=>!device.capabilities.pause))throw error('NATIVE_RUN_DEVICE_PAUSE_UNAVAILABLE');
+    const settled=await Promise.allSettled(devices.map(async device=>{
+      if(action==='stop'&&device.state==='STOPPED')return {instance:device,alreadyStopped:true};
+      return this.changeInstance(action,{instanceId:device.id,expectedRevision:device.revision,epoch:device.runtime?.epoch});
+    }));
+    const instances=settled.map((result,index)=>result.status==='fulfilled'?result.value.instance:
+      {...this.describe(this.instance(devices[index].id)),code:result.reason.code||result.reason.message});
+    const readback=this.readRun(binding);
+    if(readback.run.pending?.invocationId!==invocationId)throw Object.assign(error('NATIVE_RUN_CHANGED_DURING_PROVIDER_OPERATION',409),{uncertain:true});
+    if(settled.some(result=>result.status==='rejected')){
+      throw Object.assign(error('NATIVE_RUN_DEVICE_OPERATIONS_UNRECONCILED',409),{uncertain:true,instances});
+    }
+    const captures=action==='stop'?this.captures(run.runId,{all:true}):[];
+    return {runId:run.runId,invocationId,action,instances,observedAt:now(),...(captures.length?{captures}:{}),
+      ...(importedLinks.length?{importedLinks}:{})};
+  }
+
+  stageImportedRunCables(runId,links,devices) {
+    if(!Array.isArray(links))throw error('APPLIANCE_IMPORTED_LINKS_INVALID');
+    const byNode=new Map(devices.map(device=>[device.nodeId,device]));
+    const sourceIds=new Set();
+    return links.map(link=>{
+      if(!validId(link?.sourceLinkId)||sourceIds.has(link.sourceLinkId)||!Array.isArray(link.endpoints)||link.endpoints.length!==2)
+        throw error('APPLIANCE_IMPORTED_LINKS_INVALID');
+      sourceIds.add(link.sourceLinkId);
+      const linkId='wire-'+digest([runId,link.sourceLinkId]).slice(0,48);
+      const endpoints=link.endpoints.map(endpoint=>{
+        const device=byNode.get(endpoint?.nodeId);
+        if(!device?.ports.some(port=>port.id===endpoint?.portId))throw error('APPLIANCE_LINK_WRONG_PORT_OR_RUN');
+        return {instanceId:device.id,portId:endpoint.portId};
+      });
+      const existing=this.connection.prepare('SELECT kind,run_id,revision FROM native_appliance_links WHERE id=?').get(linkId);
+      if(existing){
+        const actual=this.connection.prepare('SELECT instance_id,port_id,vlan_mode FROM native_appliance_link_ports WHERE link_id=?').all(linkId)
+          .map(endpoint=>`${endpoint.instance_id}/${endpoint.port_id}/${endpoint.vlan_mode}`).sort();
+        const expected=endpoints.map(endpoint=>`${endpoint.instanceId}/${endpoint.portId}/transparent`).sort();
+        if(existing.kind!=='cable'||existing.run_id!==runId||existing.revision!==1||canonicalJson(actual)!==canonicalJson(expected))
+          throw error('APPLIANCE_IMPORTED_LINK_CHANGED',409);
+      }else this.connect({linkId,kind:'cable',runId,endpoints},{project:false});
+      return linkId;
+    });
+  }
+
+  changeInstance(action,input) {
+    if (!validId(input.instanceId) || !Number.isSafeInteger(input.expectedRevision)) throw error('APPLIANCE_INSTANCE_CAS_REQUIRED');
+    if (this.lifecycle.has(input.instanceId)) throw error('APPLIANCE_INSTANCE_OPERATION_IN_PROGRESS',409);
+    const row = this.instance(input.instanceId);
+    if (row.revision !== input.expectedRevision) throw error('APPLIANCE_INSTANCE_REVISION_CONFLICT',409);
+    const promise = this.applyLifecycle(action,row,input).finally(() => this.lifecycle.delete(row.id));
+    this.lifecycle.set(row.id,promise);
+    return promise;
+  }
+
+  update(row,state,runtime) {
+    this.connection.prepare('UPDATE native_appliance_instances SET state=?,runtime_json=?,revision=revision+1 WHERE id=?')
+      .run(state,runtime ? canonicalJson(runtime) : null,row.id);
+  }
+
+  async applyLifecycle(action,row,input) {
+    const live = this.active.get(row.id);
+    if (action === 'snapshot' || action === 'restore-snapshot') return this.diskSnapshot(action,row,input);
+    if (action === 'clone-disk' || action === 'export-disk') return this.diskCopy(action,row,input);
+    if (action === 'stage-startup-config') return this.stageStartupConfig(row,input);
+    if (action === 'reconcile' && !live) {
+      const previous = parse(row.runtime_json);
+      if (!previous || previous.epoch !== input.epoch || !Number.isSafeInteger(previous.processId) ||
+          previous.processId <= 0) throw error('APPLIANCE_RECOVERY_PROCESS_IDENTITY_UNAVAILABLE',409);
+      try { process.kill(previous.processId,0); }
+      catch (e) {
+        if (e.code !== 'ESRCH') throw e;
+        this.update(row,'STOPPED',null);
+        return {instance:this.describe(this.instance(row.id)), observed:'RECORDED_PROCESS_NO_LONGER_EXISTS'};
+      }
+      throw error('APPLIANCE_RECOVERY_PROCESS_PRESENT',409);
+    }
+    if (action === 'reconcile') throw error('APPLIANCE_RECOVERY_LIVE_INSTANCE',409);
+    if (action === 'start') {
+      this.assertRun(parse(row.binding_json),row.profile_id);
+      if (live && ['RUNNING','PAUSED'].includes(row.state)) return {instance:this.describe(row), alreadyActive:true};
+      if (row.state !== 'STOPPED') throw error('APPLIANCE_INSTANCE_RECONCILIATION_REQUIRED',409);
+      return this.start(row);
+    }
+    if (!live || input.epoch !== live.binding.epoch) throw error('APPLIANCE_INSTANCE_EPOCH_MISMATCH',409);
+    if (action === 'stop' || action === 'restart') {
+      await this.stop(row,live);
+      if (action === 'restart') {
+        this.assertRun(parse(row.binding_json),row.profile_id);
+        return this.start(this.instance(row.id));
+      }
+      return {instance:this.describe(this.instance(row.id))};
+    }
+    if (!live.qmp) throw error('APPLIANCE_ENGINE_PAUSE_UNAVAILABLE');
+    await this.releaseDisplay(live);
+    await live.qmp.call(action === 'pause' ? 'stop' : 'cont');
+    const status = await live.qmp.call('query-status');
+    if (status.running !== (action === 'resume')) throw Object.assign(error('APPLIANCE_LIFECYCLE_READBACK_UNCERTAIN',409),{uncertain:true});
+    this.update(row,status.running ? 'RUNNING' : 'PAUSED',parse(row.runtime_json));
+    return {instance:this.describe(this.instance(row.id)), observed:status};
+  }
+
+  async diskSnapshot(action,row,input) {
+    if (row.state !== 'STOPPED' || this.active.has(row.id)) throw error('APPLIANCE_DISK_SNAPSHOT_REQUIRES_STOPPED_INSTANCE',409);
+    if (this.profile(row.profile_id).engine !== 'qemu' || this.assets(row.profile_id).length !== 1 ||
+        this.assets(row.profile_id)[0].format === 'iso') throw error('APPLIANCE_SINGLE_DISK_SNAPSHOT_REQUIRED');
+    const {root} = await this.storage();
+    const path = join(root,'instances',row.id,'drive-0.qcow2');
+    const executable = await tool('image');
+    const snapshots = async () => {
+      const result = await runTool(executable,['info','--output=json','-f','qcow2',path]);
+      return JSON.parse(result.stdout).snapshots ?? [];
+    };
+    const tag = name => 'cep-' + digest(name).slice(0,32);
+    if (action === 'snapshot') {
+      const snapshotId = tag(input.operationId);
+      if (!(await snapshots()).some(item => item.name === snapshotId)) {
+        await runTool(executable,['snapshot','-c',snapshotId,path],{timeout:120000});
+      }
+      const observed = (await snapshots()).find(item => item.name === snapshotId);
+      if (!observed) throw Object.assign(error('APPLIANCE_DISK_SNAPSHOT_READBACK_UNCERTAIN',409),{uncertain:true});
+      this.update(row,'STOPPED',null);
+      return {instance:this.describe(this.instance(row.id)),snapshot:{id:snapshotId,scope:'DISK_ONLY',observed}};
+    }
+    const prior = this.connection.prepare("SELECT result_json FROM native_appliance_operations WHERE id=? AND kind='snapshot' AND state='COMMITTED'")
+      .get(input.snapshotOperationId);
+    const snapshot = parse(prior?.result_json);
+    if (!snapshot || snapshot.instance.id !== row.id || !(await snapshots()).some(item => item.name === snapshot.snapshot.id)) {
+      throw error('APPLIANCE_DISK_SNAPSHOT_SOURCE_MISMATCH',409);
+    }
+    const recoveryId = tag(input.operationId + ':before-restore');
+    await runTool(executable,['snapshot','-c',recoveryId,path],{timeout:120000});
+    try { await runTool(executable,['snapshot','-a',snapshot.snapshot.id,path],{timeout:120000}); }
+    catch (e) { throw Object.assign(e,{uncertain:true,recoverySnapshot:recoveryId}); }
+    this.update(row,'STOPPED',null);
+    return {instance:this.describe(this.instance(row.id)),restoredSnapshot:snapshot.snapshot.id,
+      recoverySnapshot:recoveryId,scope:'DISK_ONLY'};
+  }
+
+  async diskCopy(action,row,input) {
+    if(row.run_id!==input.runId)throw error('APPLIANCE_DISK_COPY_RUN_MISMATCH',409);
+    if(row.state!=='STOPPED'||this.active.has(row.id))throw error('APPLIANCE_DISK_COPY_REQUIRES_STOPPED_INSTANCE',409);
+    const profile=this.profile(row.profile_id),assets=this.assets(profile.id),base=assets[0];
+    if(profile.engine!=='qemu'||assets.length!==1||base.format==='iso')throw error('APPLIANCE_DISK_COPY_SINGLE_QEMU_DISK_REQUIRED');
+    const clone=action==='clone-disk';
+    if(clone&&!validName(input.name))throw error('APPLIANCE_INSTANCE_NAME_INVALID');
+    const {root,rootId}=await this.storage(), basePath=await readAssetLocation(base,root,rootId);
+    const overlay=join(root,'instances',row.id,'drive-0.qcow2');
+    const exactOverlay=await realpath(overlay).catch(cause=>{
+      if(cause.code==='ENOENT')throw error('APPLIANCE_DISK_COPY_NOT_BOOTED',409);throw cause;
+    });
+    if(exactOverlay!==overlay)throw error('APPLIANCE_DISK_COPY_OVERLAY_PATH_CHANGED',409);
+    const staging=join(root,'staging');await mkdir(staging,{recursive:true});
+    const temporary=join(staging,'disk-copy-'+randomUUID()+'.qcow2');
+    try{
+      const copy=await stageIndependentQemuCopy({overlay,base:basePath,destination:temporary,virtual:base.virtual_length});
+      const provenance={runId:row.run_id,instanceId:row.id,revision:row.revision,baseAssetId:base.id};
+      if(!clone){
+        const target=join(root,'exports',randomUUID()+'.qcow2');await mkdir(dirname(target),{recursive:true});
+        await rename(temporary,target);
+        return {disk:{...copy,...provenance,path:target,scope:'STANDALONE_DISK_ONLY'}};
+      }
+      const id=digest(['qcow2','qcow2',copy.digest]), locator=join('images',id,'base.qcow2'), target=join(root,locator);
+      const publish=this.importQueue.then(async()=>{
+        const existing=await stat(target).catch(cause=>{if(cause.code!=='ENOENT')throw cause;return null;});
+        if(existing){
+          if(!existing.isFile()||await realpath(target)!==target||await artifactDigest(target)!==copy.digest)throw error('APPLIANCE_CLONE_ASSET_CONTENT_MISMATCH',409);
+        }else{
+          await mkdir(dirname(target),{recursive:true});await rename(temporary,target);
+        }
+        const stored=existing??await stat(target);
+        const {name,source,descriptor,variant,...specification}=profile.specification;
+        return this.connection.transaction(()=>this.keepProfile({engine:'qemu',name:input.name.trim(),
+          sourceKey:'qemu:clone:'+row.id+':'+input.operationId,revision:row.revision,profile:specification,
+          native:{kind:'FULL_DISK_CLONE',...provenance}},[{...copy,id,rootId,locator,
+            source:{...provenance,sourceDigest:copy.digest,digest:copy.digest,modified:stored.mtimeMs}}]));
+      });
+      this.importQueue=publish.catch(()=>{});
+      return {profile:await publish,clone:{...provenance,assetId:id,digest:copy.digest,scope:'FULL_DISK_ONLY'}};
+    }finally{
+      await unlink(temporary).catch(cause=>{if(cause.code!=='ENOENT')throw cause;});
+    }
+  }
+
+  async stageStartupConfig(row,input) {
+    if(row.run_id!==input.runId||row.state!=='STOPPED'||this.active.has(row.id))throw error('APPLIANCE_DYNAMIPS_STARTUP_CONFIG_REQUIRES_STOPPED_INSTANCE',409);
+    const profile=this.profile(row.profile_id);
+    if(profile.engine!=='dynamips'||profile.specification.platform!=='2691')throw error('APPLIANCE_DYNAMIPS_STARTUP_CONFIG_UNAVAILABLE');
+    const text=input.configuration;
+    if(typeof text!=='string'||!text.trim()||text.includes('\0')||Buffer.byteLength(text)>profile.specification.nvram*1024)
+      throw error('APPLIANCE_DYNAMIPS_STARTUP_CONFIG_INVALID');
+    const contents=Buffer.from(text.endsWith('\n')?text:text+'\n');
+    const {root}=await this.storage(),cwd=join(root,'instances',row.id);
+    await mkdir(cwd,{recursive:true});
+    if(await realpath(cwd)!==cwd)throw error('APPLIANCE_DYNAMIPS_STARTUP_CONFIG_PATH_CHANGED',409);
+    const pending=dynamipsStartupPath(cwd),temporary=pending+'-'+randomUUID();
+    await writeFile(temporary,contents,{mode:0o600,flag:'wx'});
+    try{await rename(temporary,pending);}finally{await unlink(temporary).catch(cause=>{if(cause.code!=='ENOENT')throw cause;});}
+    this.update(row,'STOPPED',null);
+    return {instance:this.describe(this.instance(row.id)),startup:{state:'STAGED_FOR_NEXT_START',digest:createHash('sha256').update(contents).digest('hex')}};
+  }
+
+  async verifiedDiskExport(operationId,runId) {
+    if(!validId(operationId)||!validId(runId))throw error('APPLIANCE_DISK_COPY_RUN_MISMATCH',409);
+    const receipt=this.connection.prepare("SELECT result_json FROM native_appliance_operations WHERE id=? AND kind='export-disk' AND state='COMMITTED'").get(operationId);
+    const disk=parse(receipt?.result_json)?.disk;
+    if(disk?.runId!==runId)throw error('APPLIANCE_DISK_EXPORT_NOT_FOUND',404);
+    const {root}=await this.storage();
+    if(dirname(disk.path)!==join(root,'exports')||await realpath(disk.path)!==disk.path||
+        await artifactDigest(disk.path)!==disk.digest)throw error('APPLIANCE_DISK_EXPORT_IDENTITY_CHANGED',409);
+    return disk;
+  }
+
+  async start(row) {
+    const profile = this.profile(row.profile_id);
+    const {root,rootId} = profile.engine === 'docker' ? {} : await this.storage();
+    const assets = await Promise.all(this.assets(profile.id).map(async asset => ({
+      format:asset.format,path:await readAssetLocation(asset,root,rootId),
+    })));
+    const epoch = randomUUID();
+    this.update(row,'STARTING',{epoch});
+    let live;
+    try {
+      if (profile.engine === 'docker') {
+        const image = profile.specification.dockerImage;
+        if (!image) throw error('APPLIANCE_DOCKER_IMAGE_REQUIRED');
+        const authored=parse(row.binding_json);
+        const container=await provisionLocalDockerTarget({...image,name:'cep-device-' + row.id},authored);
+        let relay;
+        try{
+          if(image.relayImageId)relay=await openDockerFabric(container,image,row,authored.networkAddress);
+          const session=await this.terminal.openContainer(container,authored);
+          const ports=relay?[this.fabric.attachStream(row.id,'eth0',relay)]:[];
+          live={session,container,ports,relay,binding:{instanceId:row.id,runId:row.run_id,epoch}};
+        }catch(error){
+          if(relay)await relay.stop().catch(()=>{error.uncertain=true;});
+          await stopLocalDockerTarget(container).catch(()=>{error.uncertain=true;});
+          throw error;
+        }
+      } else {
+        let vpcsMacIndex;
+        if(profile.engine==='vpcs'){
+          vpcsMacIndex=this.connection.prepare("SELECT count(*) AS total FROM native_appliance_instances i JOIN native_appliance_profiles p ON p.id=i.profile_id WHERE i.run_id=? AND p.engine='vpcs' AND i.rowid<(SELECT rowid FROM native_appliance_instances WHERE id=?)")
+            .get(row.run_id,row.id).total;
+          if(vpcsMacIndex>255)throw error('APPLIANCE_VPCS_RUN_MAC_SPACE_EXHAUSTED',409);
+        }
+        live = await startEngine({instance:row,engine:profile.engine,specification:profile.specification,root,assets,
+          terminal:this.terminal,fabric:this.fabric,epoch,vpcsMacIndex});
+        live.binding = live.session.deviceBinding;
+      }
+      live.displayQueue = Promise.resolve();
+      live.heldKeys = new Set();
+      live.heldButtons = new Set();
+      this.active.set(row.id,live);
+      const current = this.terminal.session(live.session.id);
+      if (!current || ['unavailable','completed'].includes(current.state)) throw error('APPLIANCE_ENGINE_EXIT_BEFORE_ATTACH');
+      this.update(row,'RUNNING',{epoch,sessionId:current.id,processId:current.processId,
+        executable:live.toolPath ?? null,startedAt:current.createdAt,engine:profile.engine,qmp:live.features ?? null,
+        ...(live.container ? {container:live.container} : {}),...(live.startup?{startup:live.startup}:{})});
+      return {instance:this.describe(this.instance(row.id))};
+    } catch (e) {
+      if (live) await this.stop(row,live);
+      else if (!e.uncertain) this.update(row,'STOPPED',null);
+      else if(Number.isSafeInteger(e.processId))this.update(row,'UNRECONCILED',{epoch,engine:profile.engine,processId:e.processId});
+      throw e;
+    }
+  }
+
+  async stop(row,live) {
+    this.update(row,'STOPPING',parse(this.instance(row.id).runtime_json));
+    await this.releaseDisplay(live).catch(() => {});
+    let exited;
+    if (live.container) {
+      if(live.relay)await live.relay.stop();
+      await stopLocalDockerTarget(live.container);
+      exited = true;
+    } else if (live.qmp) {
+      if (live.child.exitCode === null && live.child.signalCode === null) {
+        void live.qmp.call('quit').catch(() => {});
+      }
+      exited = !!await Promise.race([live.stopped,delay(9000,null,{ref:false})]);
+    } else {
+      exited = (await this.terminal.close(live.session.id)).cleanup.exited;
+    }
+    if (!exited) {
+      this.update(row,'UNRECONCILED',parse(this.instance(row.id).runtime_json));
+      throw Object.assign(error('APPLIANCE_STOP_ACK_UNCERTAIN',409),{uncertain:true});
+    }
+    if (this.active.get(row.id) === live) this.clearLive(row.id,live);
+    if (this.instance(row.id).state !== 'STOPPED') this.update(row,'STOPPED',null);
+  }
+
+  terminalExited({sessionId}) {
+    const live = [...this.active.values()].find(item => item.session.id === sessionId);
+    if (!live) return;
+    if (live.container) return;
+    const id = live.binding.instanceId;
+    if (live.child?.exitCode === null && live.child.signalCode === null) return;
+    this.clearLive(id,live);
+    this.update(this.instance(id),'STOPPED',null);
+  }
+
+  clearLive(id,live) {
+    this.active.delete(id);
+    for (const port of live.ports) this.fabric.removePort(port);
+  }
+
+  connect(input,{project=true}={}) {
+    const {linkId,kind,endpoints,runId} = input;
+    if (!validId(linkId) || !validId(runId) || !['cable','switch','hub'].includes(kind) ||
+        !Array.isArray(endpoints) || endpoints.length < 2 || (kind === 'cable' && endpoints.length !== 2)) {
+      throw error('APPLIANCE_LINK_INTENT_INVALID');
+    }
+    const unique = new Set();
+    this.connection.transaction(() => {
+      const current = this.connection.prepare('SELECT * FROM native_appliance_links WHERE id=?').get(linkId);
+      if (current && (current.run_id !== runId || current.revision !== input.expectedRevision || this.fabric.descriptor(linkId)?.capture)) {
+        throw error('APPLIANCE_LINK_REVISION_OR_CAPTURE_CONFLICT',409);
+      }
+      for (const endpoint of endpoints) {
+        const row = this.instance(endpoint.instanceId);
+        const spec = this.profile(row.profile_id).specification;
+        if (row.run_id !== runId || !spec.ports.some(port => port.id === endpoint.portId)) throw error('APPLIANCE_LINK_WRONG_PORT_OR_RUN');
+        const key = row.id + '/' + endpoint.portId;
+        const mode = endpoint.vlanMode ?? 'transparent';
+        if (unique.has(key) || !['transparent','access','trunk'].includes(mode) ||
+            (mode === 'access' && (!Number.isSafeInteger(endpoint.vlan) || endpoint.vlan < 1 || endpoint.vlan > 4094)) ||
+            (kind !== 'switch' && mode !== 'transparent') ||
+            (kind === 'switch' && mode === 'transparent' && endpoints.some(port => (port.vlanMode ?? 'transparent') !== 'transparent'))) {
+          throw error('APPLIANCE_LINK_PORT_OR_VLAN_INVALID');
+        }
+        const occupied = this.connection.prepare('SELECT link_id FROM native_appliance_link_ports WHERE instance_id=? AND port_id=?').get(row.id,endpoint.portId);
+        if (occupied && occupied.link_id !== linkId) throw error('APPLIANCE_PORT_ALREADY_CONNECTED',409);
+        unique.add(key);
+      }
+      if (current) {
+        this.connection.prepare('DELETE FROM native_appliance_link_ports WHERE link_id=?').run(linkId);
+        this.connection.prepare('UPDATE native_appliance_links SET kind=?,revision=revision+1 WHERE id=?').run(kind,linkId);
+      } else {
+        this.connection.prepare('INSERT INTO native_appliance_links(id,run_id,kind) VALUES(?,?,?)').run(linkId,runId,kind);
+      }
+      for (const port of endpoints) {
+        this.connection.prepare('INSERT INTO native_appliance_link_ports(instance_id,port_id,link_id,run_id,vlan_mode,vlan) VALUES(?,?,?,?,?,?)')
+          .run(port.instanceId,port.portId,linkId,runId,port.vlanMode ?? 'transparent',port.vlan ?? null);
+      }
+    });
+    if(project){
+      this.projectLink(linkId);
+      return {link:this.links(runId).find(link => link.id === linkId)};
+    }
+  }
+
+  async disconnect(input) {
+    const row = this.connection.prepare('SELECT * FROM native_appliance_links WHERE id=?').get(input.linkId);
+    if (!row || row.run_id !== input.runId || row.revision !== input.expectedRevision) throw error('APPLIANCE_LINK_REVISION_CONFLICT',409);
+    if (this.fabric.descriptor(row.id)?.capture) throw error('APPLIANCE_CAPTURE_ACTIVE',409);
+    this.connection.prepare('DELETE FROM native_appliance_links WHERE id=? AND revision=?').run(row.id,row.revision);
+    await this.projectLink(row.id);
+    return {linkId:row.id, removed:true};
+  }
+
+  async capture(action,input) {
+    const row = this.connection.prepare('SELECT * FROM native_appliance_links WHERE id=?').get(input.linkId);
+    if (!row || row.run_id !== input.runId || row.revision !== input.expectedRevision) throw error('APPLIANCE_LINK_REVISION_CONFLICT',409);
+    if (action === 'capture-cancel') {
+      const capture = await this.fabric.stopCapture(row.id);
+      await unlink(capture.path);
+      return {cancelled:true,runId:row.run_id,linkId:row.id,linkRevision:row.revision};
+    }
+    if (action === 'capture-stop') {
+      const capture = await this.fabric.stopCapture(row.id);
+      return {capture:{...capture,digest:await artifactDigest(capture.path),runId:row.run_id,linkId:row.id,linkRevision:row.revision}};
+    }
+    if(!this.fabric.descriptor(row.id)?.ports.some(port=>port.attached))throw error('APPLIANCE_CAPTURE_LINK_INACTIVE',409);
+    const limit = input.maxBytes ?? 64 * 1024 * 1024;
+    if (!Number.isSafeInteger(limit) || limit < 4096) throw error('APPLIANCE_CAPTURE_BUDGET_INVALID');
+    const {root} = await this.storage();
+    const directory = join(root,'captures');
+    await mkdir(directory,{recursive:true});
+    const capacity=await statfs(directory,{bigint:true});
+    if(capacity.bavail*capacity.bsize<BigInt(limit))throw error('APPLIANCE_CAPTURE_SPACE_INSUFFICIENT',507);
+    const capture = await this.fabric.startCapture(row.id,join(directory,randomUUID() + '.pcap'),limit);
+    return {capture};
+  }
+
+  captures(runId,{all=false}={}) {
+    if(!validId(runId))throw error('APPLIANCE_CAPTURE_IDENTITY_REQUIRED');
+    return this.connection.prepare(`SELECT id,result_json,changed_at FROM native_appliance_operations
+      WHERE kind='capture-stop' AND state='COMMITTED' AND json_extract(result_json,'$.capture.runId')=?
+      ORDER BY changed_at DESC,id DESC LIMIT ?`).all(runId,all?-1:64).map(row=>{
+        const {linkId,linkRevision,packets,digest,error,limited,dropped}=parse(row.result_json).capture;
+        const state=error?'WRITE_FAILED':limited?'LIMIT_REACHED':dropped?'DROPPED_FRAMES':'COMPLETE';
+        return {id:row.id,linkId,linkRevision,packets,digest,finishedAt:row.changed_at,state};
+      });
+  }
+
+  async verifiedCapture(operationId,runId) {
+    if(!validId(operationId)||!validId(runId))throw error('APPLIANCE_CAPTURE_IDENTITY_REQUIRED');
+    const receipt=this.connection.prepare("SELECT result_json FROM native_appliance_operations WHERE id=? AND kind='capture-stop' AND state='COMMITTED'")
+      .get(operationId);
+    const capture=parse(receipt?.result_json)?.capture;
+    if(capture?.runId!==runId)throw error('APPLIANCE_CAPTURE_NOT_FOUND',404);
+    const {root}=await this.storage();
+    if(!capture.path.startsWith(join(root,'captures') + (process.platform==='win32'?'\\':'/')))throw error('APPLIANCE_CAPTURE_PATH_CHANGED');
+    if(await artifactDigest(capture.path)!==capture.digest)throw error('APPLIANCE_CAPTURE_IDENTITY_CHANGED',409);
+    return capture;
+  }
+
+  async inspectCapture(operationId,runId) {
+    const capture=await this.verifiedCapture(operationId,runId);
+    const executable=process.env.CEP_TSHARK || join(process.env.ProgramFiles || 'C:\\Program Files','Wireshark','tshark.exe');
+    const fields=['frame.number','frame.time_relative','frame.len','eth.src','eth.dst','vlan.id','ip.src','ip.dst','_ws.col.Protocol'];
+    const args=['-n','-r',capture.path,'-c','128','-T','fields',...fields.flatMap(field=>['-e',field])];
+    const result=await runTool(executable,args);
+    return {capture,fields,packets:result.stdout.trimEnd().split(/\r?\n/).filter(Boolean).map(line=>line.split('\t'))};
+  }
+
+  channel(input,{display = false} = {}) {
+    const row = this.instance(input.instanceId);
+    const live = this.active.get(row.id);
+    if (!live || row.run_id !== input.runId || live.binding.epoch !== input.epoch ||
+        !['RUNNING','PAUSED'].includes(row.state)) throw error('APPLIANCE_CHANNEL_NOT_CURRENT',409);
+    if (display && !live.qmp) throw error('APPLIANCE_DISPLAY_UNAVAILABLE');
+    return live;
+  }
+
+  console(input) {
+    const live = this.channel(input);
+    if (live.container) throw error('APPLIANCE_CONTAINER_CONSOLE_ROUTE_REQUIRED');
+    return this.terminal.session(live.session.id);
+  }
+
+  async frame(input) {
+    const live = this.channel(input,{display:true});
+    live.frame ??= frameOf(live,null).finally(() => { live.frame = null; });
+    const frame = await live.frame;
+    this.channel(input,{display:true});
+    return input.previous === frame.revision ? {width:frame.width,height:frame.height,revision:frame.revision,unchanged:true} : frame;
+  }
+
+  queueDisplay(live,work) {
+    const task = live.displayQueue.then(work);
+    live.displayQueue = task.catch(() => {});
+    return task;
+  }
+
+  sendDisplay(input) {
+    const live = this.channel(input,{display:true});
+    if (!validId(input.attachment)) throw error('APPLIANCE_DISPLAY_ATTACHMENT_REQUIRED');
+    return this.queueDisplay(live,async () => {
+      this.channel(input,{display:true});
+      if (input.kind === 'claim') {
+        if (live.attachment !== input.attachment) await this.releaseHeld(live);
+        live.attachment = input.attachment;
+        return {claimed:true};
+      }
+      if (live.attachment !== input.attachment) throw error('APPLIANCE_DISPLAY_INPUT_CUSTODY_MISMATCH',409);
+      if (input.kind === 'release') {
+        await this.releaseHeld(live);
+        live.attachment = null;
+        return {released:true};
+      }
+      let events;
+      if (input.kind === 'key' && qcodes.has(input.key) && typeof input.down === 'boolean') {
+        if (input.down) live.heldKeys.add(input.key); else live.heldKeys.delete(input.key);
+        events = [{type:'key',data:{down:input.down,key:{type:'qcode',data:input.key}}}];
+      } else if (input.kind === 'button' && ['left','middle','right','wheel-up','wheel-down'].includes(input.button) && typeof input.down === 'boolean') {
+        if (input.down) live.heldButtons.add(input.button); else live.heldButtons.delete(input.button);
+        events = [{type:'btn',data:{button:input.button,down:input.down}}];
+      } else if (input.kind === 'position' && [input.x,input.y].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 32767)) {
+        events = [{type:'abs',data:{axis:'x',value:input.x}},{type:'abs',data:{axis:'y',value:input.y}}];
+      } else {
+        throw error('APPLIANCE_DISPLAY_EVENT_INVALID');
+      }
+      await live.qmp.call('input-send-event',{events});
+      return {accepted:true};
+    });
+  }
+
+  async releaseHeld(live) {
+    const keys = [...live.heldKeys].map(key => ({type:'key',data:{down:false,key:{type:'qcode',data:key}}}));
+    const buttons = [...live.heldButtons].map(button => ({type:'btn',data:{down:false,button}}));
+    if (keys.length || buttons.length) await live.qmp.call('input-send-event',{events:[...keys,...buttons]});
+    live.heldKeys.clear();
+    live.heldButtons.clear();
+  }
+
+  releaseDisplay(live) {
+    if (!live.qmp) return Promise.resolve();
+    return this.queueDisplay(live,async () => {
+      await this.releaseHeld(live);
+      live.attachment = null;
+    });
+  }
+
+  beginShutdown() {
+    this.stopping = true;
+    for (const operation of this.operations.values()) if (operation.kind === 'import') operation.controller.abort(error('APPLIANCE_IMPORT_INTERRUPTED',503));
+  }
+
+  async shutdown() {
+    this.beginShutdown();
+    await Promise.allSettled([...this.operations.values()].map(operation => operation.promise));
+    const failures = await Promise.allSettled([...this.active].map(([id,live]) => this.stop(this.instance(id),live)));
+    await this.fabric.shutdown();
+    if (failures.some(result => result.status === 'rejected')) throw error('APPLIANCE_SHUTDOWN_INCOMPLETE');
+  }
+}

@@ -58,12 +58,13 @@ function compileEnterpriseLinks(devices                  ,relations      ){
   for(const device of devices)if(device.links.length)device.capabilities.push('SIM_LINKS');
 }
 
-export async function compileAuthoredRunInput(surface       ,state    ){
+export async function compileAuthoredRunInput(surface       ,state    ,{nativeProfileNodeId=null,nativeProfileNodeIds=null}                                                                ={}){
   if(!['enterprise','labs','scenarios'].includes(surface))throw Error('AUTHORED_RUN_SURFACE_UNSUPPORTED');
   const definition=state?.definition,baseline=state?.baseline;
   const nodes=surface==='enterprise'?state?.relationState?.nodes:surface==='labs'?definition?.tasks:definition?.phases?.flatMap(p=>p.elements||[]);
   if(!Array.isArray(nodes))throw Error('AUTHORED_RUN_SOURCE_UNAVAILABLE');
-  const terminal=node=>authoredNodeTerminalEligible(surface,node);
+  const terminal=node=>authoredNodeTerminalEligible(surface,node)&&(nativeProfileNodeIds?nativeProfileNodeIds.has(node.id):
+    !node.nativeApplianceProfileId||node.id===nativeProfileNodeId);
   const devices=nodes.filter(terminal).map(compileDevice);
   if(surface==='enterprise')compileEnterpriseLinks(devices,state.relationState.records||[]);
   const conditionalPlan=surface==='scenarios'?compileScenarioPlan(nodes):undefined;

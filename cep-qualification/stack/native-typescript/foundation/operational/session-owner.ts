@@ -1,3 +1,4 @@
+import {TerminalGroups} from './terminal-groups.js';
 import {RuntimeAdapterPresentationBoundary,OPERATIONAL_RUNTIME_PRESENTATION_BOUNDARY} from '../contracts/runtime-adapter.js';
 import {BOTTOM_DEEP_WORK_PROVIDER_CONTRACT} from '../global/bottom-provider-contract.js';
 import {constrainWindowGeometry} from '../window-motion.js';
@@ -44,6 +45,7 @@ export class OperationalSessionOwner {
   contract = OPERATIONAL_SESSION_CONTRACT;
   runtimeBoundary = OPERATIONAL_RUNTIME_PRESENTATION_BOUNDARY;
   tabPolicy: {revision: string; duplicateAttachment: string; activateOnAttach: boolean; closeSelection: string; reorder: string} = OPERATIONAL_SESSION_TAB_POLICY;
+  terminalGroups = new TerminalGroups();
   providers = new Map();
   tabs = [];
   activePresentationId = null;
@@ -83,7 +85,7 @@ export class OperationalSessionOwner {
   providerDescriptor(providerId){
     const entry=this.providers.get(providerId);if(!entry)return null;
     const raw=entry.provider?.descriptor?.()||{};
-    return {...entry.boundary.descriptor(),runtimeTruth:raw.runtimeTruth??null,nativeTerminal:raw.nativeTerminal===true,rawTerminal:raw.rawTerminal===true,pty:raw.pty===true,conpty:raw.conpty===true,powershell:raw.powershell===true,ssh:raw.ssh===true,classification:entry.classification,evidenceRole:entry.evidenceRole};
+    return {...entry.boundary.descriptor(),runtimeTruth:raw.runtimeTruth??null,display:raw.display===true,nativeTerminal:raw.nativeTerminal===true,rawTerminal:raw.rawTerminal===true,pty:raw.pty===true,conpty:raw.conpty===true,powershell:raw.powershell===true,ssh:raw.ssh===true,classification:entry.classification,evidenceRole:entry.evidenceRole};
   }
   providerDescriptors(){return [...this.providers.keys()].map(id=>this.providerDescriptor(id));}
   _record(action,extra={}){this.lastTransition={sequence:++this.sequence,action,owner:this.owner,tabPolicyRevision:this.tabPolicy.revision,...clone(extra)};return clone(this.lastTransition);}

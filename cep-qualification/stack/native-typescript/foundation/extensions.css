@@ -300,7 +300,7 @@ html[dir="rtl"] [data-notes-projection="LEFT"] [aria-current="page"]{box-shadow:
    menus, modals and other transients retain their existing layers. */
 body:has(#stickyNoteHost .stickynote:focus-within) #quickNotesPane{z-index:214}
 #quickNotesPane>header{padding:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line)}
-#quickNotesPane[data-quick-close-side="opposite"]>header>[data-quick-close]{order:-1}
+#quickNotesPane[data-quick-close-side="opposite"]>header{flex-direction:row-reverse}
 #quickNotesPane h3{margin:4px 0 0;font-size:17px;font-weight:650}
 .notes-quick-controls{padding:16px;display:flex;flex-direction:column;gap:12px}
 #quickNotesPane label{display:flex;gap:12px;align-items:center;font-size:11px;color:var(--text2)}
@@ -895,3 +895,41 @@ body:not([data-focus-mode=true]) .foundation-focus-return{display:none!important
 .contextual-completion small{display:block;margin-block-start:2px}
 .contextual-completion bdi{unicode-bidi:isolate}
 [data-completion-highlight=true]{outline:1px solid var(--accent,currentColor);outline-offset:-1px}
+.cep-terminal-layout{display:flex;flex:1;min-block-size:0;min-inline-size:0;position:relative}
+.cep-terminal-layout>.cep-terminal-split,.cep-terminal-layout>.operational-host:not([data-mode=float]){flex:1;min-inline-size:0}
+.cep-terminal-split{display:grid;min-inline-size:0;min-block-size:0;flex:1;direction:ltr}
+.cep-terminal-split[data-axis=horizontal]{grid-template-columns:minmax(0,calc(var(--cep-group-ratio)*100% - 4px)) 8px minmax(0,1fr)}
+.cep-terminal-split[data-axis=vertical]{grid-template-rows:minmax(0,calc(var(--cep-group-ratio)*100% - 4px)) 8px minmax(0,1fr)}
+.cep-terminal-split>div:not(.cep-terminal-divider){display:flex;min-inline-size:0;min-block-size:0}
+.cep-terminal-divider{background:var(--line2);touch-action:none;outline-offset:-2px}
+.cep-terminal-split[data-axis=horizontal]>.cep-terminal-divider{cursor:col-resize}
+.cep-terminal-split[data-axis=vertical]>.cep-terminal-divider{cursor:row-resize}
+.cep-terminal-divider:hover,.cep-terminal-divider:focus-visible{background:var(--focus)}
+.operational-host[data-terminal-group]:not([data-mode=float]){position:relative;flex:1;width:100%;height:auto;min-inline-size:0;min-block-size:0;overflow:hidden}
+.operational-host[data-terminal-drop]::after{position:absolute;inset:0;content:"";pointer-events:none;z-index:3;background:color-mix(in srgb,var(--focus) 20%,transparent);outline:2px solid var(--focus);outline-offset:-2px}
+.operational-host[data-terminal-drop=left]::after{inset-inline-end:50%}
+.operational-host[data-terminal-drop=right]::after{inset-inline-start:50%}
+.operational-host[data-terminal-drop=top]::after{inset-block-end:50%}
+.operational-host[data-terminal-drop=bottom]::after{inset-block-start:50%}
+.operational-host[data-terminal-drop=join]::after{inset-block-end:auto;block-size:34px}
+.cep-terminal-float-preview{position:fixed;z-index:1005;pointer-events:none;outline:2px solid var(--focus);outline-offset:-2px;background:color-mix(in srgb,var(--focus) 16%,transparent);border-radius:10px}
+.cep-device-display{display:flex;flex-direction:column;min-block-size:0;min-inline-size:0;block-size:100%;background:var(--bg0)}
+.cep-device-display-tools{display:flex;flex:none;align-items:center;gap:6px;overflow:auto;padding:4px}
+.cep-device-display-viewport{display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);flex:1;min-block-size:0;min-inline-size:0;overflow:auto}
+.cep-device-display canvas{display:block;image-rendering:auto;margin:auto}
+.cep-device-display canvas[data-fit=fit]{width:100%;height:100%;object-fit:contain}
+.cep-device-display canvas:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+[data-appliance-catalog],[data-appliance-binding]{display:flex;align-items:start;flex-wrap:wrap;gap:8px}
+[data-appliance-profiles]{flex-basis:100%;max-block-size:15rem;overflow:auto;margin:0}
+[data-cep-native-port]{fill:var(--accent);stroke:var(--bg0);stroke-width:2;cursor:crosshair;pointer-events:all}
+[data-cep-native-port][aria-disabled=true]{fill:var(--line2);cursor:default}
+[data-cep-native-port][data-cep-connect-candidate],[data-cep-native-port]:focus-visible{stroke:var(--focus);stroke-width:4}
+[data-cep-native-link]{stroke:var(--accent);stroke-width:2;stroke-dasharray:3 3}
+[data-native-port-finish]{position:absolute;inset-block-start:8px;inset-inline-end:8px;z-index:8}
+.cep-appliance-packet-table{max-inline-size:min(85vw,52rem);max-block-size:16rem;overflow:auto;margin-block-start:.5rem}
+.cep-appliance-packet-table table{border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cep-appliance-packet-table td,.cep-appliance-packet-table th{padding:.35em .5em;border-block-end:1px solid var(--line2);text-align:start}
+.cep-appliance-packet-detail{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.25rem .75rem;margin-block:.5rem;font-variant-numeric:tabular-nums}
+.cep-appliance-packet-detail:empty{display:none}
+.cep-appliance-packet-detail dd{margin:0;overflow-wrap:anywhere}
+.operational-host.cep-terminal-groups[data-floating-only=true],#contextualNodeTerminal.cep-terminal-groups[data-floating-only=true]{flex:0 0 0;height:0;min-height:0;overflow:visible;resize:none;border:0}

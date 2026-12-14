@@ -1,17 +1,17 @@
 import {spatialViewportAvailable} from './navigator.js';
 /** Presentation-only pointer route. All relation admission, IDs, revision checks,
  * and provider effects remain with the existing contextual/domain owners. */
-export function createSpatialConnectionGesture({document:doc,view,scope,eligible,onChange=()=>{}}:any){
+export function createSpatialConnectionGesture({document:doc,view,scope,eligible,onChange=()=>{},targetSelector=null,targetId=null,targetElement=null}:any){
  const win=doc.defaultView;
  let state:any=null,overlay:SVGSVGElement|null=null,line:SVGLineElement|null=null,head:SVGPathElement|null=null,highlight:Element|null=null,pointer:any=null,frame=0,pressed:number|null=null,suppressClick:any=null,disposed=false;
  const clearHighlight=()=>{highlight?.removeAttribute('data-cep-connect-candidate');highlight=null;};
  const removePreview=()=>{if(frame)win.cancelAnimationFrame(frame);frame=0;clearHighlight();overlay?.remove();overlay=null;line=null;head=null;pointer=null;pressed=null;};
  const cancel=(notify=true)=>{const was=!!state;state=null;removePreview();if(was&&notify&&!disposed)onChange();return was;};
  const live=()=>{const v=view();return state&&scope()===state.scope&&spatialViewportAvailable(v)&&v.host===state.host&&v.svg===state.svg&&eligible(state.anchor)?v:null;};
- const selector='[data-node],[data-visualize-select],[data-phase]';
- const idOf=node=>node?.getAttribute('data-node')||node?.getAttribute('data-visualize-select')||(node?.hasAttribute('data-phase')?'phase:'+node.getAttribute('data-phase'):null);
+ const selector=targetSelector||'[data-node],[data-visualize-select],[data-phase]';
+ const idOf=targetId||(node=>node?.getAttribute('data-node')||node?.getAttribute('data-visualize-select')||(node?.hasAttribute('data-phase')?'phase:'+node.getAttribute('data-phase'):null));
  const nodeAt=(v,x,y)=>{const node=doc.elementFromPoint(x,y)?.closest(selector);return node&&v.svg.contains(node)?node:null;};
- const anchorFor=(v,id)=>v.nodeElement?.(id)||v.svg.querySelector('[data-node="'+CSS.escape(id)+'"],[data-visualize-select="'+CSS.escape(id)+'"]')||(id.startsWith('phase:')?v.svg.querySelector('[data-phase="'+CSS.escape(id.slice(6))+'"]'):null);
+ const anchorFor=targetElement||((v,id)=>v.nodeElement?.(id)||v.svg.querySelector('[data-node="'+CSS.escape(id)+'"],[data-visualize-select="'+CSS.escape(id)+'"]')||(id.startsWith('phase:')?v.svg.querySelector('[data-phase="'+CSS.escape(id.slice(6))+'"]'):null));
  const sourcePoint=(v,id,r)=>{const from=anchorFor(v,id);if(from){const a=from.getBoundingClientRect();return {x:Math.max(2,Math.min(r.width-2,(a.left+a.right)/2-r.left)),y:Math.max(2,Math.min(r.height-2,(a.top+a.bottom)/2-r.top)),clipped:a.bottom<r.top||a.top>r.bottom||a.right<r.left||a.left>r.right};}const n=v.model.projectedNodes?.().find(n=>n.id===id),c=v.model.camera;if(n&&c&&v.svg.clientWidth){return {x:Math.max(2,Math.min(r.width-2,(c.x+(n.x+(n.width||132)/2)*c.zoom)*r.width/v.svg.clientWidth)),y:Math.max(2,Math.min(r.height-2,(c.y+(n.y+(n.height||62)/2)*c.zoom)*r.height/v.svg.clientHeight)),clipped:true};}return {x:2,y:Math.max(2,r.height/2),clipped:true};};
  const paint=()=>{
   frame=0;if(!state)return;const v=live();if(!v){cancel(false);return;}

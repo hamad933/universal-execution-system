@@ -5,11 +5,18 @@ import {recordSpatialCreation,admitSpatialWorkingPresentation,storeSpatialPlacem
 import {spatialPasteTranslation} from '../../foundation/spatial/collections.js';
 import {commitW03Publication,saveW03Working,verifyW03Publication} from '../persistence/w03-publication.js';
 import {DomainWorkingStateClient} from '../persistence/domain-state-client.js';
+import {readApplianceReadiness,                       } from '../native-appliance-runtime.js';
 
 
 
 
-                                                                                                                                                                                                                                                                                                                                                          // Optional authored metadata; runtime eligibility stays with the domain owner.
+                                                                                                                                                                                                                                                                                                                                                                                           // Optional authored metadata; runtime eligibility stays with the domain owner.
+
+
+
+
+
+
 
 
 
@@ -84,6 +91,8 @@ const REPRESENTATIVE_LAB_DEFINITION=Object.freeze({
 
 /** Lab definition truth only. Structured/Spatial mechanics remain shared Foundation owners. */
 export class W03LabDomain {
+          nativeReadiness                                                     ;
+          nativeReadinessRequest=0;
  workingStateId='current';
  creationPosition                        =null;
  spatialPresentation                           ={};
@@ -203,6 +212,13 @@ export class W03LabDomain {
   select(selection                        =null){this.selection=selection?clone(selection):null;return this.selectionContext()}
   _applyOperation(operation             ){
     const op=operation?.op;if(!op)throw Error('LAB_AUTHOR_OPERATION_REQUIRED');let tasks=clone(this.definition.tasks||[]),dependencies=clone(this.definition.dependencies||[]);
+    if(op==='updateGns3Source'){
+      const source=operation.gns3Source;
+      if(!/^[a-f0-9]{64}$/.test(source?.revision)||!source?.file||!source?.project?.projectId||
+          this.definition.gns3Source?.project.projectId!==source.project.projectId||
+          !Array.isArray(source.project.nodes)||!Array.isArray(source.project.links))throw Error('GNS3_LAB_IMPORT_IDENTITY_CONFLICT');
+      this.definition={...this.definition,gns3Source:clone(source)};return;
+    }
     if(op==='addTask'){const task=clone(operation.task||{});if(!validSpatialAppearance(task))throw Error('LAB_APPEARANCE_INVALID');assertAuthoredExecutionRole('labs',task);if(!key(task.id))throw Error('LAB_TASK_ID_REQUIRED');if(tasks.some(x=>x.id===task.id))throw Error('LAB_TASK_ID_DUPLICATE');tasks.push({...task,id:String(task.id),title:task.title||'New task',nodeType:task.nodeType||'action',validation:task.validation||'UNBOUND',expectedSignal:task.expectedSignal||'',toolRefs:clone(task.toolRefs||[])});this.definition={...this.definition,tasks};return}
     if(op==='updateTask'){if(!validSpatialAppearance(operation.patch))throw Error('LAB_APPEARANCE_INVALID');const i=tasks.findIndex(x=>x.id===operation.taskId);if(i<0)throw Error('LAB_TASK_NOT_FOUND');const next={...tasks[i],...clone(operation.patch||{}),id:tasks[i].id};assertAuthoredExecutionRole('labs',next);tasks[i]=next;this.definition={...this.definition,tasks};return}
     if(op==='removeTask'){const i=tasks.findIndex(x=>x.id===operation.taskId);if(i<0)throw Error('LAB_TASK_NOT_FOUND');tasks.splice(i,1);dependencies=dependencies.filter(x=>x.from!==operation.taskId&&x.to!==operation.taskId);this.definition={...this.definition,tasks,dependencies};return}
@@ -350,8 +366,29 @@ export class W03LabDomain {
     for(const cap of requiredCaps)checks.push({kind:'environment',id:cap,status:boundCaps.includes(cap)?'READY':'UNAVAILABLE',reason:boundCaps.includes(cap)?'':`Required environment capability ${cap} unavailable`});
     const requiredRevision=this.definition.environment?.revision||null,boundRevision=environmentBinding?.revision||null;if(requiredRevision)checks.push({kind:'environment',id:'revision',status:requiredRevision===boundRevision?'READY':'STALE',reason:requiredRevision===boundRevision?'':`Environment revision ${requiredRevision} required`});const blocked=checks.some(x=>['UNAVAILABLE','STALE','BLOCKED'].includes(x.status));return freeze({owner:this.owner,status:blocked?'BLOCKED':'READY',checks,simulationExplicit:checks.some(x=>x.status==='SIMULATED'),mutated:false});
   }
+          nativeReadinessScope(){return JSON.stringify([this.definition.id,this.definition.revision,this.version]);}
+
+  refreshPreflight(context                    ={}){
+    const profiles=[...new Set(this.definition.tasks.flatMap(task=>task.nativeApplianceProfileId?[task.nativeApplianceProfileId]:[]))];
+    if(!profiles.length)return this.preflight(context);
+    const scope=this.nativeReadinessScope(),request=++this.nativeReadinessRequest;
+    return readApplianceReadiness(profiles).catch(()=>profiles.map(profileId=>({profileId,revision:null,
+      status:'UNAVAILABLE'         ,reason:'APPLIANCE_READINESS_PROVIDER_UNAVAILABLE'}))).then(facts=>{
+      if(request===this.nativeReadinessRequest&&scope===this.nativeReadinessScope()){
+        this.nativeReadiness={scope,facts:new Map(facts.map(fact=>[fact.profileId,fact]         ))};
+      }
+      return this.preflight(context);
+    });
+  }
+
   preflight({tools={},environmentBinding=null}                    ={}){
     const validation=this.validate(),capabilityPreflight=this.capabilityPreflight({tools,environmentBinding}),checks=clone(capabilityPreflight.checks);
+    const facts=this.nativeReadiness?.scope===this.nativeReadinessScope()?this.nativeReadiness.facts:null;
+    for(const task of this.definition.tasks){
+      if(!task.nativeApplianceProfileId)continue;
+      const fact=facts?.get(task.nativeApplianceProfileId);
+      checks.push({kind:'device',id:task.id,status:fact?.status??'BLOCKED',reason:fact?.reason??(fact?'':'APPLIANCE_READINESS_CHECK_REQUIRED')});
+    }
     checks.unshift({kind:'definition',id:'publication',status:this.lifecycle==='PUBLISHED'&&this.publicationVerified?'READY':'BLOCKED',reason:this.lifecycle==='PUBLISHED'?(this.publicationVerified?'':'Published Lab revision requires canonical readback'):'Run handoff requires an exact published Lab revision'});const blocked=!validation.ok||capabilityPreflight.status!=='READY'||checks.some(x=>['UNAVAILABLE','STALE','BLOCKED'].includes(x.status));return freeze({owner:this.owner,status:blocked?'BLOCKED':'READY',validation,checks,simulationExplicit:capabilityPreflight.simulationExplicit,runStartAllowed:!blocked&&this.lifecycle==='PUBLISHED'&&this.publicationVerified,sourceLifecycle:this.lifecycle,mutated:false});
   }
   handoff(context                    ={}){if(this.lifecycle!=='PUBLISHED'||!this.publicationVerified)return freeze({ok:false,code:'LAB_REVISION_NOT_PUBLISHED',reason:'Run/Lab-module handoff requires an exact published Lab revision.',preflight:this.preflight(context),mutated:false,runCreated:false,runtimeStateCreated:false,preview:true});const preflight=this.preflight(context);if(preflight.status!=='READY')return freeze({ok:false,code:'LAB_PREFLIGHT_BLOCKED',preflight,mutated:false,runCreated:false,runtimeStateCreated:false});const executionContext=context.executionContext||'STANDALONE';

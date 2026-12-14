@@ -69,6 +69,32 @@ export function renderResultsSurface(root,composition,{dir=null,refs=[],locale=n
     if(state.mode==='replay'){
       attachReplay(state.selected);
       center.innerHTML='<div data-results-timeline></div>';
+      const recorded=composition.domain.recordedTimeline(state.selected).events;
+      const captures=recorded.filter(event=>
+        event.presentationMeta?.sourceEvent?.evidenceRef?.kind==='NATIVE_PCAP');
+      const native=recorded.find(event=>event.presentationMeta?.sourceEvent?.runtimeTruth==='NATIVE_DEVICE');
+      if(workspace&&native){
+        const links=doc.createElement('div');links.className='rs-top-actions';
+        const disks=doc.createElement('button');disks.type='button';disks.dataset.resultsNativeDisks='true';
+        disks.textContent=L==='ar'?'أقراص التشغيل':'Run disks';
+        disks.onclick=async()=>{
+          try{
+            const {openApplianceDisks}=await import('../../foundation/operational/appliance-actions.js');
+            if(disks.isConnected)await openApplianceDisks(workspace,disks,native.presentationMeta.sourceEvent.runId);
+          }catch(error){status(String(error.message||error));}
+        };links.append(disks);
+        for(const event of captures){
+          const reference=event.presentationMeta.sourceEvent.evidenceRef,button=doc.createElement('button');
+          button.type='button';button.dataset.resultsPcap=event.eventId;
+          button.textContent=(L==='ar'?'عرض التقاط الشبكة':'Inspect network capture')+' · '+reference.digest.slice(0,8);
+          button.onclick=async()=>{
+            const {openApplianceCapture}=await import('../../foundation/operational/appliance-actions.js');
+            if(button.isConnected)openApplianceCapture(workspace,button,reference.runId,reference.operationId);
+          };
+          links.append(button);
+        }
+        center.prepend(links);
+      }
       timelineHost=new TimelineReplayHost(center.querySelector('[data-results-timeline]'),composition.domain.replayOwner,{onReceipt:receipt=>status(t.status.replay((receipt                                  ).owner,(receipt                                  ).action))});
       timelineHost.render();return;
     }

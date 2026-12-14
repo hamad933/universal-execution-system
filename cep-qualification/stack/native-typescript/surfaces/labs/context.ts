@@ -139,7 +139,11 @@ export function renderContext(ctx:ContextContext){
   }
 
   const preflightState=preflight?.status==='READY'&&preflight.runStartAllowed===true?String(t.ready):preflight?.status==='BLOCKED'?String(t.blocked):String(t.unknown);
-  const checks=(preflight?.checks||[]).map(c=>bdi(String(c.id)+' · '+String(c.status))+(c.reason?' · '+esc(c.reason):'')+(['tool','environment'].includes(c.kind)?' <button type="button" class="w03l-mini-action" data-lab-finding-facet="'+(c.kind==='tool'?'tools':'environment')+'">'+esc(c.kind==='tool'?t.tools:t.environment)+'</button>':''));
+  const checks=(preflight?.checks||[]).map(c=>{
+    const value=bdi(String(c.id)+' · '+String(c.status))+(c.reason?' · '+esc(c.reason):'');
+    if(c.kind==='device')return `<button type="button" class="w03l-mini-action" data-lab-finding-task="${esc(c.id)}">${value}</button>`;
+    return value+(['tool','environment'].includes(c.kind)?' <button type="button" class="w03l-mini-action" data-lab-finding-facet="'+(c.kind==='tool'?'tools':'environment')+'">'+esc(c.kind==='tool'?t.tools:t.environment)+'</button>':'');
+  });
   const facts=`<div class="w03l-facts" data-lab-preflight-facts>
       <h4>${esc(t.preflightResult)} · ${esc(preflightState)}</h4>
       ${kv(t.state,esc(projection.lifecycle||'DRAFT'),published?'ok':'warn')}

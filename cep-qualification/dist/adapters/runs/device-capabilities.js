@@ -39,5 +39,6 @@ export function authoredDeviceClass(node    ){
 export function authoredNodeContract(surface       ,node    ){
  return JSON.stringify({schema:'cep.node-execution.v1',surface,id:node?.id,
   role:surface==='enterprise'?node?.deviceClass||'type-derived':surface==='labs'?node?.nodeType:node?.kind+':'+(node?.runtimeRole||node?.type),
-  deviceClass:authoredDeviceClass(node),configuration:node?.runtimeConfiguration||null});
+  deviceClass:authoredDeviceClass(node),configuration:node?.runtimeConfiguration||null,
+  ...(typeof node?.nativeApplianceProfileId==='string'?{nativeApplianceProfileId:node.nativeApplianceProfileId}:{})});
 }

@@ -252,6 +252,7 @@ export class XtermOperationalTerminalRenderer{
         viewportSave=setTimeout(()=>{viewportSave=null;this.savePresentationState(presentationId,target);},180);
       }),{dispose(){if(viewportSave)clearTimeout(viewportSave);}});
       target.disposables.push(term.onBinary(data=>{if(inputWaiting()){defer('binary',data);return;}if(!target.readOnly&&(target.provider.rawTerminal||target.provider.pty||target.provider.conpty))void dispatch(data,true,'binary',null,true);}));
+      let rejectedPosixInput:{native:NativeTerminalProjection;sequence:number;line:string;invocationId:string}|null=null;
       const handleData=data=>{
         if(target.readOnly)return;
         if(target.provider.rawTerminal||target.provider.pty||target.provider.conpty){
@@ -268,7 +269,17 @@ export class XtermOperationalTerminalRenderer{
                   .catch(error=>term.writeln('\r\n'+String(error?.message||error)));
               }else{
                 target.nativePromptReady=false;
-                void dispatch(draft.line+'\r',true,'posix-prompt');
+                const sequence=native.promptSequence;
+                const retry=rejectedPosixInput;
+                const invocationId=retry?.native===native&&retry.sequence===sequence&&retry.line===draft.line
+                  ?retry.invocationId:nextInputIntent();
+                rejectedPosixInput=null;
+                void dispatch(draft.line+'\r',true,'posix-prompt',invocationId).then(async result=>{
+                  if(result?.ok||target.nativeProjection!==native||currentSession()?.id!==session.id||currentSession()?.epoch!==session.epoch)return;
+                  // A retry of the same bytes must use the original provider receipt key.
+                  rejectedPosixInput={native,sequence,line:draft.line,invocationId};
+                  if(await native.restoreRejectedPromptDraft(draft,sequence)&&target.nativeProjection===native)target.nativePromptReady=true;
+                });
               }
               return;
             }
@@ -459,7 +470,7 @@ export class XtermOperationalTerminalRenderer{
         entry.host.dataset.nativeCaretReceipt=JSON.stringify(receipt);
       },onInput:data=>{void routeInput({presentationId,rawInput:data,rawStream:true,inputOrigin:'native-terminal-response'});},onBackground:(text,source)=>{
         const name=provider.runtimeTruth==='CONTAINER'?String(session.containerBinding?.target?.name||'').replace(/[\x00-\x1f\x7f]/g,''):'';
-        const caption=provider.runtimeTruth==='CONTAINER'?'Container '+name:'PowerShell';
+        const caption=provider.runtimeTruth==='DEVICE'?(session.profile?.label||'Device'):provider.runtimeTruth==='CONTAINER'?'Container '+name:'PowerShell';
         const attributed='\x1b[36m['+caption+']\x1b[0m\r\n'+text;
         if(entry.nativeProjection?.active&&entry.nativeProjection!==source)void entry.nativeProjection.appendExternal(attributed);
         else{entry.term.write('\r\x1b[2K'+attributed+'\r\n');if(!entry.provider.rawTerminal&&!entry.provider.pty&&!entry.provider.conpty)entry.draw?.();}

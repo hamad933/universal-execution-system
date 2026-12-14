@@ -1,0 +1,498 @@
+import {applianceAction,applianceEndpoint,applianceRequest,NativeApplianceDisplayAdapter,NativeApplianceRuntimeAdapter,
+                                           } from '../../adapters/native-appliance-runtime.js';
+import {productText as T} from '../global/preferences/language-policy.js';
+import {DockerTerminalRuntimeAdapter} from '../../adapters/windows-terminal-runtime.js';
+
+export function applianceSessionActions(owner,resolvedSource                 ,present                     ) {
+  const serial = new NativeApplianceRuntimeAdapter();
+  const display = new NativeApplianceDisplayAdapter();
+  const container = new DockerTerminalRuntimeAdapter();
+  const sourceFor = id => {
+    const source = resolvedSource(id);
+    if (!source) throw Error('APPLIANCE_RUN_DEVICE_REQUIRED');
+    return source;
+  };
+  const instanceFor = async source => {
+    const result = await applianceRequest                              ('devices?runId=' + encodeURIComponent(source.runId));
+    return result.instances.find(instance => instance.nodeId === source.deviceId);
+  };
+  const attach = async (instance               , view = 'serial') => {
+    const useContainer=instance.capabilities.container===true;
+    const containerRuntime=useContainer&&(owner.providerRuntime('DockerExecRuntimeAdapter')||container);
+    const provider = useContainer ? containerRuntime : view === 'display' ? display : serial;
+    const session = useContainer ? containerRuntime.session(instance.runtime.sessionId)||await containerRuntime.attachSession(instance.runtime.sessionId) :
+      view === 'display' ? display.create(instance) : await serial.openDevice(instance);
+    if(useContainer){
+      const binding=(session       ).containerBinding;
+      if(binding?.authoredContext?.runId!==instance.runId||binding.authoredContext.deviceId!==instance.nodeId||
+          ['daemonId','containerId','imageId','startedAt'].some(key=>binding.target?.[key]!==instance.runtime.container?.[key])){
+        throw Error('APPLIANCE_CONTAINER_CHANNEL_IDENTITY_MISMATCH');
+      }
+    }
+    const before = owner.activePresentationId;
+    const tab = owner.attachProviderSession(provider,session.id,{
+      classification:'REAL_RUNTIME_PROVIDER',evidenceRole:view === 'display' ? 'device-display' : 'device-console',
+    });
+    if (before && owner.tab(before)) owner.selectTab(before);
+    return {tab,session};
+  };
+  return {
+    attach,
+    open:async rootId => {
+      const source = sourceFor(rootId);
+      const instance = await instanceFor(source);
+      if (!instance?.capabilities.serial) throw Error('APPLIANCE_DEVICE_NOT_RUNNING');
+      return {...await attach(instance),instance};
+    },
+    manage:async (rootId,workspace,invoker,activate) => {
+      const source = sourceFor(rootId);
+      const [catalog,existing] = await Promise.all([applianceRequest                               ('catalog'),instanceFor(source)]);
+      if (sourceFor(rootId).runId !== source.runId) throw Error('APPLIANCE_RUN_DEVICE_CHANGED');
+      workspace.picker(T('جهاز التشغيل','Run device'),'<form data-appliance-binding><output role="status"></output></form>',{
+        invoker:invoker||undefined,onMount:root => {
+          const form                 = root.querySelector('[data-appliance-binding]');
+          const feedback = form.querySelector('output');
+          const button = (text       ,job                  ) => {
+            const control = document.createElement('button');
+            control.type = 'button';
+            control.className = 'btn';
+            control.textContent = text;
+            control.onclick = async () => {
+              const buttons = Array.from(form.querySelectorAll('button'));
+              for (const button of buttons) button.disabled = true;
+              try {
+                const current = sourceFor(rootId);
+                if (Object.keys(source).some(key => source[key] !== current[key])) throw Error('APPLIANCE_RUN_DEVICE_CHANGED');
+                await job();
+              } catch (error) { feedback.textContent = String(error.message || error); }
+              finally { for (const button of buttons) button.disabled = false; }
+            };
+            form.insertBefore(control,feedback);
+          };
+          if (!existing) {
+            const label = document.createElement('label');
+            label.textContent = T('ملف الجهاز','Device profile');
+            const select = document.createElement('select');
+            select.append(new Option(T('اختر ملفًا','Choose a profile'),''));
+            const eligible = catalog.profiles.filter(row => row.availability === 'COMPATIBILITY_PROBE_REQUIRED');
+            for (const profile of eligible) select.append(new Option(profile.specification.name + ' · ' + profile.engine,profile.id));
+            label.append(select);
+            form.insertBefore(label,feedback);
+            const addressLabel=document.createElement('label'),address=document.createElement('input');
+            addressLabel.textContent=T('عنوان IPv4 للمثيل / البادئة','Instance IPv4 address / prefix');
+            address.dir='ltr';address.placeholder='192.0.2.10/24';addressLabel.hidden=true;addressLabel.append(address);
+            form.insertBefore(addressLabel,feedback);
+            select.onchange=()=>{addressLabel.hidden=!eligible.find(row=>row.id===select.value)?.specification.dockerImage?.relayImageId;};
+            button(T('ربط الملف','Bind profile'),async () => {
+              const profile = eligible.find(row => row.id === select.value);
+              if (!profile) throw Error('APPLIANCE_PROFILE_REQUIRED');
+              await applianceAction('create',{instances:[{profileId:profile.id,name:profile.specification.name,binding:source,
+                ...(!addressLabel.hidden&&address.value.trim()?{networkAddress:address.value.trim()}:{})}]});
+              workspace.closeMenu();
+            });
+            return;
+          }
+          const state = document.createElement('p');
+          state.textContent = existing.name + ' · ' + existing.state;
+          form.prepend(state);
+          const lifecycle = async action => {
+            await applianceAction(action,{instanceId:existing.id,expectedRevision:existing.revision,epoch:existing.runtime?.epoch ?? null});
+            workspace.closeMenu();
+          };
+          if (existing.state === 'STOPPED') button(T('تشغيل الجهاز','Start device'),() => lifecycle('start'));
+          if (existing.capabilities.diskCopy) button(T('نسخ الأقراص وتصديرها','Clone and export disks'),async()=>{
+            await openApplianceDisks(workspace,invoker,existing.runId,existing.id);
+          });
+          if(existing.capabilities.startupConfig)button(T('إعداد بدء تشغيل IOS','Stage IOS startup configuration'),async()=>{
+            workspace.picker(T('إعداد بدء تشغيل IOS','IOS startup configuration'),`<form data-ios-startup>
+              <textarea name="configuration" rows="7" dir="ltr" aria-label="${T('إعداد IOS','IOS configuration')}" required></textarea>
+              <button type="submit" class="btn">${T('حفظ للتشغيل التالي','Save for next start')}</button><output role="status"></output></form>`,{
+              invoker,onMount:holder=>{
+                const editor                =holder.querySelector('[data-ios-startup]');
+                editor.onsubmit=async event=>{
+                  event.preventDefault();const submit=editor.querySelector('button'),status=editor.querySelector('output');submit.disabled=true;
+                  try{
+                    const current=await instanceFor(source);
+                    if(!current||current.id!==existing.id||current.revision!==existing.revision)throw Error('APPLIANCE_RUN_DEVICE_CHANGED');
+                    await applianceAction('stage-startup-config',{runId:source.runId,instanceId:existing.id,
+                      expectedRevision:existing.revision,configuration:String(new FormData(editor).get('configuration'))});
+                    editor.reset();status.textContent=T('حُفظ الإعداد للتشغيل التالي','Configuration staged for next start');
+                  }catch(error){status.textContent=String(error.message||error);submit.disabled=false;}
+                };
+              },
+            });
+          });
+          if (existing.state === 'UNRECONCILED') button(T('تحقق من العملية','Reconcile process'),() => lifecycle('reconcile'));
+          if (existing.capabilities.serial||existing.capabilities.container) button(T('الطرفية','Console'),async () => {
+            if(existing.capabilities.container||existing.capabilities.display){
+              const {tab}=await attach(existing,'serial');workspace.closeMenu();await present(tab.presentationId);
+            }else{workspace.closeMenu();await activate();}
+          });
+          if (existing.capabilities.display) button(T('الشاشة','Display'),async () => {
+            const {tab} = await attach(existing,'display');
+            workspace.closeMenu();
+            await present(tab.presentationId);
+          });
+          if (existing.capabilities.serial||existing.capabilities.container) button(T('إيقاف','Stop device'),() => lifecycle('stop'));
+        },
+      });
+    },
+  };
+}
+
+export function openApplianceCatalog(workspace,invoker) {
+  workspace.picker(T('الأجهزة المحلية','Local appliances'),`<form data-appliance-catalog>
+    <label>${T('مسار الملف المحلي','Local file path')} <input name="path" required dir="ltr" autocomplete="off"></label>
+    <button type="submit" class="btn">${T('معاينة','Preview')}</button>
+    <button type="button" class="btn" data-appliance-commit hidden>${T('استيراد','Import')}</button>
+    <button type="button" class="btn" data-appliance-vpcs>${T('تسجيل VPCS','Register VPCS')}</button>
+    <label><input name="managed" type="checkbox" checked> ${T('تخزين مُدار','Managed storage')}</label>
+    <div data-appliance-variant></div>
+    <details data-appliance-engines><summary>${T('محركات التشغيل المحلية','Local engines')}</summary><ul></ul></details>
+    <details class="cep-appliance-docker"><summary>${T('صورة Docker محلية','Local Docker image')}</summary>
+      <label>${T('بصمة الصورة','Image digest')} <input name="dockerImage" dir="ltr"></label>
+      <label>${T('بصمة صورة المرحّل المحلي · Python 3','Local relay image digest · Python 3')} <input name="dockerRelay" dir="ltr"></label>
+      <button type="button" class="btn" data-appliance-docker>${T('تسجيل صورة Docker','Register Docker image')}</button>
+    </details>
+    <output role="status" dir="auto"></output><ul data-appliance-profiles></ul></form>`,{
+    invoker,onMount:root => {
+      const form                 = root.querySelector('[data-appliance-catalog]');
+      const path = form.elements.namedItem('path')                    ;
+      const commit                   = form.querySelector('[data-appliance-commit]');
+      const output = form.querySelector('output');
+      const list = form.querySelector('[data-appliance-profiles]');
+      const variants = form.querySelector('[data-appliance-variant]');
+      const engineDetails                   =form.querySelector('[data-appliance-engines]');
+      let previewPath             = null;
+      let projectPreview     = null;
+      let selectedVariant = '';
+      const imageSlots = new Map                         ();
+      const projectProfiles = new Map                          ();
+      const renderVariants = (preview    ) => {
+        variants.replaceChildren();
+        imageSlots.clear();
+        projectProfiles.clear();
+        selectedVariant='';
+        if(!preview.variants)return;
+        const select=document.createElement('select');
+        select.setAttribute('aria-label',T('إصدار الجهاز','Appliance version'));
+        select.append(new Option(T('سجل الإصدارات فقط','Register versions only'),''));
+        for(const variant of preview.variants)select.append(new Option(variant.name,variant.name));
+        const slots=document.createElement('div');
+        select.onchange=()=>{
+          selectedVariant=select.value;slots.replaceChildren();imageSlots.clear();
+          const selected=preview.variants.find(variant=>variant.name===select.value);
+          if(!selected)return;
+          for(const [slot,name] of Object.entries(selected.images)){
+            const label=document.createElement('label');
+            const field=document.createElement('input');
+            field.dir='ltr';field.autocomplete='off';field.placeholder=String(name);
+            label.textContent=slot+' · '+String(name);label.append(field);slots.append(label);imageSlots.set(slot,field);
+          }
+        };
+        variants.append(select,slots);
+      };
+      const renderProject=async(preview    ,requested       )=>{
+        const {profiles}=await applianceRequest                               ('catalog');
+        if(requested!==path.value||!form.isConnected)return;
+        const mode=document.createElement('select'),target=document.createElement('input'),targetLabel=document.createElement('label');
+        mode.name='projectMode';mode.setAttribute('aria-label',T('طريقة استيراد المختبر','Lab import mode'));
+        mode.append(new Option(T('استيراد أو إعادة فتح المراجعة','Import or reuse this revision'),'reuse'),
+          new Option(T('إنشاء نسخة مختبر مستقلة','Create an independent Lab copy'),'copy'),
+          new Option(T('تحديث مسودة مختبر مستورد','Update an imported Lab draft'),'update'));
+        target.name='projectTarget';target.dir='ltr';targetLabel.hidden=true;
+        targetLabel.append(document.createTextNode(T('معرّف المختبر المستورد','Imported Lab ID')),target);
+        mode.onchange=()=>{targetLabel.hidden=mode.value!=='update';target.required=!targetLabel.hidden;};
+        variants.append(mode,targetLabel);
+        for(const node of preview.project.nodes){
+          const options=profiles.filter(profile=>profile.engine===node.engine&&profile.availability==='COMPATIBILITY_PROBE_REQUIRED');
+          if(!options.length)continue;
+          const field=document.createElement('select'),label=document.createElement('label');
+          field.append(new Option(T('بلا ملف تشغيل','Unresolved appliance profile'),''));
+          for(const profile of options)field.append(new Option(profile.specification.name+' · '+(profile.specification.variant||profile.engine),profile.id));
+          label.append(document.createTextNode(node.name||node.sourceNodeId),field);variants.append(label);
+          projectProfiles.set(node.sourceNodeId,field);
+        }
+      };
+      const show = async () => {
+        const response = await applianceRequest                               ('catalog');
+        list.replaceChildren(...response.profiles.map(profile => {
+          const item = document.createElement('li');
+          item.textContent = [profile.specification.name,profile.specification.variant,profile.engine,profile.availability]
+            .filter(Boolean).join(' · ');
+          return item;
+        }));
+      };
+      const report = error => { output.textContent = String(error.message || error); };
+      void show().catch(report);
+      engineDetails.ontoggle=async()=>{
+        if(!engineDetails.open)return;
+        try {
+          const {engines}=await applianceRequest                                                                                                                  ('engines');
+          engineDetails.querySelector('ul').replaceChildren(...engines.map(engine=>{
+            const item=document.createElement('li');item.dir='auto';
+            const custody=engine.custody==='CEP_MANAGED_LOCAL_PACKAGE'?T('حزمة CEP مُدارة','CEP-managed package'):
+              engine.custody==='REGISTERED_LOCAL_INSTALLATION'?T('تثبيت محلي مسجّل','Registered local installation'):engine.availability;
+            item.textContent=[engine.name,custody,engine.reason||engine.details,engine.executable].filter(Boolean).join(' · ');
+            return item;
+          }));
+        } catch(error){report(error);}
+      };
+      path.oninput = () => { previewPath = null; projectPreview = null; commit.hidden = true; renderVariants({}); };
+      form.onsubmit = async event => {
+        event.preventDefault();
+        const requested = path.value;
+        commit.hidden = true;
+        try {
+          const {preview} = await applianceRequest               ('preview',{path:requested});
+          if (requested !== path.value || !form.isConnected) return;
+          previewPath = requested;
+          projectPreview = preview.project ? preview : null;
+          renderVariants(preview);
+          if(preview.project)await renderProject(preview,requested);
+          if(requested!==path.value||!form.isConnected)return;
+          (form.elements.namedItem('managed')                    ).disabled=preview.requiresManaged===true;
+          output.textContent = preview.project ? preview.project.name + ' · ' + preview.project.nodes.length + ' nodes' :
+            [preview.name,preview.engine,preview.profile?.memMiB && preview.profile.memMiB + ' MiB'].filter(Boolean).join(' · ');
+          commit.hidden = false;
+        } catch (error) { report(error); }
+      };
+      commit.onclick = async () => {
+        if (previewPath !== path.value) return;
+        const chosen = previewPath;
+        commit.disabled = true;
+        try {
+          output.textContent = T('جارٍ الاستيراد…','Importing…');
+          if (projectPreview) {
+            const {preview} = await applianceRequest               ('preview',{path:chosen});
+            if (preview.revision !== projectPreview.revision) throw Error('GNS3_PROJECT_CHANGED_REVIEW_AGAIN');
+            const {commitGns3Lab} = await import('../../adapters/native-gns3-lab.js');
+            const mode=(form.elements.namedItem('projectMode')                     ).value                           ;
+            const targetId=(form.elements.namedItem('projectTarget')                    ).value.trim();
+            const profiles=Object.fromEntries([...projectProfiles].filter(([,choice])=>choice.value).map(([id,choice])=>[id,choice.value]));
+            const imported = await commitGns3Lab(preview,{mode,targetId,profiles});
+            const link = document.createElement('a');
+            link.href = '?surface=labs&labStateId=' + encodeURIComponent(imported.id);
+            link.textContent = T('فتح المختبر المستورد','Open imported Lab');
+            output.replaceChildren(link);
+          } else {
+            const managedField=form.elements.namedItem('managed')                    ;
+            await applianceAction('import',{path:chosen,managed:managedField.disabled||managedField.checked,
+              ...(selectedVariant?{variant:selectedVariant,media:Object.fromEntries([...imageSlots].map(([slot,field])=>[slot,field.value]))}:{})});
+            output.textContent = T('اكتمل الاستيراد','Import complete');
+            await show();
+          }
+        } catch (error) { report(error); }
+        finally { commit.disabled = false; }
+      };
+      form.querySelector('[data-appliance-vpcs]').addEventListener('click', () => {
+        void applianceAction('vpcs-profile').then(show).catch(report);
+      });
+      form.querySelector('[data-appliance-docker]').addEventListener('click', () => {
+        const fields=new FormData(form);
+        void applianceAction('docker-profile',{imageId:String(fields.get('dockerImage')||'').trim(),
+          relayImageId:String(fields.get('dockerRelay')||'').trim()||undefined}).then(show).catch(report);
+      });
+    },
+  });
+}
+
+
+
+
+async function showApplianceCapture(viewer            ,query       ,id       ) {
+  const receiptQuery=query+'&operationId='+encodeURIComponent(id);
+  const {packets,capture}=await applianceRequest                                              ('capture'+receiptQuery);
+  if(!viewer.isConnected)return;
+  const filter=document.createElement('input'),table=document.createElement('table'),header=table.createTHead().insertRow();
+  const detail=document.createElement('dl'),download=document.createElement('a');
+  filter.type='search';filter.setAttribute('aria-label',T('تصفية الحزم المعروضة','Filter displayed packets'));
+  download.href=applianceEndpoint('capture-file'+receiptQuery);download.download='cep-capture-'+capture.digest.slice(0,16)+'.pcap';
+  download.textContent=T('تنزيل PCAP','Download PCAP');
+  const names=[T('الإطار','Frame'),T('الوقت','Time'),T('الحجم','Bytes'),T('المصدر','Source MAC'),
+    T('الوجهة','Destination MAC'),'VLAN',T('عنوان المصدر','Source IP'),T('عنوان الوجهة','Destination IP'),T('البروتوكول','Protocol')];
+  for(const name of names){const cell=document.createElement('th');cell.scope='col';cell.textContent=name;header.append(cell);}
+  const body=table.createTBody(),scroll=document.createElement('div');
+  scroll.className='cep-appliance-packet-table';scroll.tabIndex=0;scroll.append(table);
+  detail.className='cep-appliance-packet-detail';
+  detail.tabIndex=-1;detail.setAttribute('aria-label',T('الحزمة المحددة','Selected packet'));
+  const selectPacket=(packet         )=>{
+    detail.replaceChildren();
+    names.forEach((name,index)=>{
+      const label=document.createElement('dt'),value=document.createElement('dd');
+      label.textContent=name;value.textContent=packet[index]||'—';detail.append(label,value);
+    });
+    detail.focus({preventScroll:true});
+  };
+  const draw=()=>{
+    const search=filter.value.trim().toLowerCase();
+    body.replaceChildren();detail.replaceChildren();
+    for(const packet of packets){
+      if(search&&!packet.some(value=>value.toLowerCase().includes(search)))continue;
+      const row=body.insertRow(),button=document.createElement('button');
+      button.type='button';button.className='btn';button.textContent=packet[0];
+      button.setAttribute('aria-label',T('عرض الإطار','Inspect frame')+' '+packet[0]);
+      button.onclick=()=>selectPacket(packet);row.insertCell().append(button);
+      for(let index=1;index<names.length;index++)row.insertCell().textContent=packet[index]||'—';
+    }
+  };
+  filter.oninput=draw;draw();viewer.replaceChildren(filter,download,detail,scroll);
+}
+
+export function openApplianceCapture(workspace,invoker,runId       ,operationId       ) {
+  workspace.picker(T('التقاط الشبكة','Network capture'),'<section data-appliance-capture-viewer aria-live="polite"></section>',{
+    invoker,onMount:root=>{
+      const viewer=root.querySelector('[data-appliance-capture-viewer]');
+      const query='?'+new URLSearchParams({runId});
+      void showApplianceCapture(viewer,query,operationId).catch(error=>{
+        if(viewer.isConnected)viewer.textContent=String(error.message||error);
+      });
+    },
+  });
+}
+
+export async function openApplianceDisks(workspace,invoker,runId       ,instanceId        ) {
+  const query='?'+new URLSearchParams({runId});
+  const {instances}=await applianceRequest                              ('devices'+query);
+  const eligible=instances.filter(item=>item.capabilities.diskCopy&&(!instanceId||instanceId===item.id));
+  workspace.picker(T('أقراص الأجهزة المتوقفة','Stopped device disks'),'<div data-appliance-disks><output role="status"></output></div>',{
+    invoker,onMount:root=>{
+      const panel=root.querySelector('[data-appliance-disks]'),output=panel.querySelector('output');
+      if(!eligible.length){output.textContent=T('لا يوجد قرص متوقف مدعوم في هذا التشغيل.','This Run has no supported stopped disk.');return;}
+      for(const device of eligible){
+        const row=document.createElement('section'),label=document.createElement('label'),name=document.createElement('input');
+        label.textContent=device.name;name.type='text';name.maxLength=180;name.value=device.name+T(' نسخة',' copy');
+        name.setAttribute('aria-label',T('اسم ملف الجهاز الجديد','New appliance profile name'));label.append(name);row.append(label);
+        const command={runId,instanceId:device.id,expectedRevision:device.revision};
+        const add=(label       ,work                  )=>{
+          const button=document.createElement('button');button.type='button';button.className='btn';button.textContent=label;
+          button.onclick=async()=>{
+            const controls=[...row.querySelectorAll('button')];controls.forEach(item=>{item.disabled=true;});
+            try{await work();}catch(error){output.textContent=String(error.message||error);}
+            finally{controls.forEach(item=>{item.disabled=false;});}
+          };row.append(button);
+        };
+        add(T('إنشاء ملف من نسخة قرص مستقلة','Create profile from full disk copy'),async()=>{
+          const receipt=await applianceAction                       ('clone-disk',{...command,name:name.value});
+          output.textContent=T('أُنشئ ملف الجهاز','Appliance profile created')+' · '+receipt.profile.id;
+        });
+        add(T('تجهيز تنزيل QCOW2','Prepare QCOW2 download'),async()=>{
+          const receipt=await applianceAction                                           ('export-disk',command);
+          const download=document.createElement('a');
+          download.href=applianceEndpoint('disk-file?'+new URLSearchParams({runId,operationId:receipt.operationId}));
+          download.textContent=T('تنزيل القرص','Download disk')+' · '+receipt.disk.digest.slice(0,8);
+          output.replaceChildren(download);
+        });
+        panel.insertBefore(row,output);
+      }
+    },
+  });
+}
+
+export async function openApplianceNetwork(workspace,invoker,source) {
+  const anchor=invoker||document.activeElement;
+  const query = '?runId=' + encodeURIComponent(source.runId);
+  const {instances} = await applianceRequest                              ('devices' + query);
+  const ports = instances.flatMap(instance => instance.ports.map(port => ({
+    key:instance.id + '/' + port.id, instanceId:instance.id,portId:port.id,label:instance.name + ' · ' + port.label,
+  })));
+  workspace.picker(T('منافذ التشغيل','Run ports'),'<form data-appliance-network><div data-appliance-wire></div><output role="status"></output></form>',{
+    invoker:anchor,onMount:root => {
+      const form                 = root.querySelector('form[data-appliance-network]');
+      const tools = form.querySelector('[data-appliance-wire]');
+      const output = form.querySelector('output');
+      const viewer = document.createElement('section');
+      viewer.dataset.applianceCaptureViewer='true';
+      form.append(viewer);
+      let busy = false;
+      const keepReachable=()=>{
+        if(root.isConnected&&!root.hidden&&!root.dataset.pickerMoved&&anchor?.isConnected){
+          workspace.actionPresentation.placeAnchored(root,anchor.getBoundingClientRect());
+        }
+      };
+      let selectedCaptureId='';
+      const viewCapture=async(id       )=>{
+        await showApplianceCapture(viewer,query,id);
+        selectedCaptureId=id;
+        keepReachable();
+      };
+      const render = async () => {
+        const [{links},{captures}]=await Promise.all([
+          applianceRequest                ('links'+query),
+          applianceRequest                             ('captures'+query),
+        ]);
+        if (!form.isConnected) return;
+        tools.replaceChildren();
+        const makeButton = (container        ,text       ,work                  ) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'btn';
+          button.textContent = text;
+          button.onclick = async () => {
+            if(busy)return;
+            busy=true;button.disabled=true;
+            try{await work();await render();}
+            catch(error){output.textContent=String(error.message||error);}
+            finally{busy=false;button.disabled=false;}
+          };
+          container.append(button);
+        };
+        const busyPorts = new Set(links.flatMap(link => link.ports.map(port => port.id)));
+        const select = (name       ) => {
+          const dropdown = document.createElement('select');
+          dropdown.setAttribute('aria-label',name);
+          dropdown.append(new Option(name,''));
+          for (const port of ports) {
+            const option = new Option(port.label,port.key);
+            option.disabled = busyPorts.has(port.key);
+            dropdown.append(option);
+          }
+          tools.append(dropdown);
+          return dropdown;
+        };
+        const left = select(T('المنفذ الأول','First port')), right = select(T('المنفذ الثاني','Second port'));
+        makeButton(tools,T('توصيل المنفذين','Connect ports'),async () => {
+          const endpoints = [left.value,right.value].map(value=>ports.find(port=>port.key===value));
+          if (!endpoints[0] || !endpoints[1] || endpoints[0] === endpoints[1]) throw Error('APPLIANCE_EXACT_PORT_PAIR_REQUIRED');
+          await applianceAction('connect',{runId:source.runId,kind:'cable',linkId:'wire-'+crypto.randomUUID(),
+            endpoints:endpoints.map(({instanceId,portId})=>({instanceId,portId}))});
+        });
+        for(const link of links){
+          const row = document.createElement('section');
+          const name = document.createElement('p');
+          name.textContent = link.ports.map(port=>ports.find(candidate=>candidate.key===port.id)?.label||port.id).join(' ↔ ');
+          row.append(name);
+          const command = {runId:source.runId,linkId:link.id,expectedRevision:link.revision};
+          makeButton(row,link.capture?T('إنهاء الالتقاط','Finish capture'):T('التقاط الحزم','Capture packets'),async()=>{
+            const receipt=await applianceAction                                                           (link.capture?'capture-stop':'capture-start',command);
+            output.textContent=receipt.capture.path+(link.capture?' · '+receipt.capture.packets:'');
+            if(link.capture)await viewCapture(receipt.operationId);
+          });
+          if(link.capture)makeButton(row,T('إلغاء الالتقاط','Cancel capture'),async()=>{
+            await applianceAction('capture-cancel',command);
+            output.textContent=T('أُلغي الالتقاط','Capture cancelled');
+          });
+          if(!link.capture)makeButton(row,T('فصل الكابل','Disconnect cable'),async()=>{await applianceAction('disconnect',command);});
+          tools.append(row);
+        }
+        if(captures.length){
+          const history=document.createElement('select');
+          history.setAttribute('aria-label',T('التقاطات التشغيل','Run captures'));
+          history.append(new Option(T('اختر التقاطًا','Choose a capture'),''));
+          for(const capture of captures){
+            history.append(new Option([new Date(capture.finishedAt).toLocaleString(),capture.packets,capture.digest.slice(0,8),
+              capture.state==='COMPLETE'?null:capture.state].filter(value=>value!==null).join(' · '),capture.id));
+          }
+          history.value=selectedCaptureId;
+          tools.append(history);
+          makeButton(tools,T('عرض الالتقاط','View capture'),async()=>{
+            if(!history.value)throw Error('APPLIANCE_CAPTURE_IDENTITY_REQUIRED');
+            await viewCapture(history.value);
+          });
+        }
+        keepReachable();
+      };
+      void render().catch(error=>{output.textContent=String(error.message||error);});
+    }
+  });
+}

@@ -1,6 +1,6 @@
 {
-  "commit": "3478e84aab48edc8df8492ed941f86277f40df2b",
-  "tree": "7b05f386fb24d34adc3d222020750b681127087b",
+  "commit": "186d84f9be7bf83b9cc6564b83565f2bed69f2f5",
+  "tree": "8dc3fbecc9bf27c6a25ef7f5ca37307923919ebe",
   "files": [
     {
       "path": ".gitattributes",
@@ -69,8 +69,8 @@
     },
     {
       "path": "dist/adapters/labs/domain.js",
-      "blob": "d4954f794db9c684b2ea8b9034c06a6c098d3fb7",
-      "size": 51739
+      "blob": "c8208456cc222a26e81d27e8f91d193d14d05b2e",
+      "size": 53776
     },
     {
       "path": "dist/adapters/learn-working-source.js",
@@ -128,6 +128,16 @@
       "size": 3425
     },
     {
+      "path": "dist/adapters/native-appliance-runtime.js",
+      "blob": "572ccf5c33f221e417caa01b8f435818f7f4dff0",
+      "size": 4281
+    },
+    {
+      "path": "dist/adapters/native-gns3-lab.js",
+      "blob": "d19059b16e5c14b5185e263fee3a128ec06d7fcf",
+      "size": 4269
+    },
+    {
       "path": "dist/adapters/note-binding-domains.js",
       "blob": "7db6028370a120b049e9294805fd23a367cf4816",
       "size": 4195
@@ -159,8 +169,8 @@
     },
     {
       "path": "dist/adapters/persistence/domain-state-client.js",
-      "blob": "0d74307d195709308ad2bd408d62f7c34330e27e",
-      "size": 78037
+      "blob": "c8a47edb240d621c3d7f2e7c2a28144b9ab8f5e2",
+      "size": 78235
     },
     {
       "path": "dist/adapters/persistence/form-working-input.js",
@@ -284,23 +294,28 @@
     },
     {
       "path": "dist/adapters/runs/authored-input.js",
-      "blob": "65c36edfefae3434839e8f139205c16794cd735e",
-      "size": 6477
+      "blob": "9d4bea57cf6d2eaee331e80361db3aea8592504d",
+      "size": 6723
     },
     {
       "path": "dist/adapters/runs/authored-node-runs.js",
-      "blob": "f934bb4c20e99a34056a87474e9f3d97082e9c9c",
-      "size": 2348
+      "blob": "b96b2da6791ee47d2562a2f44c59de0b9c7e282d",
+      "size": 2713
     },
     {
       "path": "dist/adapters/runs/device-capabilities.js",
-      "blob": "6ee531d4b7b51d6fa3a17712e0835c89a503accd",
-      "size": 3689
+      "blob": "024f0278ebb086da71aa03323337cf7c8c7c3008",
+      "size": 3807
     },
     {
       "path": "dist/adapters/runs/domain.js",
       "blob": "5b81ce85bc24fd9100d087cf5be9a142f814eb47",
       "size": 10428
+    },
+    {
+      "path": "dist/adapters/runs/native-run-events.js",
+      "blob": "ca6cc0d4984a8d8f898744ce81e282baf7d1aa1c",
+      "size": 1701
     },
     {
       "path": "dist/adapters/runtime/local-runtime-transport.js",
@@ -389,8 +404,8 @@
     },
     {
       "path": "dist/adapters/w03-runs.js",
-      "blob": "60b0a8699afa1580ff55643f11eb459243206a81",
-      "size": 35363
+      "blob": "112f85e9f6dd858a782520616c23bf3ae06753dd",
+      "size": 37127
     },
     {
       "path": "dist/adapters/w03-v34/domain-kernel.js",
@@ -409,8 +424,8 @@
     },
     {
       "path": "dist/adapters/windows-terminal-runtime.js",
-      "blob": "eae83cc0b785f67e8df443864c0fd8c7116e29d1",
-      "size": 12722
+      "blob": "c42ccb36b22b5e47b73238a1a1cd886ce41c784c",
+      "size": 12746
     },
     {
       "path": "dist/foundation/accepted-runtime.js",
@@ -494,8 +509,8 @@
     },
     {
       "path": "dist/foundation/extensions.css",
-      "blob": "accf0e8a7fff62acccf6d58bb31e3367b1d0b43d",
-      "size": 120492
+      "blob": "daf4070864d13292e837145714a59185cb9e052a",
+      "size": 124671
     },
     {
       "path": "dist/foundation/global/anchored-overlay.js",
@@ -604,8 +619,8 @@
     },
     {
       "path": "dist/foundation/global/preferences/schema.js",
-      "blob": "7455beb5231731835c1e1752e9ff370ea531f5d8",
-      "size": 4552
+      "blob": "86e4df9b487805b7f98d07faa7ec9b277c7f55f4",
+      "size": 4556
     },
     {
       "path": "dist/foundation/global/preferences/store.js",
@@ -773,19 +788,34 @@
       "size": 1872
     },
     {
+      "path": "dist/foundation/operational/appliance-actions.js",
+      "blob": "f340df063d477553e8cb58d2580e89d62d59aaaa",
+      "size": 31943
+    },
+    {
       "path": "dist/foundation/operational/container-session-route.js",
       "blob": "77436cd0a8e82e0124b80ba7ce100cf7339072fe",
       "size": 2111
     },
     {
+      "path": "dist/foundation/operational/guest-display.js",
+      "blob": "4600db0a59621958f3502dfc68b78edb430cea2c",
+      "size": 7878
+    },
+    {
+      "path": "dist/foundation/operational/native-run-route.js",
+      "blob": "d1eaaf89fd92387f5942e691e1a539318a107529",
+      "size": 14664
+    },
+    {
       "path": "dist/foundation/operational/native-terminal-projection.js",
-      "blob": "12307b11d396397e5a01857865cebda2c1045759",
-      "size": 15896
+      "blob": "6da124a5a306bf6fa1fa85de5d703400142fea13",
+      "size": 16511
     },
     {
       "path": "dist/foundation/operational/node-session-route.js",
-      "blob": "aaa4bae5898fff7ddaafac4af0a340a6cd0160ac",
-      "size": 38614
+      "blob": "e7d3069c50a132df4815aad52eb12729dc730774",
+      "size": 45824
     },
     {
       "path": "dist/foundation/operational/powershell-caret-input.js",
@@ -799,13 +829,13 @@
     },
     {
       "path": "dist/foundation/operational/session-owner.js",
-      "blob": "195599bcd960e710ef21a979bc450457aa1dad98",
-      "size": 20307
+      "blob": "886cf1bf5bc4f8ebcf309902250a1c54a57f5a85",
+      "size": 20212
     },
     {
       "path": "dist/foundation/operational/session-router.js",
-      "blob": "24ad0a9d88e26a0a3e2092034d6c113480462f30",
-      "size": 31724
+      "blob": "c454dfc50a96cd7dc6703080683a179f3a773769",
+      "size": 35171
     },
     {
       "path": "dist/foundation/operational/terminal-clipboard.js",
@@ -813,9 +843,14 @@
       "size": 10463
     },
     {
+      "path": "dist/foundation/operational/terminal-groups.js",
+      "blob": "72157ca58dbfb81f76c3891a66fe914e32b321a7",
+      "size": 10437
+    },
+    {
       "path": "dist/foundation/operational/terminal-host.js",
-      "blob": "233e4387cc7eff3203c37feb0dfbc1c46766c19b",
-      "size": 35568
+      "blob": "4e30582498177352e683cabe7782cfcaefa0b4c9",
+      "size": 50198
     },
     {
       "path": "dist/foundation/operational/terminal-renderer-port.js",
@@ -829,8 +864,8 @@
     },
     {
       "path": "dist/foundation/operational/xterm-renderer.js",
-      "blob": "35f301ea0c9b445f9d2568bd168a98fe6d4935ce",
-      "size": 54823
+      "blob": "f447f279252afb04758bf293f2a5d3d22ce37b19",
+      "size": 55844
     },
     {
       "path": "dist/foundation/relations.js",
@@ -868,6 +903,11 @@
       "size": 2519
     },
     {
+      "path": "dist/foundation/spatial/appliance-port-gesture.js",
+      "blob": "0705b4106dfe93416072856d610100d7b0ecc5ce",
+      "size": 6373
+    },
+    {
       "path": "dist/foundation/spatial/authored-actions.js",
       "blob": "e219fb90bdf9c6514e4740019337bf141f41fc22",
       "size": 16318
@@ -889,8 +929,8 @@
     },
     {
       "path": "dist/foundation/spatial/connection-gesture.js",
-      "blob": "dd82ccbc9f6e322cd7ce705c2d76964755810a1f",
-      "size": 7931
+      "blob": "bcfc4358919e6de73d793e5d1ee5ce6f22f9a5b3",
+      "size": 8029
     },
     {
       "path": "dist/foundation/spatial/contextual-tools.js",
@@ -1319,8 +1359,8 @@
     },
     {
       "path": "dist/main.js",
-      "blob": "3de48bbf878373c6cdb957c6e60ba6b16416bb54",
-      "size": 112414
+      "blob": "92c423286f4ce832be1f9ed93b35bf78a63ebf05",
+      "size": 112866
     },
     {
       "path": "dist/model-tests.js",
@@ -1384,8 +1424,8 @@
     },
     {
       "path": "dist/surfaces/configuration/runtime.js",
-      "blob": "2635fb14c9a390424ae8c91e87f749bb04319d33",
-      "size": 31108
+      "blob": "4fb3f50a6339275267fc8cf1083026112588b6cb",
+      "size": 30636
     },
     {
       "path": "dist/surfaces/enterprise/index.js",
@@ -1409,13 +1449,13 @@
     },
     {
       "path": "dist/surfaces/labs/board.js",
-      "blob": "8ad7045f1feea17a1b66794f09505378d7a41a7c",
-      "size": 49037
+      "blob": "42dd39229f8d7276bc8ac3ce6869d0955a65a963",
+      "size": 49797
     },
     {
       "path": "dist/surfaces/labs/context.js",
-      "blob": "2815642dd6c0dc61fc3dd644303cdd00e732c540",
-      "size": 13517
+      "blob": "f53e6a82f2a55bc5acdff2bea252efc7c978383f",
+      "size": 13695
     },
     {
       "path": "dist/surfaces/labs/i18n.js",
@@ -1429,8 +1469,8 @@
     },
     {
       "path": "dist/surfaces/labs/index.js",
-      "blob": "193fd3a3a84762d1783a4ed85738e29552c4057f",
-      "size": 4399
+      "blob": "9c8919f395032c57728e837433cab9882499420b",
+      "size": 4406
     },
     {
       "path": "dist/surfaces/labs/presentation.js",
@@ -1484,8 +1524,8 @@
     },
     {
       "path": "dist/surfaces/m0-controller-composition.js",
-      "blob": "d35216db80bd8d112dadc35fde050ce2f0c2ad57",
-      "size": 152431
+      "blob": "f45894eacd058dc3cb3f970f29680e89a60beb43",
+      "size": 152451
     },
     {
       "path": "dist/surfaces/manual_ai/composition.js",
@@ -1599,8 +1639,8 @@
     },
     {
       "path": "dist/surfaces/results/presentation.js",
-      "blob": "9fb8b2711ab2af2bf1988fb585d58e202cd52e0e",
-      "size": 28025
+      "blob": "1b9b53118a3bc87112178339513f92b451b64fae",
+      "size": 29734
     },
     {
       "path": "dist/surfaces/reviews/i18n.js",
@@ -1753,14 +1793,14 @@
       "size": 176011
     },
     {
-      "path": "dist/vendor/katex/LICENSE",
-      "blob": "37c6433e3bedca7a97e08fe35d98582a5f7bac0c",
-      "size": 1107
-    },
-    {
       "path": "dist/vendor/katex/katex.min.mjs",
       "blob": "f59062a93d6fdb5c2e1059c5161746102f105e51",
       "size": 276701
+    },
+    {
+      "path": "dist/vendor/katex/LICENSE",
+      "blob": "37c6433e3bedca7a97e08fe35d98582a5f7bac0c",
+      "size": 1107
     },
     {
       "path": "dist/vendor/marked/LICENSE",
@@ -2023,6 +2063,41 @@
       "size": 14532
     },
     {
+      "path": "stack/local-runtime/appliances/catalog-import.mjs",
+      "blob": "8b63b87bf4252cb4094f244c62b87b2b80054b63",
+      "size": 20331
+    },
+    {
+      "path": "stack/local-runtime/appliances/docker-fabric.mjs",
+      "blob": "1a9512582c2e3f17afbdd264b0bd950520f7036a",
+      "size": 2368
+    },
+    {
+      "path": "stack/local-runtime/appliances/docker-tap-relay.py",
+      "blob": "3c8f96afd66394a85ae4ac852926c0f10c2c17b1",
+      "size": 2523
+    },
+    {
+      "path": "stack/local-runtime/appliances/engine-tools.mjs",
+      "blob": "abc49b1c606c87ed16dd3c71d9cb0606b45313a4",
+      "size": 5076
+    },
+    {
+      "path": "stack/local-runtime/appliances/ethernet-fabric.mjs",
+      "blob": "0fcf853954f5a3751bc4c3715583d95469bb1a17",
+      "size": 8862
+    },
+    {
+      "path": "stack/local-runtime/appliances/import-descriptor.py",
+      "blob": "7134effd12ab73f59ddf08f9600ba8dbd1cf377d",
+      "size": 5933
+    },
+    {
+      "path": "stack/local-runtime/appliances/native-engine.mjs",
+      "blob": "5ff4bbe893a93ae4577149f171d4ef5d1fc2ef82",
+      "size": 16371
+    },
+    {
       "path": "stack/local-runtime/audit/audit-event-provider.mjs",
       "blob": "fe5f8d2b4bd98c95d7f281803f42db021fdf2db6",
       "size": 15211
@@ -2064,8 +2139,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/domain-state-provider.mjs",
-      "blob": "ae0b59538e9cd9bee8a52f493e10c244251d194b",
-      "size": 46220
+      "blob": "2a3cdb80ad90256dfb1ebd1c801f80428275a1e1",
+      "size": 47580
     },
     {
       "path": "stack/local-runtime/persistence/evidence-admission-provider.mjs",
@@ -2081,6 +2156,11 @@
       "path": "stack/local-runtime/persistence/mastery-provider.mjs",
       "blob": "4cd950c347e4ae61b5faa9d42074f8b0333b520a",
       "size": 7649
+    },
+    {
+      "path": "stack/local-runtime/persistence/native-appliance-provider.mjs",
+      "blob": "9e38d79c3a3e4c5fb48d4c359611d17f81e28b38",
+      "size": 50201
     },
     {
       "path": "stack/local-runtime/persistence/native-knowledge-admission.mjs",
@@ -2196,6 +2276,11 @@
       "path": "stack/local-runtime/persistence/schema-metadata-covering-v23.sql",
       "blob": "62e2c9b02e151f4763d6c8f79f2cd7132d45fe2a",
       "size": 423
+    },
+    {
+      "path": "stack/local-runtime/persistence/schema-native-appliances-v36.sql",
+      "blob": "20946708d518ca9cf2426b1c52d674da8d57c260",
+      "size": 2673
     },
     {
       "path": "stack/local-runtime/persistence/schema-note-collection-context-policy-v28.sql",
@@ -2324,8 +2409,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/sqlite-persistence-provider.mjs",
-      "blob": "a99085fe81ae3cb238f07f7e7fa8d773884414bc",
-      "size": 98249
+      "blob": "5eb5fd280c3839f1ebfdba7a9dccee13c0810ed1",
+      "size": 98364
     },
     {
       "path": "stack/local-runtime/persistence/structure-provider.mjs",
@@ -2404,8 +2489,8 @@
     },
     {
       "path": "stack/local-runtime/server.mjs",
-      "blob": "970a70a314dbf0f92fbdd700ecf47b88d3225cfe",
-      "size": 50753
+      "blob": "70b4463257d8a1cb6f3549bcb6ad98f22d46e02b",
+      "size": 55763
     },
     {
       "path": "stack/local-runtime/terminal/bash-readline-profile.mjs",
@@ -2414,8 +2499,8 @@
     },
     {
       "path": "stack/local-runtime/terminal/conpty-terminal-manager.mjs",
-      "blob": "132b207be936983297984ec11ad30ac863f18877",
-      "size": 15450
+      "blob": "6c75af2b5a75b2f76547a0bfa8c8de63a1bc5c09",
+      "size": 15968
     },
     {
       "path": "stack/local-runtime/terminal/docker-exec-transport.mjs",
@@ -2424,8 +2509,8 @@
     },
     {
       "path": "stack/local-runtime/terminal/docker-terminal-target.mjs",
-      "blob": "ac1e94d65c9fb929cc2dcd26e32b5c0fb6077e48",
-      "size": 7869
+      "blob": "23d81e82b1731cc56c5f957094a121cba8eef08f",
+      "size": 10720
     },
     {
       "path": "stack/local-runtime/terminal/powershell-readline-profile.mjs",
@@ -2499,8 +2584,8 @@
     },
     {
       "path": "stack/native-typescript/adapters/labs/domain.ts",
-      "blob": "175a13ec22a6a0e2c16292ef894d301f48bd0f3e",
-      "size": 53946
+      "blob": "2a52fc24a56acddc7167a44fa6163b97675feee9",
+      "size": 56312
     },
     {
       "path": "stack/native-typescript/adapters/learn-working-source.ts",
@@ -2558,6 +2643,16 @@
       "size": 3655
     },
     {
+      "path": "stack/native-typescript/adapters/native-appliance-runtime.ts",
+      "blob": "155686494e808c4e452eeddce7961c82d66d7e57",
+      "size": 5215
+    },
+    {
+      "path": "stack/native-typescript/adapters/native-gns3-lab.ts",
+      "blob": "d601e5362a82adcf3664a873127fcf06d69a40fb",
+      "size": 4372
+    },
+    {
       "path": "stack/native-typescript/adapters/note-binding-domains.ts",
       "blob": "2237f419f521394af72f918b8396ccf88db34d30",
       "size": 4794
@@ -2589,8 +2684,8 @@
     },
     {
       "path": "stack/native-typescript/adapters/persistence/domain-state-client.ts",
-      "blob": "b9ae09ba8694c826ac879e72b3186c3328dbb718",
-      "size": 78037
+      "blob": "09100407739d90b5c794405f5404c94b12fed4a5",
+      "size": 78235
     },
     {
       "path": "stack/native-typescript/adapters/persistence/form-working-input.ts",
@@ -2714,23 +2809,28 @@
     },
     {
       "path": "stack/native-typescript/adapters/runs/authored-input.ts",
-      "blob": "d24bbf0d3497056a5a3f40995cff2cc597cb728c",
-      "size": 6477
+      "blob": "237a4559b9c5bb0869fbde4a88870abaac22c864",
+      "size": 6723
     },
     {
       "path": "stack/native-typescript/adapters/runs/authored-node-runs.ts",
-      "blob": "d10531c69f0493607e05008cd7ffa08bb38d6c23",
-      "size": 2348
+      "blob": "d4c776d9c031fab3e47ecb5b27eb0cb394711210",
+      "size": 2713
     },
     {
       "path": "stack/native-typescript/adapters/runs/device-capabilities.ts",
-      "blob": "49dc1f0952bc6a378f60d197a57eca7032579046",
-      "size": 3689
+      "blob": "51cafc3e5a83782ee1005034df3d88034cd69052",
+      "size": 3807
     },
     {
       "path": "stack/native-typescript/adapters/runs/domain.ts",
       "blob": "f7b75c985bb3669baef9007fa26e8cd21a687619",
       "size": 10519
+    },
+    {
+      "path": "stack/native-typescript/adapters/runs/native-run-events.ts",
+      "blob": "6a1555c54b3ce980efe7d87da75e39d48c3c905b",
+      "size": 1701
     },
     {
       "path": "stack/native-typescript/adapters/runtime/local-runtime-transport.ts",
@@ -2819,8 +2919,8 @@
     },
     {
       "path": "stack/native-typescript/adapters/w03-runs.ts",
-      "blob": "d5ec264faa263a1ba545c4c43867f4b9c14c257f",
-      "size": 37591
+      "blob": "0ea0dff72b72cfd652631dfe3e5cfa474f57b252",
+      "size": 39500
     },
     {
       "path": "stack/native-typescript/adapters/w03-v34/domain-kernel.ts",
@@ -2839,13 +2939,13 @@
     },
     {
       "path": "stack/native-typescript/adapters/windows-terminal-runtime.ts",
-      "blob": "aba2e47f71f3249ac94787b505cf9f60dda16563",
-      "size": 13408
+      "blob": "9fe2f42063059cb2caf9ffd2c0fd2beb043c28aa",
+      "size": 13432
     },
     {
       "path": "stack/native-typescript/foundation/accepted-runtime.ts",
-      "blob": "8d57b4c00d07066699b511b20c6296ac033450d4",
-      "size": 369673
+      "blob": "e6401c4d5913e574f32878adf7a3616b404ccff3",
+      "size": 369721
     },
     {
       "path": "stack/native-typescript/foundation/analytical/compare-host.ts",
@@ -2919,8 +3019,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/extensions.css",
-      "blob": "accf0e8a7fff62acccf6d58bb31e3367b1d0b43d",
-      "size": 120492
+      "blob": "daf4070864d13292e837145714a59185cb9e052a",
+      "size": 124671
     },
     {
       "path": "stack/native-typescript/foundation/global/anchored-overlay.ts",
@@ -3029,8 +3129,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/global/preferences/schema.ts",
-      "blob": "7455beb5231731835c1e1752e9ff370ea531f5d8",
-      "size": 4552
+      "blob": "86e4df9b487805b7f98d07faa7ec9b277c7f55f4",
+      "size": 4556
     },
     {
       "path": "stack/native-typescript/foundation/global/preferences/store.ts",
@@ -3198,19 +3298,34 @@
       "size": 1872
     },
     {
+      "path": "stack/native-typescript/foundation/operational/appliance-actions.ts",
+      "blob": "554a1747385e665e7c82a6457f7f300d2b2e02ce",
+      "size": 32183
+    },
+    {
       "path": "stack/native-typescript/foundation/operational/container-session-route.ts",
       "blob": "7b945cab7b21c4621057491cbecb744e350cc74a",
       "size": 2111
     },
     {
+      "path": "stack/native-typescript/foundation/operational/guest-display.ts",
+      "blob": "b0e7561b2dc9c94f110aa57e36b4b16033b8728e",
+      "size": 7971
+    },
+    {
+      "path": "stack/native-typescript/foundation/operational/native-run-route.ts",
+      "blob": "56e8e036bc2d1e92dbd64c0489ac421bc2310464",
+      "size": 14729
+    },
+    {
       "path": "stack/native-typescript/foundation/operational/native-terminal-projection.ts",
-      "blob": "3becfb493df0be34b521e224c2788f914559ba09",
-      "size": 16003
+      "blob": "9ccd7f6bde0ed67422d4145ed451c89d54a00abe",
+      "size": 16618
     },
     {
       "path": "stack/native-typescript/foundation/operational/node-session-route.ts",
-      "blob": "fb2eee51db3b6410ac0659f05a01333a67b8e1ef",
-      "size": 38614
+      "blob": "8b0d805cd054544d43df1443515a575ac7c23f31",
+      "size": 45824
     },
     {
       "path": "stack/native-typescript/foundation/operational/powershell-caret-input.ts",
@@ -3224,13 +3339,13 @@
     },
     {
       "path": "stack/native-typescript/foundation/operational/session-owner.ts",
-      "blob": "11e9593f63cb1e9ec949480b1bec6e745c765075",
-      "size": 20307
+      "blob": "86fe8e647d7f58e1a02873a16cc77328368b0aad",
+      "size": 20212
     },
     {
       "path": "stack/native-typescript/foundation/operational/session-router.ts",
-      "blob": "0dadac5bf0e250c12b634e18344f5b623e492388",
-      "size": 32304
+      "blob": "8ba9f01efdefb574b946194e8690675b831d0ce9",
+      "size": 35846
     },
     {
       "path": "stack/native-typescript/foundation/operational/terminal-clipboard.ts",
@@ -3238,9 +3353,14 @@
       "size": 10516
     },
     {
+      "path": "stack/native-typescript/foundation/operational/terminal-groups.ts",
+      "blob": "736eb38800bf45728481871328b778353625ed12",
+      "size": 10864
+    },
+    {
       "path": "stack/native-typescript/foundation/operational/terminal-host.ts",
-      "blob": "f60991f944ff206eba833fdd47352df8755da92e",
-      "size": 35568
+      "blob": "a4e068ddd7d4ea34f27b9d24957f09b29b94b2f7",
+      "size": 50198
     },
     {
       "path": "stack/native-typescript/foundation/operational/terminal-renderer-port.ts",
@@ -3254,8 +3374,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/operational/xterm-renderer.ts",
-      "blob": "7b808bef17539944126957855b3b9254f5facea2",
-      "size": 54823
+      "blob": "7938df0869f902f2c5def4d7e64d269c90df24e7",
+      "size": 55844
     },
     {
       "path": "stack/native-typescript/foundation/operational/xterm-runtime-assets.mjs",
@@ -3303,6 +3423,11 @@
       "size": 2612
     },
     {
+      "path": "stack/native-typescript/foundation/spatial/appliance-port-gesture.ts",
+      "blob": "7210718923ba70e57b098f50dc409f4de6f43f80",
+      "size": 6448
+    },
+    {
       "path": "stack/native-typescript/foundation/spatial/authored-actions.ts",
       "blob": "aa375e3033986f00b0c43c6028052aa0310b8c02",
       "size": 16318
@@ -3324,8 +3449,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/spatial/connection-gesture.ts",
-      "blob": "79aa1c2490b422a3f2d5dc717264f418dce08745",
-      "size": 7931
+      "blob": "77b7f92c85034946fbdc657ab87555df28570c0c",
+      "size": 8029
     },
     {
       "path": "stack/native-typescript/foundation/spatial/contextual-tools.ts",
@@ -3754,8 +3879,8 @@
     },
     {
       "path": "stack/native-typescript/main.ts",
-      "blob": "bbdfc4c4befdcdec27360e552b0a8319b1aabef4",
-      "size": 112595
+      "blob": "124c1e0133b1dbc2da6148e922c81d366a7e290f",
+      "size": 113047
     },
     {
       "path": "stack/native-typescript/model-tests.ts",
@@ -3819,8 +3944,8 @@
     },
     {
       "path": "stack/native-typescript/surfaces/configuration/runtime.ts",
-      "blob": "f29571bdd8fd767f0c92f43bdb7586a72a8238f2",
-      "size": 31130
+      "blob": "91c68036d570e28586ce9df75a26bbe61d109abb",
+      "size": 30658
     },
     {
       "path": "stack/native-typescript/surfaces/enterprise/index.ts",
@@ -3844,13 +3969,13 @@
     },
     {
       "path": "stack/native-typescript/surfaces/labs/board.ts",
-      "blob": "5418f7144eb5511778b5909ff477381bc67b7710",
-      "size": 49222
+      "blob": "6fbb79b18a8368f8ba0c9585206ccbf4934321c0",
+      "size": 49982
     },
     {
       "path": "stack/native-typescript/surfaces/labs/context.ts",
-      "blob": "80a24abd961d92539d2ce501b61a5ab6db6a08d9",
-      "size": 13857
+      "blob": "f683623901dd954a36f0e43132c12dffc1db7c92",
+      "size": 14035
     },
     {
       "path": "stack/native-typescript/surfaces/labs/i18n.ts",
@@ -3864,8 +3989,8 @@
     },
     {
       "path": "stack/native-typescript/surfaces/labs/index.ts",
-      "blob": "0ff876ccce7cc2c335cc8f1ed619f041a2fe1e59",
-      "size": 4399
+      "blob": "1de42b8965691d22ffc222978d9c9e8ddbcc54d5",
+      "size": 4406
     },
     {
       "path": "stack/native-typescript/surfaces/labs/presentation.ts",
@@ -3919,8 +4044,8 @@
     },
     {
       "path": "stack/native-typescript/surfaces/m0-controller-composition.ts",
-      "blob": "ea144126045ae45978d0a34965f303cdec673e6d",
-      "size": 153546
+      "blob": "d93379c63c24fe3b94306967bda1bc32379bbc61",
+      "size": 153566
     },
     {
       "path": "stack/native-typescript/surfaces/manual_ai/composition.ts",
@@ -4034,8 +4159,8 @@
     },
     {
       "path": "stack/native-typescript/surfaces/results/presentation.ts",
-      "blob": "727e0627c94bceb5de43017a0760900dfad9d4a2",
-      "size": 28025
+      "blob": "8af56e8ebbc95d83f0fb16f7d232ecf1ea2bd646",
+      "size": 29734
     },
     {
       "path": "stack/native-typescript/surfaces/reviews/i18n.ts",
@@ -4233,14 +4358,14 @@
       "size": 345023
     },
     {
-      "path": "support/vendor/katex/LICENSE",
-      "blob": "37c6433e3bedca7a97e08fe35d98582a5f7bac0c",
-      "size": 1107
-    },
-    {
       "path": "support/vendor/katex/katex.min.cjs",
       "blob": "f59062a93d6fdb5c2e1059c5161746102f105e51",
       "size": 276701
+    },
+    {
+      "path": "support/vendor/katex/LICENSE",
+      "blob": "37c6433e3bedca7a97e08fe35d98582a5f7bac0c",
+      "size": 1107
     },
     {
       "path": "tools/admit-native-knowledge.mjs",

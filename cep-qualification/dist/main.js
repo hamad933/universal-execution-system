@@ -29,6 +29,7 @@ import {WindowMotion} from './foundation/window-motion.js';
 import {OperationalTerminalHost} from './foundation/operational/terminal-host.js';
 import {TerminalSessionRouter} from './foundation/operational/session-router.js';
 import {containerSessionActions} from './foundation/operational/container-session-route.js';
+import {applianceSessionActions,openApplianceCatalog} from './foundation/operational/appliance-actions.js';
 import {createLocalRuntimePlatformInputDirectionBridge} from './foundation/contracts/platform-input-direction-bridge.js';
 import {LocalRuntimePlatformWindowBridge,stageBrokerDetachedContext,consumeBrokerDetachedContext} from './foundation/contracts/platform-window-capability.js';
 import {WindowsTerminalRuntimeAdapter} from './adapters/windows-terminal-runtime.js';
@@ -526,9 +527,10 @@ if(consumer==='runs'&&simulation&&wave4Assembly?.operationalSession){
   if(options.activate===false&&before&&owner.tab(before))owner.selectTab(before);
   return {ok:true,presentationId:tab.presentationId,sessionId:session.id};
  };
- const router=new TerminalSessionRouter(owner,workspace,openReal,(id,options={})=>{
+ const present=(id,options={focus:true})=>{
   owner.selectTab(id);operational.render(options.focus===false?{}:{focusInput:id});return operational.mounting;
- },containerSessionActions(owner,sourceFor));
+ };
+ const router=new TerminalSessionRouter(owner,workspace,openReal,present,containerSessionActions(owner,sourceFor),applianceSessionActions(owner,sourceFor,present));
  operational=new OperationalTerminalHost(stage.querySelector('#operationalHost'),owner,{
   sessionRouter:()=>router,
   routeInput:async input=>{
@@ -549,6 +551,7 @@ if(consumer==='runs'&&simulation&&wave4Assembly?.operationalSession){
   onGeometryRequest:()=>api.Commands.execute('session.geometry',{route:'operational-terminal-host'}),
   onDetachRequest:()=>owner.detachWindow({url:null})
  });
+ operational.groupPrefs=preferences;
  const params=new URLSearchParams(location.search);
  if(params.get('terminal')==='container'&&params.get('terminalProviderId')==='DockerExecRuntimeAdapter'){
   try{
@@ -580,6 +583,7 @@ if(shellRoute.kind==='product')shellNavigation=mountGlobalShellNavigation({surfa
 workspace.onUtilityProjection=()=>shellNavigation?.render();
 const todayProviders=consumer==='today'?await createPersistedTodayProviders():[];
 const todayContinuationResolver=consumer==='today'?createPersistedTodayContinuationResolver(todayProviders):null;
+if(consumer==='configuration')registry.register('configuration.appliances','NativeApplianceProvider',T('الأجهزة المحلية','Local appliances'),payload=>openApplianceCatalog(workspace,payload?.invoker),()=>true);
 const m0Composition=await mountM0ControllerComposition({todayProviders,consumer,registry,commandBus,workspace,structured,learn,relations,simulation,wave3Assembly,wave4Assembly,api,button,esc,shellNavigation,analyticalCompareOwner,timelineReplayOwner,reviewAuthorityRegistry,todayContinuationResolver});
 notesCatalog=new NoteCatalogOwner({client:persistenceClient||createLocalPersistenceClient(),runtime:noteRuntime,api,preferences});
 const workingAdapters=()=>[structured,...(noteRuntime.descriptor()?.notes||[]).map(id=>noteRuntime.documentAdapter(id))].filter(Boolean);

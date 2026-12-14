@@ -705,7 +705,7 @@ export function mountLabTaskGraphIdentity(composition    ){
     if(!ws)return false;
     if(!chromeInstalled){
       try{
-        ws.toolbar(['working.recovery','labs.author','labs.save','labs.revise','labs.preflight','labs.publish','labs.handoff']);
+        ws.toolbar(['working.recovery','labs.addAppliance','labs.author','labs.save','labs.revise','labs.preflight','labs.publish','labs.handoff']);
         ws.bindToolbarContext?.({contextProvider:()=>({route:'labs-workbench'})});
       }catch(error){if(typeof console!=='undefined')console.warn('lab toolbar binding',error)}
       chromeInstalled=true;

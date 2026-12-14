@@ -37,7 +37,7 @@ interface AcceptedRuntimeFoundation {
  workspace?:{applyPreferences?:()=>unknown;openWorkspaceView?:(invoker?:Element)=>unknown;toggleFocus?:()=>unknown;status?:(message:string,tone?:string)=>void};
  wave3Assembly?:{inputOwner?:{handleKeydown:(event:KeyboardEvent,options?:unknown)=>{handled?:boolean;receipt?:{to?:string}}}};
  consumer?:string;
- m0Composition?:{surface?:string;domain?:unknown;adapter?:unknown;presentation?:{refresh?:()=>void};mounted?:{render?:()=>void};renderLocaleProjection?:()=>void};
+ m0Composition?:{surface?:string;domain?:unknown;adapter?:unknown;presentation?:{refresh?:()=>void;spatial?:()=>import('./spatial.js').SpatialView};mounted?:{render?:()=>void};renderLocaleProjection?:()=>void};
  spatialTools?:{view?:()=>import('./spatial.js').SpatialView;render?:(view:import('./spatial.js').SpatialView)=>void};
  nodeSessionRoute?:{activate?:(input:{nodeId:string;route:string})=>unknown};
  registry?:{availability:(id:string)=>{enabled?:boolean};execute:(id:string,payload:{id:string;expectedVersion:number;route:string})=>unknown};

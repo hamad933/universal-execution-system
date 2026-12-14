@@ -10,7 +10,7 @@ export const PRODUCT_LANGUAGE_AUTHORITY=null;
 export const LOCALE_SAFE_DEFAULT=resolveSystemLocale();
 
 export const PREFERENCE_DEFINITIONS={
-  workspaceViewGlobal:{safeDefault:''},workspaceViewSurface:{safeDefault:''},spatialNavigatorGeometry:{safeDefault:''},
+  operationalGroupLayout:{safeDefault:''},workspaceViewGlobal:{safeDefault:''},workspaceViewSurface:{safeDefault:''},spatialNavigatorGeometry:{safeDefault:''},
   localNavigationHeight:{safeDefault:72,min:36,max:600},localNavigationCollapsed:{safeDefault:false},
   textColorPalette:{safeDefault:''},highlightPalette:{safeDefault:''},
   locale:{safeDefault:LOCALE_SAFE_DEFAULT,values:['ar','en']},chromeDirection:{safeDefault:'auto',values:['auto','rtl','ltr']},contentDirection:{safeDefault:'auto',values:['auto','rtl','ltr']},

@@ -1,16 +1,19 @@
 import {productText as T} from '../global/preferences/language-policy.js';
 import {mountContextualCompletion,                        } from '../global/contextual-completion.js';
 
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         // Capability-bound identity, separate from terminal presentation.
+
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            // Capability-bound identity, separate from terminal presentation.
 
 
 
 
 
 
-export function terminalModeIntent(value       ,mode             ){
+export function terminalModeIntent(value       ,mode                           ){
   if(/[\r\n\0-\x08\x0b-\x1f]/.test(value))return null;
   const command=value.trim();
+  if(/^:device$/i.test(command))return {mode:'device',query:''}         ;
+  if(mode==='device'&&!command.startsWith(':'))return null;
   if(/^:?sim$/i.test(command))return {mode:'simulation',query:''}         ;
   if(/^(?::ps|:?powershell|:real[ \t]+powershell)$/i.test(command)||mode!=='container'&&/^ps$/i.test(command)){
     return {mode:'real',query:''}         ;
@@ -25,32 +28,41 @@ export class TerminalSessionRouter {
   failureModes=new Map                           ();
   routes                         ;
            containerActions                  ;
+           deviceActions                                            ;
   pending=false;
   requestVersion=0;
   lastNativeMode=new Map               ();
   owner    =null;workspace    =null;openReal                               =null;present                                             =null;
-  constructor(owner    ,workspace    ,openReal                             ,present                                           ,containerActions                  ){
+  constructor(owner    ,workspace    ,openReal                             ,present                                           ,containerActions                  ,
+    deviceActions                                            ){
     this.owner=owner;this.workspace=workspace;this.openReal=openReal;this.present=present;
     owner.modeRoutes??=new Map();owner.realTargetApprovals??=new Set();
     this.routes=owner.modeRoutes;
     this.containerActions=containerActions;
+    this.deviceActions=deviceActions;
   }
   identity(presentationId=this.owner.activePresentationId)                       {
     const tab=this.owner.tab(presentationId);if(!tab)throw Error('TERMINAL_ROUTE_STALE_PRESENTATION');
     const provider=this.owner.providerDescriptor(tab.providerId),session=this.owner.readRuntimeSession(presentationId);
     if(!provider||!session||session.id!==tab.runtimeSessionId)throw Error('TERMINAL_ROUTE_STALE_SESSION');
-    const container=provider.runtimeTruth==='CONTAINER',real=provider.runtimeTruth==='WINDOWS_CONPTY';
-    const sim=this.simulationFor(presentationId),contextTab=sim?this.owner.tab(sim):null;
+    const container=provider.runtimeTruth==='CONTAINER',real=provider.runtimeTruth==='WINDOWS_CONPTY',device=provider.runtimeTruth==='DEVICE';
+    const root=this.contextRootFor(presentationId),contextTab=root?this.owner.tab(root):null;
     return {presentationId,runtimeSessionId:session.id,providerId:tab.providerId,providerImplementation:this.owner.providerRuntime(tab.providerId)?.constructor?.name||provider.id,authoredContext:contextTab?{runId:contextTab.runId,deviceId:contextTab.deviceId,source:this.owner.providerRuntime(contextTab.providerId)?.sourceLatest||null}:null,runId:tab.runId||null,deviceId:tab.deviceId||null,
-      source:container?{...session.containerBinding,execId:session.execId,epoch:session.epoch,transport:'docker-engine-exec'}:(()=>{const runtime=this.owner.providerRuntime(tab.providerId);return runtime?.sourceLatest?{...runtime.sourceLatest,runId:runtime.runId}:tab.runtimeIdentity})(),target:{kind:container?'CONTAINER':real?'LOCAL_WINDOWS':'SIMULATION',id:container?session.containerBinding.target.containerId:real?'local-windows-host':session.deviceId},
-      lifecycle:session.presentation?.state||'unknown',lastAcknowledgedInputSequence:Number(session.inputAcknowledgedSequence??session.history?.length??0),inputSequenceScope:real||container?'CLIENT_ATTACHMENT':'RUN_INVOCATION_LOG',lastAcknowledgedOutputSequence:Number(session.outputCursor??session.lines?.length??0),capabilities:[...(provider.capabilities||[])],authorized:real||container?this.owner.realTargetApprovals.has(presentationId):true};
+      source:device?session.deviceBinding:container?{...session.containerBinding,execId:session.execId,epoch:session.epoch,transport:'docker-engine-exec'}:(()=>{const runtime=this.owner.providerRuntime(tab.providerId);return runtime?.sourceLatest?{...runtime.sourceLatest,runId:runtime.runId}:tab.runtimeIdentity})(),target:{kind:device?'DEVICE':container?'CONTAINER':real?'LOCAL_WINDOWS':provider.runtimeTruth==='INTERNAL_SIMULATION'?'SIMULATION':'UNKNOWN',id:device?session.deviceBinding.instanceId:container?session.containerBinding.target.containerId:real?'local-windows-host':session.deviceId},
+      lifecycle:session.presentation?.state||'unknown',lastAcknowledgedInputSequence:Number(session.inputAcknowledgedSequence??session.history?.length??0),inputSequenceScope:real||container||device?'CLIENT_ATTACHMENT':'RUN_INVOCATION_LOG',lastAcknowledgedOutputSequence:Number(session.outputCursor??session.lines?.length??0),capabilities:[...(provider.capabilities||[])],authorized:real||container?this.owner.realTargetApprovals.has(presentationId):device?!!session.deviceBinding:provider.runtimeTruth==='INTERNAL_SIMULATION'};
   }
-  mode(id       )             {
+  mode(id       )                           {
     const tab=this.owner.tab(id),truth=tab&&this.owner.providerDescriptor(tab.providerId)?.runtimeTruth;
-    return truth==='CONTAINER'?'container':truth==='WINDOWS_CONPTY'?'real':'simulation';
+    return truth==='DEVICE'?'device':truth==='CONTAINER'?'container':truth==='WINDOWS_CONPTY'?'real':truth==='INTERNAL_SIMULATION'?'simulation':'unavailable';
   }
-  simulationFor(id       ){const tab=this.owner.tab(id);if(tab?.providerId?.startsWith('InternalSimulationAdapter'))return id;return [...this.routes].find(([,route])=>route.real?.real===id||route.container?.real===id)?.[0]||null;}
-  logicalId(id       ){return this.simulationFor(id)||id;}
+  contextRootFor(id       ){
+    const linked=[...this.routes].find(([,route])=>route.real?.real===id||route.container?.real===id||route.device?.real===id)?.[0];
+    if(linked&&this.owner.tab(linked))return linked;
+    const mode=this.mode(id);
+    return mode==='simulation'||mode==='device'?id:null;
+  }
+  simulationFor(id       ){const root=this.contextRootFor(id);return root&&this.mode(root)==='simulation'?root:null;}
+  logicalId(id       ){return this.contextRootFor(id)||id;}
   normalizeActive(){const active=this.owner.activePresentationId;if(!active)return;const desired=this.presentationFor(active);if(desired!==active&&this.owner.tab(desired))this.owner.selectTab(desired);}
   presentationFor(id       ){const sim=this.logicalId(id),route=this.routes.get(sim),active=route?.active;const slot=active&&active!=='simulation'?route[active]:null;return slot&&this.owner.tab(slot.real)?slot.real:sim;}
   logicalTabs(tabs=this.owner.tabsSnapshot()){
@@ -58,32 +70,47 @@ export class TerminalSessionRouter {
   }
   closeLogical(id       ){
     const sim=this.logicalId(id),route=this.routes.get(sim);
-    for(const mode of ['real','container']         ){
+    for(const mode of ['real','container','device']         ){
       const slot=route?.[mode],tab=slot&&this.owner.tab(slot.real);slot?.unsubscribe?.();
       if(tab){
         if(mode==='container')void this.owner.providerRuntime(tab.providerId).close(tab.runtimeSessionId).catch(error=>this.workspace.status(error.message,'error'));
+        if(mode==='device')this.owner.providerRuntime(tab.providerId).releaseAttachment(tab.runtimeSessionId);
         this.owner.closeTab(tab.presentationId);this.owner.realTargetApprovals.delete(tab.presentationId);
       }
     }
     const runtimeId=this.owner.tab(sim)?.runtimeSessionId;
     try{if(runtimeId)sessionStorage.removeItem('cep.operational.container-route:'+runtimeId);}catch{}
     this.routes.delete(sim);this.failures.delete(sim);this.failureModes.delete(sim);
-    if(this.owner.tab(sim))this.owner.closeTab(sim);this.normalizeActive();if(this.logicalTabs().length<2)this.owner.setLayout('single');
+    const tab=this.owner.tab(sim);
+    if(tab){
+      const provider=this.owner.providerDescriptor(tab.providerId);
+      if(provider?.runtimeTruth==='DEVICE'||!route&&provider?.runtimeTruth==='CONTAINER')this.owner.providerRuntime(tab.providerId).releaseAttachment?.(tab.runtimeSessionId);
+      this.owner.closeTab(sim);
+    }
+    this.normalizeActive();if(this.logicalTabs().length<2)this.owner.setLayout('single');
   }
   reorderLogical(id       ,delta       ){
     const tabs=this.logicalTabs(),logical=this.logicalId(id),index=tabs.findIndex(t=>t.logicalPresentationId===logical),target=Math.max(0,Math.min(tabs.length-1,index+delta));if(index<0||index===target)return;
     const [moved]=tabs.splice(index,1);tabs.splice(target,0,moved);
-    const order=tabs.flatMap(t=>{const route=this.routes.get(t.logicalPresentationId);return [t.logicalPresentationId,...[route?.real,route?.container].filter(slot=>slot&&this.owner.tab(slot.real)).map(slot=>slot.real)];});
+    const order=tabs.flatMap(t=>{const route=this.routes.get(t.logicalPresentationId);return [t.logicalPresentationId,...[route?.real,route?.container,route?.device].filter(slot=>slot&&this.owner.tab(slot.real)).map(slot=>slot.real)];});
     for(let i=0;i<order.length;i++){const current=this.owner.tabsSnapshot().findIndex(t=>t.presentationId===order[i]);this.owner.reorderTab(order[i],i-current);}
   }
-  async returnToSimulation(id=this.owner.activePresentationId){const sim=this.simulationFor(id);if(!sim||!this.owner.tab(sim))throw Error('TERMINAL_SIMULATION_ROUTE_UNAVAILABLE');const route=this.routes.get(sim);if(route)route.active='simulation';this.owner.selectTab(sim);await this.present(sim);return {ok:true,handled:true,presentationId:sim};}
+          async returnToBase(id       ){
+    const root=this.contextRootFor(id),mode=this.mode(root);
+    if(!root||!['simulation','device'].includes(mode))throw Error('TERMINAL_ROUTE_STALE_PRESENTATION');
+    const route=this.routes.get(root);
+    if(route)route.active=mode                         ;
+    this.owner.selectTab(root);await this.present(root);
+    return {ok:true,handled:true,presentationId:root};
+  }
+  async returnToSimulation(id=this.owner.activePresentationId){if(!this.simulationFor(id))throw Error('TERMINAL_SIMULATION_ROUTE_UNAVAILABLE');return this.returnToBase(id);}
           currentSource(id       ,sim       ,source    ){
     const actual=this.owner.tab(sim);
     return this.owner.activePresentationId===id&&actual?.runId===source?.runId&&actual?.deviceId===source?.deviceId&&actual?.runtimeSessionId===source?.runtimeSessionId;
   }
   async requestReal(presentationId=this.owner.activePresentationId){
     if(this.pending)return {ok:true,handled:true,status:'REAL_TARGET_CONFIRMATION_PENDING'};
-    const sim=this.simulationFor(presentationId),source=sim&&this.owner.tab(sim),prior=sim?this.routes.get(sim)?.real:null;
+    const sim=this.contextRootFor(presentationId),source=sim&&this.owner.tab(sim),prior=sim?this.routes.get(sim)?.real:null;
     if(!source||!this.currentSource(presentationId,sim,source))return {ok:false,handled:true,code:'TERMINAL_ROUTE_STALE_PRESENTATION'};
     this.failureModes.set(sim||presentationId,'real');
     if(prior?.consent&&this.owner.tab(prior.real)){
@@ -116,11 +143,11 @@ export class TerminalSessionRouter {
     const tab=this.owner.tab(result.presentationId),runtime=this.owner.providerRuntime(tab.providerId),session=this.owner.readRuntimeSession(result.presentationId);
     const route          ={real:result.presentationId,runtimeSessionId:tab.runtimeSessionId,consent:true,targetId:'local-windows-host',providerId:tab.providerId,nativeEpoch:session.epoch,nativeRunId:session.runId,authoredNodeId:sim?this.owner.tab(sim).deviceId:null,acknowledgedAt,simRunId:sim?this.owner.tab(sim).runId:null};
     if(sim){this.bindSlot(sim,'real',route);
-      const subscription=runtime.subscribe(tab.runtimeSessionId,event=>{if(event?.type==='closed'||event?.type==='state'&&event?.state==='completed'){if(this.owner.activePresentationId===result.presentationId&&this.owner.tab(sim))this.returnToSimulation(result.presentationId);}});
+      const subscription=runtime.subscribe(tab.runtimeSessionId,event=>{if(event?.type==='closed'||event?.type==='state'&&event?.state==='completed'){if(this.owner.activePresentationId===result.presentationId&&this.owner.tab(sim))void this.returnToBase(result.presentationId);}});
       route.unsubscribe=()=>subscription?.dispose?.();
     }
   }
-          bindSlot(sim       ,mode                   ,slot          ){
+          bindSlot(sim       ,mode                            ,slot          ){
     const route=this.routes.get(sim)||{active:'simulation'}                ,previous=route[mode];
     previous?.unsubscribe?.();
     if(previous&&previous.real!==slot.real&&this.owner.tab(previous.real)){
@@ -128,6 +155,27 @@ export class TerminalSessionRouter {
     }
     route[mode]=slot;route.active=mode;this.routes.set(sim,route);
     try{sessionStorage.setItem('cep.operational.'+mode+'-route:'+this.owner.tab(sim).runtimeSessionId,JSON.stringify(slot));}catch{}
+  }
+  async requestDevice(id=this.owner.activePresentationId,{manage=false,invoker=null}={}){
+    const sim=this.contextRootFor(id);
+    if(!sim||!this.deviceActions)throw Error('APPLIANCE_RUN_DEVICE_REQUIRED');
+    const original=this.owner.tab(sim);
+    if(manage){
+      await this.deviceActions.manage(sim,this.workspace,invoker,()=>this.requestDevice(id));
+      return {ok:true,handled:true,status:'DEVICE_ACTIONS_OPEN'};
+    }
+    if(this.mode(sim)==='device')return this.returnToBase(id);
+    const {tab,session,instance}=await this.deviceActions.open(sim);
+    if(this.owner.tab(sim)?.runtimeSessionId!==original.runtimeSessionId||
+      instance.runId!==original.runId||instance.nodeId!==original.deviceId){
+      this.owner.closeTab(tab.presentationId);
+      throw Error('APPLIANCE_CONSOLE_IDENTITY_MISMATCH');
+    }
+    this.bindSlot(sim,'device',{real:tab.presentationId,runtimeSessionId:session.id,nativeEpoch:session.epoch,
+      nativeRunId:session.runId,authoredNodeId:instance.nodeId,simRunId:instance.runId,providerId:tab.providerId,
+      targetId:instance.id,consent:true,acknowledgedAt:new Date().toISOString()});
+    if(this.owner.activePresentationId===id||this.owner.activePresentationId===tab.presentationId)await this.present(tab.presentationId);
+    return {ok:true,handled:true,status:'DEVICE_SESSION_READY',...this.identity(tab.presentationId)};
   }
           async selectContainer(sim       ,result    ,stillForeground        ){
     const root=this.owner.tab(sim),tab=this.owner.tab(result.presentationId),session=this.owner.readRuntimeSession(result.presentationId);
@@ -140,7 +188,7 @@ export class TerminalSessionRouter {
     const runtime=this.owner.providerRuntime(tab.providerId),subscription=runtime.subscribe(session.id,event=>{
       if(event?.type==='state'&&event?.state==='completed'&&this.routes.get(sim)?.container===slot&&this.owner.activePresentationId===tab.presentationId&&this.owner.tab(sim)){
         this.failures.set(sim,'CONTAINER_SHELL_EXITED');
-        void this.returnToSimulation(tab.presentationId);
+        void this.returnToBase(tab.presentationId);
       }
     });
     slot.unsubscribe=()=>subscription.dispose();
@@ -155,7 +203,7 @@ export class TerminalSessionRouter {
     return this.selectContainer(sim,attached,true);
   }
   async requestContainer(id=this.owner.activePresentationId,{rebind=false,query=''}={}){
-    const sim=this.simulationFor(id),source=sim&&this.owner.tab(sim),actions=this.containerActions;
+    const sim=this.contextRootFor(id),source=sim&&this.owner.tab(sim),actions=this.containerActions;
     if(!actions||!source)return {ok:false,handled:true,code:'CONTAINER_SOURCE_UNAVAILABLE'};
     if(this.pending){
       if(this.workspace.popover?.querySelector('[data-container-binding]')&&
@@ -325,7 +373,7 @@ export class TerminalSessionRouter {
   }
   async nativeCommand(input                                                                                     ){
     const id=input.presentationId,mode=this.mode(id),tab=this.owner.tab(id),session=tab&&this.owner.readRuntimeSession(id);
-    if(mode==='simulation'||!this.simulationFor(id)||id!==this.owner.activePresentationId||
+    if(mode==='simulation'||!this.contextRootFor(id)||id!==this.owner.activePresentationId||
       session?.id!==input.sessionId||session.epoch!==input.epoch||!Number.isSafeInteger(input.sequence)||
       input.sequence<=(this.lastNativeMode.get(input.epoch)??0))return {ok:false,handled:false,code:'TERMINAL_NATIVE_MODE_STALE'};
     this.lastNativeMode.set(input.epoch,input.sequence);
@@ -353,7 +401,7 @@ export class TerminalSessionRouter {
                   id:row.id,label:selector[1]+' '+row.name,detail:row.state+' · '+row.label,record:selector[1]+' '+row.name
                 }));
               }
-              const semantic=[':sim',':ps',':container',...(runtime?.completionCandidates?.(tab.runtimeSessionId,query)??[])];
+              const semantic=[':sim',':ps',':container',...(this.deviceActions?[':device']:[]),...(runtime?.completionCandidates?.(tab.runtimeSessionId,query)??[])];
               return semantic.filter(command=>command.toLowerCase().startsWith(query.trimStart().toLowerCase())).map(command=>({
                 id:command,label:command,record:command
               }));
@@ -370,6 +418,7 @@ export class TerminalSessionRouter {
     if(!intent)return null;
     if(intent.mode==='simulation')return this.returnToSimulation(id);
     if(intent.mode==='real')return this.requestReal(id);
+    if(intent.mode==='device')return this.requestDevice(id);
     return this.requestContainer(id,{query:intent.query});
   }
 }

@@ -1,0 +1,131 @@
+"""Read selected native VM definitions and stream declared OVA members."""
+
+import json
+import re
+import shutil
+import sys
+import tarfile
+from pathlib import Path, PurePosixPath
+from xml.etree import ElementTree as ET
+
+MAX_DESCRIPTOR = 4 * 1024 * 1024
+
+
+def xml_tree(data):
+    if len(data) > MAX_DESCRIPTOR or re.search(br'<!\s*(DOCTYPE|ENTITY)\b', data, re.I):
+        raise ValueError("UNSAFE_VM_DESCRIPTOR")
+    root = ET.fromstring(data)
+    for el in root.iter():
+        el.tag = el.tag.rsplit("}", 1)[-1]
+        el.attrib = {key.rsplit("}", 1)[-1]: value for key, value in el.attrib.items()}
+    return root
+
+
+def virtualbox(root):
+    machine = root.find("./Machine")
+    if machine is None or machine.get("stateFile") or machine.get("currentSnapshot"):
+        raise ValueError("VBOX_ACTIVE_SAVED_OR_SNAPSHOT_STATE_REQUIRES_RECONCILIATION")
+    media = {el.get("uuid"): el for el in machine.findall("./MediaRegistry/HardDisks/HardDisk")}
+    disks = []
+    for controller in machine.findall(".//StorageControllers/StorageController"):
+        for attached in controller.findall("./AttachedDevice[@type='HardDisk']/Image"):
+            disk = media.get(attached.get("uuid"))
+            if disk is None or not disk.get("location"):
+                raise ValueError("VBOX_ATTACHED_MEDIA_UNRESOLVED")
+            disks.append(disk.get("location"))
+    interfaces = machine.findall("./Hardware/Network/Adapter[@enabled='true']")
+    firmware = machine.find("./Hardware/Firmware")
+    return {"name": machine.get("name"), "disks": disks, "nicCount": len(interfaces),
+            "firmware": firmware.get("type", "BIOS") if firmware is not None else "BIOS",
+            "memMiB": int(machine.find("./Hardware/Memory").get("RAMSize")),
+            "cpus": int(machine.find("./Hardware/CPU").get("count", "1"))}
+
+
+def ovf(root):
+    systems = root.findall("./VirtualSystem")
+    if len(systems) != 1:
+        raise ValueError("OVF_SINGLE_VIRTUAL_SYSTEM_REQUIRED")
+    vm = systems[0]
+    files = {el.get("id"): el.get("href") for el in root.findall("./References/File")}
+    disk_files = {el.get("diskId"): files.get(el.get("fileRef")) for el in root.findall("./DiskSection/Disk")}
+    types = {}
+    for item in vm.findall("./VirtualHardwareSection/Item"):
+        types.setdefault(item.findtext("ResourceType"), []).append(item)
+    disks = []
+    for item in types.get("17", []):
+        resource = item.findtext("HostResource", "")
+        disk = disk_files.get(resource.rsplit("/", 1)[-1])
+        if not disk:
+            raise ValueError("OVF_DISK_REFERENCE_UNRESOLVED")
+        disks.append(disk)
+    if not disks and disk_files:
+        disks = list(disk_files.values())
+    mem = types.get("4", [None])[0]
+    cpu = types.get("3", [None])[0]
+    extra = {el.get("key"): el.get("value") for el in vm.findall(".//Config")}
+    if mem is not None and mem.findtext("AllocationUnits", "byte * 2^20") not in {"byte * 2^20", "MegaBytes", "MB"}:
+        raise ValueError("OVF_MEMORY_UNITS_UNSUPPORTED")
+    return {"name": vm.findtext("Name") or vm.get("id"), "disks": disks,
+            "nicCount": len(types.get("10", [])), "memMiB": int(mem.findtext("VirtualQuantity")) if mem is not None else 512,
+            "cpus": int(cpu.findtext("VirtualQuantity")) if cpu is not None else 1,
+            "firmware": extra.get("firmware", "BIOS")}
+
+
+def archive_member(name):
+    if not name or "\\" in name or ":" in name or "\0" in name:
+        raise ValueError("UNSAFE_OVA_MEMBER")
+    rel = PurePosixPath(name)
+    if rel.is_absolute() or ".." in rel.parts or not rel.parts:
+        raise ValueError("UNSAFE_OVA_MEMBER")
+    return rel.as_posix()
+
+
+def ova(path, stage):
+    with tarfile.open(path, "r:") as tar:
+        files = {}
+        for entry in tar:
+            key = archive_member(entry.name)
+            if not (entry.isreg() or entry.isdir()) or key.casefold() in files:
+                raise ValueError("UNSAFE_OR_DUPLICATE_OVA_MEMBER")
+            files[key.casefold()] = entry
+            if len(files) > 2048:
+                raise ValueError("OVA_MEMBER_LIMIT")
+        defs = [entry for entry in files.values() if entry.isreg() and entry.name.lower().endswith(".ovf")]
+        if len(defs) != 1 or defs[0].size > MAX_DESCRIPTOR:
+            raise ValueError("OVF_DESCRIPTOR_REQUIRED")
+        definition = defs[0]
+        descriptor = ovf(xml_tree(tar.extractfile(definition).read(MAX_DESCRIPTOR + 1)))
+        paths, sizes = [], []
+        for i, selected in enumerate(descriptor["disks"]):
+            name = (PurePosixPath(archive_member(definition.name)).parent / archive_member(selected)).as_posix()
+            entry = files.get(name.casefold())
+            if not entry or not entry.isreg() or entry.size <= 0:
+                raise ValueError("OVA_DECLARED_MEDIA_MISSING")
+            paths.append((entry, f"disk-{i}{PurePosixPath(name).suffix}"))
+            sizes.append(entry.size)
+        if stage:
+            if sum(sizes) > shutil.disk_usage(stage).free:
+                raise ValueError("APPLIANCE_STORAGE_CAPACITY_INSUFFICIENT")
+            for entry, name in paths:
+                with tar.extractfile(entry) as source, (stage / name).open("xb") as target:
+                    shutil.copyfileobj(source, target, length=1024 * 1024)
+        return {**descriptor, "disks": [name for _, name in paths], "archiveBytes": sum(sizes)}
+
+
+def main():
+    path = Path(sys.argv[1])
+    ext = path.suffix.lower()
+    if ext == ".ova":
+        result = ova(path, Path(sys.argv[2]) if len(sys.argv) > 2 else None)
+    else:
+        with path.open("rb") as source:
+            tree = xml_tree(source.read(MAX_DESCRIPTOR + 1))
+        result = virtualbox(tree) if ext == ".vbox" else ovf(tree)
+    print(json.dumps(result))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, ET.ParseError, tarfile.TarError, AttributeError, TypeError) as error:
+        sys.exit(str(error))

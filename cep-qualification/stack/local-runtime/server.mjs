@@ -12,7 +12,7 @@ import {EvidenceAdmissionProvider} from './persistence/evidence-admission-provid
 import {ReviewDecisionProvider} from './persistence/review-decision-provider.mjs';
 import http from 'node:http';
 import {StringDecoder} from 'node:string_decoder';
-import {mkdirSync,writeFileSync,readFileSync,existsSync,lstatSync} from 'node:fs';
+import {createReadStream,mkdirSync,writeFileSync,readFileSync,existsSync,lstatSync} from 'node:fs';
 import {resolve,join,basename} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -28,6 +28,8 @@ import {HealthCapability} from './health/health-capability.mjs';
 import {ProcessingCapability} from './processing/processing-capability.mjs';
 import {AuditEventProvider} from './audit/audit-event-provider.mjs';
 import {ResearchQualityReadService} from './rq/research-quality-read-service.mjs';
+import {NativeApplianceProvider} from './persistence/native-appliance-provider.mjs';
+import {applianceStorageRoot} from './appliances/engine-tools.mjs';
 const DEFAULT_RUNTIME_ROOT=fileURLToPath(new URL('./runtime-data/',import.meta.url));
 const HOST=process.env.CEP_LOCAL_RUNTIME_HOST||'127.0.0.1',PORT=process.env.CEP_LOCAL_RUNTIME_PORT===undefined?4174:Number(process.env.CEP_LOCAL_RUNTIME_PORT),ROOT=resolve(process.env.CEP_LOCAL_RUNTIME_ROOT||DEFAULT_RUNTIME_ROOT),DB=resolve(process.env.CEP_SQLITE_PATH||join(ROOT,'cep.sqlite')),STAGING=resolve(process.env.CEP_STAGING_ROOT||join(ROOT,'staging'));
 if(!existsSync(DB)||lstatSync(DB).isSymbolicLink())throw Object.assign(Error('CANONICAL_CEP_SQLITE_MISSING_OR_SYMLINK__NO_NEW_DB'),{code:'CANONICAL_CEP_SQLITE_MISSING_OR_SYMLINK__NO_NEW_DB'});
@@ -49,7 +51,9 @@ const platformSidecar=new WindowsPlatformSidecar();
 const detachContexts=new Map(),DETACH_CONTEXT_TTL_MS=5*60*1000;
 const terminalManager=new ConptyTerminalManager({archiveRoot:join(ROOT,'terminal-transcripts')});
 function authorizeContainerSessionRequest(req,id){
-  if(terminalManager.sessions.get(id)?.containerBinding)assertLocalProductClient(req);
+  const session=terminalManager.sessions.get(id);
+  if(session?.containerBinding||session?.deviceBinding)assertLocalProductClient(req);
+  if(session?.deviceBinding)assertApplianceClient(req);
 }
 function assertAuthoredContainerBinding(context){
   if(!context||!['enterprise','labs','scenarios','runs'].includes(context.surface)||
@@ -65,6 +69,61 @@ function assertAuthoredContainerBinding(context){
     !run.devices?.some(device=>device.id===context.deviceId&&device.capabilities?.includes('OPEN_TERMINAL'))){
     throw Object.assign(Error('AUTHORED_CONTAINER_RUN_MISMATCH'),{status:409});
   }
+}
+const nativeAppliances=new NativeApplianceProvider(provider,terminalManager,{
+  root:applianceStorageRoot,
+  assertRun:(context,profileId)=>{
+    const run=readApplianceRun(context);
+    if(run?.sourceLatest?.mode!=='NATIVE_DEVICE')return assertAuthoredContainerBinding(context);
+    if(run.sourceLatest.nativeBindings?.[context.deviceId]!==profileId||
+      !['RUNNING','PAUSED'].includes(run.run.lifecycle)&&run.run.pending?.action!=='start'){
+      throw Object.assign(Error('NATIVE_APPLIANCE_RUN_PROFILE_MISMATCH'),{status:409});
+    }
+  },
+  readRun:readApplianceRun
+});
+function readApplianceRun(context) {
+  if(!context||!['enterprise','labs','scenarios','runs'].includes(context.surface)||typeof context.runSlot!=='string'||
+      (context.surface==='runs'?context.runSlot!=='current':!context.runSlot.startsWith('node:'+context.surface+':'))){
+    throw Object.assign(Error('NATIVE_APPLIANCE_RUN_BINDING_REQUIRED'),{status:422});
+  }
+  const run=workingStates.read({domain:'runs',stateId:context.runSlot}).payload;
+  if(!run||run.runId!==context.runId||!run.connected||
+      ['definitionId','definitionRevision','environmentDigest'].some(key=>run.sourceLatest?.[key]!==context[key])){
+    throw Object.assign(Error('NATIVE_APPLIANCE_RUN_BINDING_MISMATCH'),{status:409});
+  }
+  return run;
+}
+function assertApplianceClient(req){
+  assertLocalProductClient(req);
+  const origin=req.headers.origin;
+  const allowed=new Set([process.env.CEP_UI_ORIGIN||'http://127.0.0.1:4173','http://localhost:4173']);
+  if((origin&&!allowed.has(origin))||(req.method==='POST'&&!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))){
+    throw Object.assign(Error('APPLIANCE_PRODUCT_ORIGIN_REQUIRED'),{status:403});
+  }
+}
+async function applianceRequest(req,path,url){
+  assertApplianceClient(req);
+  if(req.method==='GET'){
+    if(path==='engines')return {ok:true,engines:await nativeAppliances.discover()};
+    if(path==='catalog')return {ok:true,profiles:nativeAppliances.profiles()};
+    if(path==='devices')return {ok:true,instances:nativeAppliances.devices(url.searchParams.get('runId'))};
+    if(path==='links')return {ok:true,links:nativeAppliances.links(url.searchParams.get('runId'))};
+    if(path==='captures')return {ok:true,captures:nativeAppliances.captures(url.searchParams.get('runId'))};
+    if(path==='capture')return {ok:true,...await nativeAppliances.inspectCapture(url.searchParams.get('operationId'),url.searchParams.get('runId'))};
+  }
+  if(req.method==='POST'){
+    const input=await body(req);
+    if(path==='preview')return {ok:true,preview:await nativeAppliances.preview(input)};
+    if(path==='preflight')return {ok:true,profiles:await nativeAppliances.profileReadiness(input.profileIds)};
+    if(path==='cancel')return nativeAppliances.cancel(input.operationId);
+    if(path==='console')return {ok:true,session:nativeAppliances.console(input)};
+    if(path==='frame')return {ok:true,frame:await nativeAppliances.frame(input)};
+    if(path==='display-input')return {ok:true,...await nativeAppliances.sendDisplay(input)};
+    const match=/^action\/([a-z-]+)$/.exec(path);
+    if(match)return nativeAppliances.operation(match[1],input);
+  }
+  throw Object.assign(Error('APPLIANCE_ROUTE_NOT_FOUND'),{status:404});
 }
 console.error('CEP_STARTUP_TERMINAL_READY',new Date().toISOString());
 const audit=new AuditEventProvider({root:join(ROOT,'audit'),persistenceProvider:provider});
@@ -103,6 +162,23 @@ const capabilities=()=>Object.freeze({structuredAssets:provider.assets.descripto
 export const serverHandler=async(req,res)=>{try{
   if(req.method==='OPTIONS'){res.writeHead(204,{...headers(req),'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type'});return res.end()}
   const url=new URL(req.url||'/','http://127.0.0.1');const p=url.pathname;
+  if(p.startsWith('/v1/appliances/')){
+    try{
+      if(req.method==='GET'&&['/v1/appliances/capture-file','/v1/appliances/disk-file'].includes(p)){
+        assertApplianceClient(req);
+        const packet=p.endsWith('/capture-file'),operationId=url.searchParams.get('operationId'),runId=url.searchParams.get('runId');
+        const artifact=packet?await nativeAppliances.verifiedCapture(operationId,runId):await nativeAppliances.verifiedDiskExport(operationId,runId);
+        const filename=`cep-${packet?'capture':'disk'}-${artifact.digest.slice(0,16)}.${packet?'pcap':'qcow2'}`;
+        res.writeHead(200,headers(req,{'content-type':packet?'application/vnd.tcpdump.pcap':'application/octet-stream',
+          'content-disposition':`attachment; filename="${filename}"`}));
+        try{await pipeline(createReadStream(artifact.path),res);}catch(error){if(!res.destroyed)res.destroy(error);}
+        return;
+      }
+      return json(req,res,200,await applianceRequest(req,p.slice('/v1/appliances/'.length),url));
+    }
+    catch(error){return json(req,res,error?.status||422,{ok:false,code:String(error?.code||error?.message||'APPLIANCE_REQUEST_FAILED'),
+      ...(error?.instances?{instances:error.instances}:{})});}
+  }
   if(req.method==='POST'&&p.startsWith('/v1/import/knowledge/')){
     try{
       assertLocalProductClient(req);
@@ -188,7 +264,7 @@ if(req.method==='POST'&&p==='/v1/terminal/open'){const b=await body(req);try{con
 if(req.method==='GET'&&p.startsWith('/v1/terminal/session/')){const id=decodeURIComponent(p.slice('/v1/terminal/session/'.length)),cursor=Number(url.searchParams.get('cursor')||0),session=terminalManager.session(id);if(!session)return json(req,res,404,{ok:false,code:'TERMINAL_SESSION_NOT_FOUND'});authorizeContainerSessionRequest(req,id);return json(req,res,200,{ok:true,session,...terminalManager.output(id,cursor)})}
 if(req.method==='POST'&&p==='/v1/terminal/input'){const b=await body(req);try{authorizeContainerSessionRequest(req,b.sessionId);const data=Buffer.from(String(b.dataBase64||''),'base64');return json(req,res,200,{ok:true,...await terminalManager.write(b.sessionId,data,{operationId:b.operationId??null})})}catch(error){return json(req,res,422,{ok:false,code:String(error?.message||error)})}}
 if(req.method==='POST'&&p==='/v1/terminal/resize'){const b=await body(req);try{authorizeContainerSessionRequest(req,b.sessionId);return json(req,res,200,{ok:true,...await terminalManager.resize(b.sessionId,b.cols,b.rows)})}catch(error){return json(req,res,422,{ok:false,code:String(error?.message||error)})}}
-if(req.method==='POST'&&p==='/v1/terminal/close'){const b=await body(req);try{authorizeContainerSessionRequest(req,b.sessionId);return json(req,res,200,{ok:true,...await terminalManager.close(b.sessionId)})}catch(error){return json(req,res,422,{ok:false,code:String(error?.message||error)})}}
+if(req.method==='POST'&&p==='/v1/terminal/close'){const b=await body(req);try{authorizeContainerSessionRequest(req,b.sessionId);if(terminalManager.sessions.get(b.sessionId)?.deviceBinding)throw Error('DEVICE_LIFECYCLE_COMMAND_REQUIRED');return json(req,res,200,{ok:true,...await terminalManager.close(b.sessionId)})}catch(error){return json(req,res,422,{ok:false,code:String(error?.message||error)})}}
 if(req.method==='POST'&&p==='/v1/terminal/restart'){const b=await body(req);try{authorizeContainerSessionRequest(req,b.sessionId);const session=await terminalManager.restart(b.sessionId);return json(req,res,200,{ok:true,session})}catch(error){return json(req,res,422,{ok:false,code:String(error?.message||error)})}}
 
 
@@ -342,9 +418,11 @@ let closing=false;
 const requestShutdown=()=>{
  if(closing)return;
  closing=true;
+ nativeAppliances.beginShutdown();
  server.close(async()=>{
   let failed=false;
   try{platformSidecar.stop();}catch(error){failed=true;console.error('CEP_SIDECAR_SHUTDOWN_FAILED',error);}
+  try{await nativeAppliances.shutdown();}catch(error){failed=true;console.error('CEP_APPLIANCE_SHUTDOWN_FAILED',error);}
   try{await terminalManager.shutdown();}catch(error){failed=true;console.error('CEP_TERMINAL_SHUTDOWN_FAILED',error);}
   try{provider.close();}catch(error){failed=true;console.error('CEP_SHUTDOWN_FAILED',error);}
   process.exitCode=failed?1:0;
