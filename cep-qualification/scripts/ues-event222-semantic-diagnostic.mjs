@@ -154,6 +154,12 @@ async function prepareCellBlockCopy(multiple){
  if(!row)throw Error('CELL_BLOCK_SOURCE_MISSING');
  row.scrollIntoView({block:'start'});getSelection().removeAllRanges();p.a.selectBlocks(ids);p.root().focus({preventScroll:true});await p.frame();
  p.cellCopy={ids,html:ids.map(id=>p.a.findBlockRef(id).block.html)};
+ p.clipTraceStop?.();
+ const trace=[],ctl=new AbortController(),root=p.root(),record=(kind,detail={})=>trace.push({kind,at:performance.now(),receipt:root.dataset.clipboardReceipt,selection:p.a.selectedFragmentIdentity().blockIds,...detail});
+ const inspect=e=>{if(!root.contains(e.target)&&e.target!==root)return;const d=e.clipboardData;if(!d)return;const html=d.getData('text/html'),tokens=[...html.matchAll(/data-cep-structured-copy=["']([^"']+)["']/g)].map(x=>x[1]);record(e.type,{types:[...d.types],htmlLength:html.length,tokens});};
+ for(const k of ['copy','paste'])document.addEventListener(k,inspect,{capture:true,signal:ctl.signal});
+ const observer=new MutationObserver(()=>record('receipt'));observer.observe(root,{attributes:true,attributeFilter:['data-clipboard-receipt','data-clipboard-error']});p.clipTrace=trace;p.clipTraceStop=()=>{ctl.abort();observer.disconnect();};record('prepared');
+
 }
 async function prepareCellBlockDestination(){
  const p=window.__semanticCamera,e=await p.focus(p.id.cellDestination),c=p.caret();
@@ -166,7 +172,7 @@ async function prepareCellBlockDestination(){
 }
 async function checkCellBlockPaste(){
  const p=window.__semanticCamera,c=p.cellCopy;
- let added;try{added=await p.wait(()=>{const ref=p.a.findBlockRef(c.parentId),blocks=ref?.block?.children||[],newBlocks=blocks.filter(b=>!c.beforeIds.includes(b.id));return newBlocks.length>=c.ids.length?newBlocks:null;});}catch(error){const root=p.root(),ref=p.a.findBlockRef(c.parentId);const describe=e=>e?{tag:e.tagName,id:e.id,cls:String(e.className),attrs:[...e.attributes].map(a=>[a.name,a.value]).filter(a=>a[0].startsWith('data-'))}:null;let clipboard;try{clipboard=(await navigator.clipboard.read()).map(x=>x.types)}catch(e){clipboard=String(e)}throw Error('CELL_BLOCK_PASTE_DIAGNOSTIC:'+JSON.stringify({parent:c.parentId,expected:c.ids,before:c.beforeIds,actual:ref?.block?.children?.map(x=>({id:x.id,html:x.html})),receipt:root?.dataset?.clipboardReceipt,error:root?.dataset?.clipboardError,active:describe(document.activeElement),root:describe(root),selection:p.a.selectedFragmentIdentity(),clipboard,range:document.getSelection()?.toString()}));}
+ let added;try{added=await p.wait(()=>{const ref=p.a.findBlockRef(c.parentId),blocks=ref?.block?.children||[],newBlocks=blocks.filter(b=>!c.beforeIds.includes(b.id));return newBlocks.length>=c.ids.length?newBlocks:null;});}catch(error){const root=p.root(),ref=p.a.findBlockRef(c.parentId);const describe=e=>e?{tag:e.tagName,id:e.id,cls:String(e.className),attrs:[...e.attributes].map(a=>[a.name,a.value]).filter(a=>a[0].startsWith('data-'))}:null;let clipboard;try{clipboard=(await navigator.clipboard.read()).map(x=>x.types)}catch(e){clipboard=String(e)}throw Error('CELL_BLOCK_PASTE_DIAGNOSTIC:'+JSON.stringify({parent:c.parentId,expected:c.ids,before:c.beforeIds,actual:ref?.block?.children?.map(x=>({id:x.id,html:x.html})),receipt:root?.dataset?.clipboardReceipt,error:root?.dataset?.clipboardError,active:describe(document.activeElement),root:describe(root),selection:p.a.selectedFragmentIdentity(),clipboard,trace:p.clipTrace,range:document.getSelection()?.toString()}));}
  await p.frame();await new Promise(r=>setTimeout(r,250));await p.frame();
  const first=added.find(b=>b.html===c.html[0]),after=first&&p.leading(first.id),row=first&&p.find(first.id);
  const ownerKey=n=>JSON.stringify([n.id,n.className,n.closest('[data-structured-table]')?.getAttribute('data-structured-table')||null]);
@@ -175,7 +181,7 @@ async function checkCellBlockPaste(){
  if(!first||!after?.inside||after.active!=='root'||after.selection.mode==='inline'||JSON.stringify(after.selection.blockIds)!==JSON.stringify(added.map(b=>b.id))||!sourcePreserved||!insertedExact||added.length!==c.ids.length||!changes.length||changes.some(x=>Math.abs(x.delta)>160)||Math.abs(after.box.top-c.before.box.top)>160||Math.min(after.clearance.before,after.clearance.after)<Math.min(after.box.bottom-after.box.top,(after.clip.bottom-after.clip.top)/8)-2||p.root().dataset.clipboardError||p.root().dataset.clipboardPresentationError)throw Error('CELL_BLOCK_PASTE_CAMERA:'+JSON.stringify({ids:c.ids,added:added.map(b=>b.id),first:first?.id,before:c.before,after,changes,sourcePreserved,insertedExact,receipt:p.root().dataset.clipboardReceipt,error:p.root().dataset.clipboardError}));
  const saved=p.noteId?await p.f.notesCatalog.save(p.noteId):await p.a.commit();await p.frame();const settled=p.leading(first.id);
  if(!saved.persisted||!settled?.inside||settled.active!=='root'||JSON.stringify(settled.selection.blockIds)!==JSON.stringify(after.selection.blockIds)||Math.abs(settled.box.top-after.box.top)>3)throw Error('CELL_BLOCK_SAVE_CAMERA:'+JSON.stringify({saved,after,settled}));
- return {count:c.ids.length,created:first.id,sourcePreserved,insertedExact,before:c.before,after,changes,saveStable:true};
+ p.clipTraceStop?.();return {count:c.ids.length,created:first.id,sourcePreserved,insertedExact,before:c.before,after,changes,saveStable:true,trace:p.clipTrace};
 }
 async function prepareSelectedCellBlockDestination(){
  const p=window.__semanticCamera,e=await p.focus(p.id.rootCellDestination),c=p.caret(),ref=p.a.findBlockRef(p.id.rootCellDestination);

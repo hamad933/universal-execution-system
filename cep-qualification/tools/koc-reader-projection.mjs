@@ -2,7 +2,7 @@ import {loadNativeCollection,sha256} from './native-knowledge-package.mjs';
 import {nativeKnowledgeContentDigest} from '../stack/local-runtime/persistence/native-knowledge-admission.mjs';
 import {structuredLocalAnchorId,structuredQualifiedReference} from '../dist/foundation/structured/sanitization-policy.js';
 
-export const kocReaderPolicy='koc.reader-semantics.v6';
+export const kocReaderPolicy='koc.reader-semantics.v7';
 export const kocCollection=/^[CM]\d{2}$/;
 const structuredCode=/\b(?:[CM]\d{2}[.-]U\d{1,3}|L\d+-section-\d+|koc-[cm]\d{2}-[a-z0-9.-]+)\b/gi;
 const bareSource=/\b[CM]\d{2}\b/g;
@@ -28,6 +28,11 @@ const escape=text=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAl
 const plain=html=>String(html||'').replace(/<[^>]*>/g,'').replace(/&(?:amp|lt|gt|quot|nbsp|#39);/g,entity=>({'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&nbsp;':' ','&#39;':"'"}[entity]));
 const cleanLabel=label=>label.replace(frontDesignator,'').replace(tailDesignator,'').replace(/\s*\(K\d{2}\)\s*$/i,'').trim()||label.trim();
 const targetKey=(documentId,blockId)=>documentId+'#'+blockId;
+const withoutNativeCollectionPrefix=(visible,reference)=>{
+  const home=/^koc-([cm]\d{2})-/i.exec(reference?.documentId??'')?.[1];
+  if(!home||unlabelled.test(visible)||visible.slice(0,home.length).toLowerCase()!==home.toLowerCase()||!/^\s/.test(visible.slice(home.length)))return visible;
+  return visible.slice(home.length).trimStart();
+};
 const labelField=block=>block.titleHtml??block.html??block.title;
 
 function addAlias(index,alias,target){
@@ -37,6 +42,8 @@ function addAlias(index,alias,target){
 }
 
 export async function projectKocReaderContent(root,manifest,overlay){
+  // A policy-only upgrade must not replay unrelated reader transforms on accepted content.
+  const repairV6Only=manifest.kocReaderPolicy==='koc.reader-semantics.v6'&&overlay.size===0;
   const rows=manifest.collections.filter(row=>kocCollection.test(row.collectionId));
   const documentLabels=new Map(),collectionLabels=new Map(),blockLabels=new Map(),aliases=new Map();
   for(const row of rows){
@@ -85,11 +92,11 @@ export async function projectKocReaderContent(root,manifest,overlay){
       const remember=()=>{oldDigest??=nativeKnowledgeContentDigest(document);};
       const seenCustody=[...document.knowledge.readerCustody??[]];
       const title=documentLabels.get(document.id);
-      if(title!==document.title){remember();seenCustody.push({field:'title',value:document.title});document.title=title;report.titles++;}
-      const tags=[...document.tags.filter(tag=>!kocCollection.test(tag)&&!['CEP','ENGLISH'].includes(tag)),collectionLabels.get(row.collectionId)].filter(Boolean);
+      if(!repairV6Only&&title!==document.title){remember();seenCustody.push({field:'title',value:document.title});document.title=title;report.titles++;}
+      const collectionTitle=repairV6Only?(document.knowledge.collectionTitle||collectionLabels.get(row.collectionId)):collectionLabels.get(row.collectionId);
+      const tags=[...new Set([...document.tags.filter(tag=>!kocCollection.test(tag)&&!['CEP','ENGLISH'].includes(tag)),collectionTitle].filter(Boolean))];
       if(JSON.stringify(tags)!==JSON.stringify(document.tags)){remember();document.tags=tags;}
-      const collectionTitle=collectionLabels.get(row.collectionId);
-      if(document.knowledge.collectionTitle!==collectionTitle){remember();document.knowledge.collectionTitle=collectionTitle;}
+      if(!repairV6Only&&document.knowledge.collectionTitle!==collectionTitle){remember();document.knowledge.collectionTitle=collectionTitle;}
       const alreadyInCustody=new Set(seenCustody.map(item=>JSON.stringify([item.blockId,item.field,item.value])));
       const retain=(block,field,value)=>{
         const key=JSON.stringify([block.id,field,value]);
@@ -131,6 +138,19 @@ export async function projectKocReaderContent(root,manifest,overlay){
           const original=block[field];
           if(typeof original!=='string'||!original)continue;
           const markup=field==='html'||field==='titleHtml';
+          if(repairV6Only){
+            if(!markup)continue;
+            const corrected=original.replace(/(<a\b[^>]*\bhref="([^"]+)"[^>]*>)([\s\S]*?)(<\/a>)/gi,(all,open,href,label,close)=>{
+              const displayed=plain(label).trim();
+              const reference=structuredQualifiedReference(plain(href))??(structuredLocalAnchorId(plain(href))?{documentId:document.id,blockId:structuredLocalAnchorId(plain(href))}:null);
+              const visible=withoutNativeCollectionPrefix(displayed,reference);
+              if(visible===displayed)return all;
+              report.linksRelabeled++;
+              return open+(label.includes(displayed)?label.replace(displayed,()=>escape(visible)):escape(visible))+close;
+            });
+            if(corrected!==original){remember();block[field]=corrected;report.visibleFields++;}
+            continue;
+          }
           const text=markup?plain(original):original;
           const links=/<a\s/i.test(original);
           const standaloneCustody=/^(?:scientific owner\s*:\s*[A-Z_]+|canonical knowledge binding\s*|logical document\s+[A-Za-z0-9_-]{24,}\s*;\s*QA\s+[A-Za-z0-9_-]{24,}\.?)$/i.test(text.trim());
@@ -183,8 +203,7 @@ export async function projectKocReaderContent(root,manifest,overlay){
               const reference=structuredQualifiedReference(plain(href))??(structuredLocalAnchorId(plain(href))?{documentId:document.id,blockId:structuredLocalAnchorId(plain(href))}:null);
               if(!reference)return all;
               let visible=cleanLabel(displayed);
-              const home=/^koc-([cm]\d{2})-/i.exec(reference.documentId)?.[1];
-              if(home&&visible.startsWith(home+' ')&&!unlabelled.test(visible))visible=visible.slice(home.length+1);
+              visible=withoutNativeCollectionPrefix(visible,reference);
               visible=visible.replace(/(?:\s+(?:in|from|see)\s+|\s*\()(?:[CM]\d{2}[-.]U\d{1,3}|L\d+-section-\d+|U\d{2,3})\)?$/i,'');
               if(unlabelled.test(visible)||/^Source reference$/i.test(visible)){
                 visible=blockLabels.get(targetKey(reference.documentId,reference.blockId))??documentLabels.get(reference.documentId)??visible;
@@ -262,7 +281,7 @@ export async function projectKocReaderContent(root,manifest,overlay){
           }else result=transformText(cleanLabel(original),block,field);
           if(result!==original){remember();block[field]=result;report.visibleFields++;}
         }
-        if(typeof block.table?.caption==='string'){
+        if(!repairV6Only&&typeof block.table?.caption==='string'){
           const caption=transformText(cleanLabel(block.table.caption),block,'table.caption');
           if(caption!==block.table.caption){remember();block.table.caption=caption;report.visibleFields++;}
         }

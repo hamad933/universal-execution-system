@@ -13,6 +13,29 @@ function ensureCss(){if(globalThis.document&&!document.querySelector('link[data-
 async function module(){ensureCss();if(modulePromise)return modulePromise;return modulePromise=import(new URL('../../vendor/xterm/xterm.mjs',import.meta.url).href);}
 const rawBytes=session=>session?.rawOutputBase64?Uint8Array.from(atob(session.rawOutputBase64),character=>character.charCodeAt(0)):null;
 const generationOf=session=>Number(session?.outputGeneration??session?.restartCount??0);
+
+// The top-level POSIX prompt is composed locally until submission or explicit
+// native handoff. Word/line editing must mutate that same draft, not the empty shell.
+export function editPosixPromptDraft(draft,key){
+  const {line,cursor,pasted}=draft;
+  const segments=[...new Intl.Segmenter().segment(line)];
+  let left=segments.filter(part=>part.index<cursor),right=segments.filter(part=>part.index>=cursor);
+  let start=cursor,end=cursor;
+  const word=part=>/[\p{L}\p{N}\p{M}_]/u.test(part.segment);
+  if(key==='u')start=0;
+  else if(key==='w'){
+    const nonspace=part=>/\S/u.test(part.segment);
+    while(left.length&&!nonspace(left.at(-1)))start=left.pop().index;
+    while(left.length&&nonspace(left.at(-1)))start=left.pop().index;
+  }else if(key==='backspace'){
+    while(left.length&&!word(left.at(-1)))start=left.pop().index;
+    while(left.length&&word(left.at(-1)))start=left.pop().index;
+  }else if(key==='delete'){
+    while(right.length&&!word(right[0])){const part=right.shift();end=part.index+part.segment.length;}
+    while(right.length&&word(right[0])){const part=right.shift();end=part.index+part.segment.length;}
+  }else return null;
+  return {line:line.slice(0,start)+line.slice(end),cursor:start,pasted};
+}
 const bashBufferKey='\x1b[79;91~',bashSubmitKey='\x1b[79;95~';
 const terminalReadOnly=(provider,session,forced=false)=>forced||session?.recorded===true||normalizeOperationalTerminalState(provider,session).state==='read-only'||!!((provider.rawTerminal||provider.pty||provider.conpty)&&!operationalInputAvailability(provider,session).enabled);
 
@@ -148,6 +171,13 @@ export class XtermOperationalTerminalRenderer{
         if(event.type!=='keydown'||!(event.ctrlKey||event.metaKey)||event.altKey||event.getModifierState?.('AltGraph')||event.isComposing||target.composing)return true;
         const physical=String(event.code||'').match(/^Key([A-Z])$/)?.[1]?.toLowerCase();
         const key=physical||String(event.key).toLowerCase();
+        const nativeDraft=target.nativeProjection;
+        if((['backspace','delete'].includes(key)||event.ctrlKey&&!event.shiftKey&&['w','u'].includes(key))&&
+          currentSession()?.profile?.shellIntegration==='CEP_POSIX_PROMPT_V1'&&nativeDraft?.canComposePrompt()){
+          event.preventDefault();event.stopPropagation();
+          if(!target.readOnly)nativeDraft.setPromptDraft(editPosixPromptDraft(nativeDraft.promptDraft??{line:'',cursor:0,pasted:false},key));
+          return false;
+        }
         if(!event.isComposing&&['backspace','delete'].includes(key)){
           event.preventDefault();event.stopPropagation();
           if(target.readOnly)return false;
@@ -241,6 +271,12 @@ export class XtermOperationalTerminalRenderer{
                 void dispatch(draft.line+'\r',true,'posix-prompt');
               }
               return;
+            }
+            // Also accept the equivalent control bytes emitted through xterm's
+            // native data callback, but never interpret clipboard content as editing.
+            if(!target.pasting&&!target.composing){
+              const controlKey=data==='\x17'?'w':data==='\x15'?'u':data==='\x1b[3;5~'?'delete':null;
+              if(controlKey){native.setPromptDraft(editPosixPromptDraft(draft,controlKey));return;}
             }
             const points=[...new Intl.Segmenter().segment(draft.line)].map(part=>part.index);
             const before=points.filter(point=>point<draft.cursor).at(-1)??0;
