@@ -300,6 +300,7 @@ html[dir="rtl"] [data-notes-projection="LEFT"] [aria-current="page"]{box-shadow:
    menus, modals and other transients retain their existing layers. */
 body:has(#stickyNoteHost .stickynote:focus-within) #quickNotesPane{z-index:214}
 #quickNotesPane>header{padding:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line)}
+#quickNotesPane[data-quick-close-side="opposite"]>header>[data-quick-close]{order:-1}
 #quickNotesPane h3{margin:4px 0 0;font-size:17px;font-weight:650}
 .notes-quick-controls{padding:16px;display:flex;flex-direction:column;gap:12px}
 #quickNotesPane label{display:flex;gap:12px;align-items:center;font-size:11px;color:var(--text2)}

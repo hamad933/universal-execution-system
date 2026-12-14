@@ -267,6 +267,32 @@ export class NoteManagementPresentation{
         blockId:block&&source.transactionOwner.hasCommittedBlock(block,id)?block:null};
     }catch{return null;}
   }
+  // Keep peer-window focus ordering. If the focused Sticky covers the normal
+  // close position, use the other exposed end of the Quick header. Never move
+  // a saved note, steal its focus, or lift the entire catalog over its editor.
+  bindQuickCloseReachability(root){
+    const doc=root.ownerDocument,win=doc.defaultView,ctl=new AbortController();
+    let frame=0,observedSticky=null,disposed=false;
+    const observe=()=>{if(disposed||frame)return;frame=win.requestAnimationFrame(project);};
+    const geometry=new ResizeObserver(observe);
+    const position=new MutationObserver(observe);
+    const project=()=>{
+      frame=0;if(disposed||!root.isConnected)return;
+      const focused=doc.activeElement?.closest?.('#stickyNoteHost .stickynote')||null;
+      if(focused!==observedSticky){geometry.disconnect();position.disconnect();geometry.observe(root);position.observe(root,{attributes:true,attributeFilter:['style']});observedSticky=focused;if(focused){geometry.observe(focused);position.observe(focused,{attributes:true,attributeFilter:['style','hidden']});}}
+      const header=root.querySelector(':scope>header'),button=header?.querySelector('[data-quick-close]');
+      if(!header||!button||!focused){delete root.dataset.quickCloseSide;return;}
+      const box=header.getBoundingClientRect(),rect=button.getBoundingClientRect(),style=win.getComputedStyle(header);
+      const left=box.left+parseFloat(style.paddingLeft)+rect.width/2,right=box.right-parseFloat(style.paddingRight)-rect.width/2,y=(rect.top+rect.bottom)/2;
+      const normal=style.direction==='rtl'?left:right,alternate=style.direction==='rtl'?right:left;
+      const reachable=x=>{const hit=doc.elementFromPoint(x,y);return !!hit&&root.contains(hit);};
+      if(!reachable(normal)&&reachable(alternate))root.dataset.quickCloseSide='opposite';else delete root.dataset.quickCloseSide;
+    };
+    geometry.observe(root);position.observe(root,{attributes:true,attributeFilter:['style']});
+    for(const type of ['focusin','focusout','pointerup'])doc.addEventListener(type,observe,{capture:true,signal:ctl.signal});
+    win.addEventListener('resize',observe,{signal:ctl.signal});observe();
+    return {refresh:observe,dispose:()=>{disposed=true;ctl.abort();geometry.disconnect();position.disconnect();if(frame)win.cancelAnimationFrame(frame);}};
+  }
   closeQuick(){this.quickGeneration++;return this.quickHost.close('quickNotesPane',{reason:'explicit'});}
   async quick({refresh=false}={}){
     if(this.quickRoot?.isConnected&&!refresh){this.quickRoot.querySelector('[data-quick-search]')?.focus();return;}
@@ -278,7 +304,8 @@ export class NoteManagementPresentation{
     const root:any=existing||document.createElement('aside');root.id='quickNotesPane';root.className='notes-quick';root.__invoker=invoker;root.setAttribute('aria-label',T('ملاحظات سريعة','Quick notes'));root.setAttribute('role','complementary');
     const semanticHTML='<header><div><span class="notes-eyebrow"><bdi>'+escaped(noteContextText({binding:{domain:{surfaceId:surface},source:context?{documentId:context.documentId,objectId:context.objectId}:{}}}))+'</bdi></span><h3>'+T('ملاحظات سريعة','Quick notes')+'</h3></div><button class="btn iconbtn" data-quick-close aria-label="'+T('إغلاق','Close')+'">'+noteIcon('close')+'</button></header><div class="notes-quick-controls"><div class="notes-search-wrap">'+noteIcon('search')+'<input data-quick-search type="search" aria-label="'+T('بحث الملاحظات','Search notes')+'" placeholder="'+T('بحث الملاحظات…','Search notes…')+'"></div><label>'+T('النطاق','Scope')+'<select data-quick-scope><option value="surface">'+T('السطح الحالي','Current surface')+'</option><option value="ku" '+(context?'':'disabled')+'>'+T('وحدة المعرفة الحالية','Current knowledge unit')+'</option><option value="block" '+(context?.blockId?'':'disabled')+'>'+T('العنصر الحالي','Current block')+'</option><option value="all">'+T('كل الملاحظات','All notes')+'</option></select></label><label>'+T('المجموعة','Collection')+'<select data-quick-collection aria-label="'+T('المجموعات المتاحة لهذا السياق','Collections applicable to this context')+'"><option value="">'+T('كل المجموعات المتاحة','All applicable collections')+'</option></select></label><div class="notes-quick-views" role="group" aria-label="'+T('منظور الملاحظات','Note view')+'">'+[['recent','الأخيرة','Recent'],['pinned','المثبتة','Pinned'],['favorites','المفضلة','Favorites'],['all','الكل','All'],['unfiled','بلا مجموعة','Unfiled']].map(([id,ar,en])=>'<button class="btn" data-quick-view="'+id+'" aria-pressed="'+(id==='recent')+'">'+T(ar,en)+'</button>').join('')+'</div><button class="btn notes-primary" data-notes-new>'+noteIcon('plus')+(context?T('ملاحظة لهذا السياق','Note for this context'):T('ملاحظة شخصية جديدة','New personal note'))+'</button></div><div class="notes-quick-result-count" data-quick-count aria-live="polite"></div><div data-quick-list></div><footer><a class="btn notes-text-action" href="'+escaped(managerUrl.href)+'">'+T('فتح مدير الملاحظات','Open notes manager')+noteIcon('arrow')+'</a></footer>';
     existing?.__quickTree?.dispose?.();if(existing){const template=document.createElement('template');template.innerHTML=semanticHTML;root.querySelectorAll(':scope>:not([data-contextual-resize])').forEach(node=>node.remove());root.prepend(template.content);}else root.innerHTML=semanticHTML;
-    this.quickRoot=root;document.body.dataset.quickNotes='open';if(!existing)this.quickHost.open({id:root.id,element:root,invoker,kind:'contextual-window',outsideDismiss:false,contextualWindow:{moveHandle:':scope>header',label:T('تغيير حجم النافذة','Resize window')},onClose:()=>{this.quickGeneration++;root.__quickTree?.dispose?.();root.remove();if(this.quickRoot===root){this.quickRoot=null;this.quickRefresh=null;}delete document.body.dataset.quickNotes;}});
+    this.quickRoot=root;document.body.dataset.quickNotes='open';if(!existing)this.quickHost.open({id:root.id,element:root,invoker,kind:'contextual-window',outsideDismiss:false,contextualWindow:{moveHandle:':scope>header',label:T('تغيير حجم النافذة','Resize window')},onClose:()=>{this.quickGeneration++;root.__quickReachability?.dispose();root.__quickTree?.dispose?.();root.remove();if(this.quickRoot===root){this.quickRoot=null;this.quickRefresh=null;}delete document.body.dataset.quickNotes;}});
+    if(!existing)root.__quickReachability=this.bindQuickCloseReachability(root);else root.__quickReachability?.refresh();
     const scopeSelect=root.querySelector('[data-quick-scope]');if(context?.objectId){const option=document.createElement('option');option.value='object';option.textContent=T('الكائن الحالي','Current object');scopeSelect.append(option);if(!retained)scopeSelect.value='object';}scopeSelect.querySelector('[value="ku"]').disabled=!context?.documentId;
     let sequence=0,offset=0,view=retained?.view||'recent',timer:any;if(retained){root.querySelector('[data-quick-search]').value=retained.q;root.querySelector('[data-quick-scope]').value=retained.scope;root.querySelectorAll('[data-quick-view]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.quickView===view)));}
     let pendingCollection=retained?.collection||'';

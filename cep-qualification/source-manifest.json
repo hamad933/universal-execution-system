@@ -1,6 +1,6 @@
 {
-  "commit": "897c85813ddf7e26f8cd87a908d85c59c5534c8a",
-  "tree": "204c8531213d4aa7aefd11a03cb52f59438a5a11",
+  "commit": "a0b1282da571ef5f15ff01dfa24034ec647d653d",
+  "tree": "0532e46f06f3a43a1221237fc47dc55279ffde44",
   "files": [
     {
       "path": ".gitattributes",
@@ -494,8 +494,8 @@
     },
     {
       "path": "dist/foundation/extensions.css",
-      "blob": "328ab89b2d1c53105a86d1e391d6a1ccd8c4db32",
-      "size": 120405
+      "blob": "accf0e8a7fff62acccf6d58bb31e3367b1d0b43d",
+      "size": 120492
     },
     {
       "path": "dist/foundation/global/anchored-overlay.js",
@@ -739,8 +739,8 @@
     },
     {
       "path": "dist/foundation/notes/catalog.js",
-      "blob": "3387ddfa0af4c8bb34fac05a506dc223b7a4754e",
-      "size": 111044
+      "blob": "41da2327c46085909942f71c41c75a57afb5cabf",
+      "size": 113528
     },
     {
       "path": "dist/foundation/notes/note-binding.js",
@@ -2919,8 +2919,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/extensions.css",
-      "blob": "328ab89b2d1c53105a86d1e391d6a1ccd8c4db32",
-      "size": 120405
+      "blob": "accf0e8a7fff62acccf6d58bb31e3367b1d0b43d",
+      "size": 120492
     },
     {
       "path": "stack/native-typescript/foundation/global/anchored-overlay.ts",
@@ -3164,8 +3164,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/notes/catalog.ts",
-      "blob": "9723bb36630fc680ad94e0c8ccd576ba96a33a94",
-      "size": 111044
+      "blob": "f5d1c3b9827f27a4fe4acd9c92bc92a04e3139de",
+      "size": 113528
     },
     {
       "path": "stack/native-typescript/foundation/notes/note-binding.ts",
