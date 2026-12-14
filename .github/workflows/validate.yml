@@ -1,23 +1,24 @@
-name: CEP exact offline delivery payload
+name: CEP offline installer synthetic Windows rehearsal
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  package:
+  rehearsal:
     if: github.actor == github.repository_owner
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    runs-on: windows-2025
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Package exact qualified target files only
-        run: python3 cep-offline-delivery/package.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/setup-node@v4
         with:
-          name: CEP_EVENT222_OFFLINE_TARGET_3478e84a
-          path: CEP_EVENT222_OFFLINE_TARGET_3478e84a.zip
-          if-no-files-found: error
-          retention-days: 3
+          node-version: '22.16.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Rehearse generic installer engine using synthetic preimages
+        shell: pwsh
+        run: python cep-offline-delivery/rehearse.py
