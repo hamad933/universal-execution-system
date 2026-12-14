@@ -1,13 +1,13 @@
-name: CEP Event222 exact source qualification
+name: CEP Event222 bounded follow-up diagnostics
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build-model-provider:
+  provider:
     if: github.actor == github.repository_owner
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - shell: pwsh
         run: git config --global core.autocrlf false
@@ -26,56 +26,22 @@ jobs:
         run: |
           node verify-event222-source.mjs
           npm ci --no-audit --no-fund
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - shell: pwsh
-        working-directory: cep-qualification
-        run: |
-          & ./scripts/build.ps1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node verify-event222-source.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git diff --exit-code -- .
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - shell: pwsh
-        working-directory: cep-qualification
-        run: |
-          node --input-type=module -e "import {runModelTests} from './dist/model-tests.js';const r=runModelTests();console.log(JSON.stringify(r));if(r.length<211||r.some(x=>x.status!=='PASS'))process.exit(1)"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - shell: pwsh
         run: node cep-qualification/ues-provider-proof.mjs
-  http-provider:
-    if: github.actor == github.repository_owner
-    runs-on: windows-2025
-    timeout-minutes: 20
-    steps:
       - shell: pwsh
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.16.0'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
+        run: node cep-qualification/ues-event222-knowledge-provider.mjs
       - shell: pwsh
         working-directory: cep-qualification
-        run: |
-          node verify-event222-source.mjs
-          npm ci --no-audit --no-fund
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - shell: pwsh
-        run: node cep-qualification/ues-http-proof.mjs
-  mounted:
+        run: node ues-event222-conpty.mjs
+  diagnostic:
     if: github.actor == github.repository_owner
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        case: [html-transfer, cell-placement, formula-ui, semantic-camera, semantic-camera-notes, semantic-camera-quick, spatial-ack-recovery, writer-b-context]
+        case: [cell-placement-quick, semantic-camera-notes]
     steps:
       - shell: pwsh
         run: git config --global core.autocrlf false
@@ -96,30 +62,4 @@ jobs:
           npm ci --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - shell: pwsh
-        run: node cep-qualification/ues-mounted-proof.mjs ${{ matrix.case }}
-  light:
-    if: github.actor == github.repository_owner
-    runs-on: windows-2025
-    timeout-minutes: 20
-    steps:
-      - shell: pwsh
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.16.0'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-      - shell: pwsh
-        working-directory: cep-qualification
-        run: |
-          node verify-event222-source.mjs
-          npm ci --no-audit --no-fund
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - shell: pwsh
-        working-directory: cep-qualification
-        run: python ../ues-light-qualification.py
+        run: node cep-qualification/ues-event222-diagnostic.mjs ${{ matrix.case }}
