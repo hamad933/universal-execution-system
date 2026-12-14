@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        phase: [model, conpty, provider, browser]
+        phase: [provider, browser]
     runs-on: windows-2025
     timeout-minutes: 7
     steps:

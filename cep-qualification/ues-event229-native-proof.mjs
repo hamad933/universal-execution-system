@@ -59,7 +59,7 @@ async function migrateAndApi(){
  assert.throws(()=>new CepSqlitePersistenceProvider({databasePath:dbPath,faultMode:'migration-before-commit'}),/INJECTED_MIGRATION_INTERRUPTION/);
  assert.deepEqual(readFacts(dbPath),before);pass('V36_ATOMIC_ROLLBACK',{fixture:'approved existing light seed copy'});
  let p=provider();try{assert.equal(p.connection.runtimeHealth().schemaVersion,36);assert(p.connection.runtimeHealth().ok);}finally{p.close();}
- const migrated=readFacts(dbPath);assert.deepEqual(migrated.ledger.slice(0,35),before.ledger);assert.deepEqual(migrated.counts,before.counts);assert(migrated.native.every(x=>x[1]));assert.deepEqual(migrated.ledger.at(-1),{version:36,name:'native-appliance-runtime',checksum:sha(readFileSync('stack/local-runtime/persistence/schema-native-appliances-v36.sql'))});
+ const migrated=readFacts(dbPath);assert.deepEqual(migrated.ledger.slice(0,35),before.ledger);assert.deepEqual(migrated.counts,before.counts);assert(migrated.native.every(x=>x[1]));assert.deepEqual({...migrated.ledger.at(-1)},{version:36,name:'native-appliance-runtime',checksum:sha(readFileSync('stack/local-runtime/persistence/schema-native-appliances-v36.sql'))});
  p=provider();p.close();assert.deepEqual(readFacts(dbPath),migrated);assert.equal(blob(readFileSync(prior)),blob(original));
  pass('V35_TO_V36_OFFICIAL_PROVIDER',{seedBlob:blob(original),newTables:7,ledgerPreserved:true,existingTableCountsPreserved:true,reopen:true,seedUntouched:true});
  let apiChild=await startApi();
@@ -73,7 +73,8 @@ async function migrateAndApi(){
  const catalog=await request('/v1/appliances/catalog');assert.equal(catalog.profiles.length,1);assert.equal(catalog.profiles[0].id,profileId);assert.equal(catalog.profiles[0].engine,'vpcs');
  const readiness=await request('/v1/appliances/preflight',{profileIds:[profileId]});assert.equal(readiness.profiles[0].profileId,profileId);assert(['READY','UNAVAILABLE'].includes(readiness.profiles[0].status));
  await request('/v1/appliances/preflight',{profileIds:[]},422);
- await request('/v1/appliances/catalog',null,403,{Origin:'https://invalid.example'});
+ const denied=await request('/v1/appliances/catalog',null,403,{Origin:'http://127.0.0.1:4189'});assert.equal(denied.code,'APPLIANCE_PRODUCT_ORIGIN_REQUIRED');
+ const remoteOrigin=await request('/v1/appliances/catalog',null,422,{Origin:'https://invalid.example'});assert.equal(remoteOrigin.code,'LOCAL_PRODUCT_CLIENT_REQUIRED');
  const invalid=await request('/v1/appliances/action/create',{operationId:'ues-invalid-run',instances:[{profileId,name:'Invalid run',binding:{}}]},422);assert.equal(invalid.code,'NATIVE_APPLIANCE_RUN_BINDING_REQUIRED');
  await stop(apiChild);
  apiChild=await startApi();
@@ -96,13 +97,20 @@ async function browser(){
  ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const f=pending.get(m.id);pending.delete(m.id);m.error?f.reject(Error(m.error.message)):f.resolve(m.result);}else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.text);});
  const call=(method,params={})=>new Promise((resolve,reject)=>{const id=++i;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));setTimeout(()=>{if(pending.delete(id))reject(Error('CDP_TIMEOUT '+method));},10000).unref();});
  const evaluate=async expression=>{const r=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;};
- const click=async selector=>{const xy=await until(()=>evaluate('(()=>{const e=document.querySelector('+JSON.stringify(selector)+');if(!e||e.disabled||!e.getClientRects().length)return null;const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()'),'VISIBLE_CONTROL '+selector,15000);await call('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...xy});await call('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...xy});};
+ const click=async selector=>{const xy=await until(()=>evaluate('(()=>{const e=[...document.querySelectorAll('+JSON.stringify(selector)+')].find(n=>!n.disabled&&n.getClientRects().length&&!n.closest(\"[hidden]\"));if(!e)return null;e.scrollIntoView({block:\"nearest\",inline:\"nearest\"});const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;const hit=document.elementFromPoint(x,y);return hit&&(hit===e||e.contains(hit))?{x,y}:null;})()'),'VISIBLE_CONTROL '+selector,15000);await call('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...xy});await call('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...xy});};
  try{
   await call('Runtime.enable');await call('Page.enable');await call('Page.navigate',{url:origin+'/?surface=configuration&persistencePort=4174'});await call('Page.bringToFront');
   await until(()=>evaluate("window.CEPFoundation?.consumer==='configuration'&&!!document.querySelector('.foundation-shell')"),'CONFIGURATION_HYDRATION');
   const command='[data-foundation-command="configuration.appliances"]';
   const isVisible=await evaluate('(()=>{const e=document.querySelector('+JSON.stringify(command)+');return !!e&&!e.disabled&&!!e.getClientRects().length;})()');
-  if(!isVisible)await click('[data-foundation-toolbar-more]');
+  if(!isVisible){
+   await click('[data-foundation-toolbar-more]');
+   await until(()=>evaluate("!!document.querySelector('#foundationMenu:not([hidden]) [data-context-menu-search]')"),'OVERFLOW_SEARCH_MOUNTED');
+   await click('#foundationMenu [data-context-menu-search]');
+   await call('Input.insertText',{text:'configuration.appliances'});
+   await until(()=>evaluate("(()=>{const e=document.querySelector('#foundationMenu [data-foundation-command=\"configuration.appliances\"]');return !!e&&!e.hidden&&e.closest('details')?.open===true})()"),'APPLIANCE_COMMAND_SEARCH_RESULT');
+  }
+  console.log('EVENT229_CATALOG_COMMAND_ROUTE',JSON.stringify(await evaluate("(()=>{const a=[...document.querySelectorAll('[data-foundation-command=\"configuration.appliances\"]')];return a.map(e=>({label:e.innerText,visible:!!e.getClientRects().length,disabled:e.disabled,open:e.closest('details')?.open??null}))})()")));
   await click(command);
   await until(()=>evaluate("!!document.querySelector('form[data-appliance-catalog]')&&document.querySelector('form[data-appliance-catalog]').getClientRects().length>0"),'CATALOG_MOUNTED');
   await click('[data-appliance-vpcs]');
