@@ -1,26 +1,13 @@
-name: Validate Universal Core
+name: CEP Event222 exact source qualification
 on:
   workflow_dispatch:
-    inputs:
-      stage:
-        type: choice
-        options: [view-parity, spatial-residual, ordered-residual, cross-view-residual, retain-followup, package]
-        default: view-parity
-      residual_case:
-        type: choice
-        options: [view-paste-parity]
-        default: view-paste-parity
 permissions:
   contents: read
 jobs:
-  parity:
-    if: github.actor == github.repository_owner && inputs.stage != 'retain-followup' && inputs.stage != 'package'
+  build-model-provider:
+    if: github.actor == github.repository_owner
     runs-on: windows-2025
-    timeout-minutes: 16
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: ${{ fromJSON(inputs.stage == 'spatial-residual' && '["graph","path","canvas","topology"]' || inputs.stage == 'ordered-residual' && '["scenario-timeline","scenario-flow","scenario-canvas","topology"]' || inputs.stage == 'cross-view-residual' && '["cross-view"]' || '["graph","path","canvas","topology","tree","scenario-timeline","scenario-flow","scenario-canvas","cross-view"]') }}
+    timeout-minutes: 25
     steps:
       - shell: pwsh
         run: git config --global core.autocrlf false
@@ -28,104 +15,111 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.16.0'
-      - name: Install pinned runtime
-        working-directory: cep-qualification
-        run: npm ci --prefer-offline --no-audit --no-fund
-      - name: Build scoped parity delta from owner-consumed source
-        run: node cep-view-parity-build.mjs
-      - name: Retain exact delta
-        if: matrix.mode == 'topology'
-        uses: actions/upload-artifact@v4
-        with:
-          name: cep-view-parity-delta
-          path: ${{ runner.temp }}/cep-view-parity-delta
-          if-no-files-found: error
-          retention-days: 7
-      - name: Actual headed Windows Chrome and official isolated SQLite
-        shell: pwsh
-        env:
-          CEP_PARITY_MODE: ${{ matrix.mode }}
-          CEP_OWNER_ACK_SURFACE: ${{ matrix.mode == 'topology' && 'scenarios' || 'visualize' }}
-        run: |
-          if ($env:CEP_PARITY_MODE -in @('graph','path','canvas','topology')) {
-            $env:CEP_VISUALIZE_MODE=$env:CEP_PARITY_MODE.ToUpper()
-            node cep-qualification/ues-mounted-proof.mjs exact-spatial-paste
-          } else {
-            node cep-qualification/ues-mounted-proof.mjs view-paste-parity
-          }
-          if ($LASTEXITCODE -ne 0) { throw 'VIEW_PASTE_PARITY_FAILED' }
-
-  retain-followup:
-    if: github.actor == github.repository_owner && inputs.stage == 'retain-followup'
-    permissions:
-      contents: write
-      actions: read
-    runs-on: windows-2025
-    timeout-minutes: 8
-    steps:
-      - shell: pwsh
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: true
-      - uses: actions/download-artifact@v4
-        with:
-          name: cep-view-parity-delta
-          repository: hamad933/universal-execution-system
-          run-id: 49038775307
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/qualified-exact-delta
-      - name: Retain previously qualified runtime bytes on review branch only
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          if ($env:GITHUB_REF -ne 'refs/heads/review/cep-exact-spatial-paste-20261213') { throw 'WRONG_BRANCH' }
-          $env:DELTA = Join-Path $env:RUNNER_TEMP 'qualified-exact-delta'
-          python -c "import hashlib,json,pathlib,os; r=pathlib.Path(os.environ['DELTA']); m=json.loads((r/'DELTA_MANIFEST.json').read_text()); assert m['baseCommit']=='30ea501b54b9e8fff44341d835e71eb683ea56d8' and m['stage']=='99b8c12ef31b2b234420eeb071b72cc5d092bb80' and len(m['files'])==8; root=pathlib.Path('cep-qualification'); base=json.loads((root/'source-manifest.json').read_text()); fm={f['path']:f for f in base['files']}; prior=json.loads((root/'qualified-applied-delta.json').read_text()); assert prior['baseCommit']==base['commit']; [fm[f['path']].update(blob=f['blob'],size=f['size']) for f in prior['files']]; paths=set(); exec('for f in m[\'files\']:\n p=f[\'path\']; assert p.startswith((\'stack/native-typescript/\',\'dist/\')) and p not in paths and p in fm and fm[p][\'blob\']==f[\'beforeBlob\']; paths.add(p); b=(r/p).read_bytes(); assert len(b)==f[\'size\'] and hashlib.sha256(b).hexdigest()==f[\'sha256\'] and hashlib.sha1(b\'blob \'+str(len(b)).encode()+b\'\\x00\'+b).hexdigest()==f[\'blob\']; t=root/p; assert t.exists(); assert t.read_bytes()==b if p.startswith(\'stack/\') else True; t.write_bytes(b)'); (root/'qualified-view-parity-delta.json').write_bytes((r/'DELTA_MANIFEST.json').read_bytes()); print('EXACT_QUALIFIED_FOLLOWUP_8_BYTES_RETAINED')"
-          if ($LASTEXITCODE -ne 0) { throw 'CUSTODY_FAILED' }
-          git add -- cep-qualification/dist cep-qualification/qualified-view-parity-delta.json
-          if ($LASTEXITCODE -ne 0) { throw 'STAGING_FAILED' }
-          git -c user.name='CEP Qualification' -c user.email='cep-qualification@users.noreply.github.com' commit -m 'Retain exact qualified view parity runtime bytes'
-          if ($LASTEXITCODE -ne 0) { throw 'COMMIT_FAILED' }
-          git push origin "HEAD:refs/heads/review/cep-exact-spatial-paste-20261213"
-          if ($LASTEXITCODE -ne 0) { throw 'NON_FAST_FORWARD_OR_PERMISSION' }
-          git rev-parse HEAD
-
-  package:
-    if: github.actor == github.repository_owner && inputs.stage == 'package'
-    runs-on: windows-2025
-    timeout-minutes: 12
-    steps:
-      - shell: pwsh
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-      - name: Package exact published delta
-        shell: pwsh
+          python-version: '3.13'
+      - shell: pwsh
+        working-directory: cep-qualification
         run: |
-          git diff --exit-code 600c1069c5924f9b5fb6939bea707959cd6d5120 HEAD -- cep-qualification
-          if ($LASTEXITCODE -ne 0) { throw 'QUALIFIED_BYTES_CHANGED' }
-          python cep-view-parity-closeout/build-installer.py
-          if ($LASTEXITCODE -ne 0) { throw 'PACKAGE_FAILED' }
-      - name: Rehearse local update with exact original layout and preserved unrelated state
-        shell: powershell
-        run: ./cep-view-parity-closeout/rehearse-installer.ps1
-      - uses: actions/upload-artifact@v4
+          node verify-event222-source.mjs
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - shell: pwsh
+        working-directory: cep-qualification
+        run: |
+          & ./scripts/build.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node verify-event222-source.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code -- .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - shell: pwsh
+        working-directory: cep-qualification
+        run: |
+          node --input-type=module -e "import {runModelTests} from './dist/model-tests.js';const r=runModelTests();console.log(JSON.stringify(r));if(r.length<211||r.some(x=>x.status!=='PASS'))process.exit(1)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - shell: pwsh
+        run: node cep-qualification/ues-provider-proof.mjs
+  http-provider:
+    if: github.actor == github.repository_owner
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
         with:
-          name: cep-local-view-paste-parity-installer
-          path: ${{ runner.temp }}/cep-view-parity-installer
-          if-no-files-found: error
-          retention-days: 14
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - shell: pwsh
+        working-directory: cep-qualification
+        run: |
+          node verify-event222-source.mjs
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - shell: pwsh
+        run: node cep-qualification/ues-http-proof.mjs
+  mounted:
+    if: github.actor == github.repository_owner
+    runs-on: windows-2025
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [html-transfer, cell-placement, formula-ui, semantic-camera, semantic-camera-notes, semantic-camera-quick, spatial-ack-recovery, writer-b-context]
+    steps:
+      - shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - shell: pwsh
+        working-directory: cep-qualification
+        run: |
+          node verify-event222-source.mjs
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - shell: pwsh
+        run: node cep-qualification/ues-mounted-proof.mjs ${{ matrix.case }}
+  light:
+    if: github.actor == github.repository_owner
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - shell: pwsh
+        working-directory: cep-qualification
+        run: |
+          node verify-event222-source.mjs
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - shell: pwsh
+        working-directory: cep-qualification
+        run: python ../ues-light-qualification.py

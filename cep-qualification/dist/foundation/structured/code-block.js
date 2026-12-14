@@ -5,6 +5,7 @@ const escape=value=>String(value??'').replace(/&/g,'&amp;').replace(/</g,'&lt;')
 const escapeAttribute=value=>escape(value).replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 export const editableCodeMarkup=(raw,markup)=>markup+(String(raw).endsWith('\n')?'<br data-caret-sentinel="true">':'');
 const nativeCodeDocuments=new WeakMap              ();
+const grammarWorkLimit=200000;
 const nativeCodeSyntax=(raw)=>String(raw).length>=16000&&typeof globalThis.document!=='undefined'&&!!(globalThis       ).CSS?.highlights&&typeof (globalThis       ).Highlight==='function'&&typeof (globalThis       ).StaticRange==='function';
 /** Dense editable code keeps a small DOM. Syntax is painted by the browser's
  * range-highlighting layer; canonical code, authored formats and rich copy keep
@@ -16,9 +17,8 @@ function publishNativeCodeSyntax(doc         ,state    ){
  const win    =doc.defaultView,combined=new Map            ();
  for(const record of state.roots.values())for(const [name,group] of record.groups){let target=combined.get(name);if(!target){target={...group,ranges:[]};combined.set(name,target);}for(const range of group.ranges)target.ranges.push(range);}
  for(const name of state.names)if(!combined.has(name))win.CSS.highlights.delete(name);
- const light={keyword:'#075ca8',string:'#805000',comment:'#426d46',number:'#6845a7',variable:'#9a3763',command:'#176d68',function:'#176d68',operator:'#865315',property:'#276773',punctuation:'#506276',boolean:'#6845a7',constant:'#6845a7','class-name':'#176d68',parameter:'#9a3763',builtin:'#176d68',delimiter:'#506276'};
  const rules=[];state.names=new Set(combined.keys());
- for(const [name,group] of combined){const highlight=new win.Highlight();for(const range of group.ranges)highlight.add(range);highlight.priority=group.authored?2:0;win.CSS.highlights.set(name,highlight);rules.push(`::highlight(${name}){color:${group.color}}`);if(!group.authored)rules.push(`html[data-theme="light"] ::highlight(${name}){color:${light[group.kind]||group.color}}`);}
+ for(const [name,group] of combined){const highlight=new win.Highlight();for(const range of group.ranges)highlight.add(range);highlight.priority=group.authored?2:0;win.CSS.highlights.set(name,highlight);rules.push(`::highlight(${name}){color:${group.color}}`);if(!group.authored)rules.push(`html[data-theme="light"] ::highlight(${name}){color:${CODE_SYNTAX_LIGHT_COLORS[group.kind]||group.color}}`);}
  const css=rules.join('\n');if(state.style.textContent!==css)state.style.textContent=css;
 }
 function nativeCodeBounds(element,record){
@@ -37,11 +37,14 @@ function projectNativeCodeSyntax(element,record){
  if(element.dataset.composing==='true'||record.nodes.some(row=>!row.node.isConnected)||element.textContent.length!==record.raw.length)return false;
  const bounds=nativeCodeBounds(element,record),signature=bounds.start+':'+bounds.end;if(signature===record.viewport)return false;record.viewport=signature;
  const doc=element.ownerDocument,nodes=record.nodes,groups=new Map            ();record.groups=groups;if(bounds.end<=bounds.start)return true;
- record.tokens??=syntaxTokens(record.raw,record.language).map(({kind,start,end})=>({kind,start,end}));
+ const windowStart=record.raw.length>grammarWorkLimit?Math.max(0,bounds.start-2048):0;
+ const windowEnd=record.raw.length>grammarWorkLimit?Math.min(record.raw.length,bounds.end+2048):record.raw.length;
+ const parseWindow=()=>syntaxTokens(record.raw.slice(windowStart,windowEnd),record.language).map(({kind,start,end})=>({kind,start:start+windowStart,end:end+windowStart}));
+ const tokens=record.raw.length>grammarWorkLimit?parseWindow():(record.tokens??=parseWindow());
  const point=offset=>{let low=0,high=nodes.length-1;while(low<high){const mid=(low+high)>>1;if(nodes[mid].end<offset)low=mid+1;else high=mid;}return {node:nodes[low].node,offset:Math.max(0,Math.min(offset-nodes[low].start,nodes[low].node.textContent.length))};};
  const add=(name,kind,color,start,end,authored=false)=>{start=Math.max(start,bounds.start);end=Math.min(end,bounds.end);if(end<=start)return;let group=groups.get(name);if(!group){group={kind,color,authored,ranges:[]};groups.set(name,group);}const first=point(start),last=point(end),range=new (doc.defaultView       ).StaticRange({startContainer:first.node,startOffset:first.offset,endContainer:last.node,endOffset:last.offset});group.ranges.push(range);};
  let pending    =null;const flush=()=>{if(pending)add('cep-code-'+pending.kind,pending.kind,CODE_SYNTAX_COLORS[pending.kind],pending.start,pending.end);pending=null;};
- for(const token of record.tokens){if(token.end<=bounds.start)continue;if(token.start>=bounds.end)break;if(!CODE_SYNTAX_COLORS[token.kind]){flush();continue;}if(pending?.kind===token.kind&&pending.end===token.start)pending.end=token.end;else{flush();pending={...token};}}flush();
+ for(const token of tokens){if(token.end<=bounds.start)continue;if(token.start>=bounds.end)break;if(!CODE_SYNTAX_COLORS[token.kind]){flush();continue;}if(pending?.kind===token.kind&&pending.end===token.start)pending.end=token.end;else{flush();pending={...token};}}flush();
  for(const annotation of record.annotations||[])if(annotation.kind==='color'){const color=safeAuthoredCodeColor(annotation.value);if(color)add('cep-code-authored-'+color.replace(/[^a-z0-9-]/gi,'-'),'authored',color,annotation.start,annotation.end,true);}
  return true;
 }
@@ -76,7 +79,9 @@ export function readEditableCodeText(element)       {
     }return text;
   };return read(element).replace(/\r\n?/g,'\n');
 }
-export const CODE_SYNTAX_COLORS=Object.freeze({keyword:'#78c7ff',string:'#d9bd78',comment:'#6f987a',number:'#b5a5ef',variable:'#f2a8c8',command:'#83d6cf',function:'#83d6cf',operator:'#e5b078',property:'#9bd6dd',punctuation:'#b9c6d6',boolean:'#b5a5ef',constant:'#b5a5ef','class-name':'#83d6cf',parameter:'#f2a8c8',builtin:'#83d6cf',delimiter:'#b9c6d6'});
+export const CODE_SYNTAX_COLORS=Object.freeze({identifier:'#a4b5ca',tag:'#f2a8c8',attribute:'#83d6cf',selector:'#e5b078',escape:'#f3aadc',keyword:'#78c7ff',string:'#d9bd78',comment:'#6f987a',number:'#b5a5ef',variable:'#f2a8c8',command:'#83d6cf',function:'#83d6cf',operator:'#e5b078',property:'#9bd6dd',punctuation:'#b9c6d6',boolean:'#b5a5ef',constant:'#b5a5ef','class-name':'#83d6cf',parameter:'#f2a8c8',builtin:'#83d6cf',delimiter:'#b9c6d6'});
+const CODE_SYNTAX_LIGHT_COLORS=Object.freeze({identifier:'#475569',tag:'#a32461',attribute:'#075c72',selector:'#7b4309',escape:'#8c3c71',keyword:'#075ca8',string:'#805000',comment:'#426d46',number:'#6845a7',variable:'#9a3763',command:'#176d68',function:'#176d68',operator:'#865315',property:'#276773',punctuation:'#506276',boolean:'#6845a7',constant:'#6845a7','class-name':'#176d68',parameter:'#9a3763',builtin:'#176d68',delimiter:'#506276'});
+const currentSyntaxColors=()=>globalThis.document?.documentElement?.dataset.theme==='light'?CODE_SYNTAX_LIGHT_COLORS:CODE_SYNTAX_COLORS;
 /** Decorate one live editable without replacing the host or losing a BIDI range. */
 export function refreshEditableCodeDecoration(element,block,preferences={}){
   if(!element||block?.type!=='code'||element.dataset.composing==='true')return false;
@@ -115,9 +120,9 @@ export function resolveCodeLanguageState(block                                  
   const raw=String(rawCode??block.codeText??block.html??'');
   const declared=String(block.language||'').trim();
   const explicit=block.languageMode==='DECLARED'||(block.languageMode==null&&!!declared);
-  if(explicit)return {confidence:'DECLARED',confidenceSource:'USER_DECLARED',mode:'DECLARED',resolved:normalizeCodeLanguage(declared,''),declared:normalizeCodeLanguage(declared,''),detected:null};
+  if(explicit)return {confidence:'DECLARED',confidenceSource:'USER_DECLARED',grammarAvailable:!!Prism.languages[normalizeCodeLanguage(declared,'')],mode:'DECLARED',resolved:normalizeCodeLanguage(declared,''),declared:normalizeCodeLanguage(declared,''),detected:null};
   const detected=inferCodeLanguage(raw),suggestion=suggestCodeLanguage(raw),ambiguous=detected==='text'&&suggestion.candidates.length>0;
-  return {mode:'AUTO',resolved:ambiguous?suggestion.candidates[0]:detected,declared:null,detected,confidence:ambiguous?'AMBIGUOUS_SUGGESTION':detected==='text'?'INSUFFICIENT_OR_MIXED':'UNAMBIGUOUS_RULE_MATCH',confidenceSource:ambiguous?suggestion.reason:detected==='text'?'AMBIGUOUS_OR_INSUFFICIENT_SYNTAX':'DETERMINISTIC_SYNTAX_RULE',candidates:suggestion.candidates};
+  return {mode:'AUTO',resolved:detected==='text'?'auto':detected,declared:null,detected,confidence:ambiguous?'AMBIGUOUS_SUGGESTION':detected==='text'?'INSUFFICIENT_OR_MIXED':'UNAMBIGUOUS_RULE_MATCH',confidenceSource:ambiguous?suggestion.reason:detected==='text'?'AMBIGUOUS_OR_INSUFFICIENT_SYNTAX':'DETERMINISTIC_SYNTAX_RULE',candidates:suggestion.candidates};
 }
 
 /** A valid bare assignment is compatible with several languages. Prefer Python
@@ -127,6 +132,8 @@ export function suggestCodeLanguage(raw){
  const assignment=/^[A-Za-z_]\w*\s*=\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[-+]?\d+(?:\.\d+)?|True|False|None)\s*(?:#[^\n]*)?$/;
  const name=code.match(/^([A-Za-z_]\w*)\s*=/)?.[1],reserved=new Set('False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield'.split(' '));
  if(assignment.test(code)&&name&&!reserved.has(name)&&!/^\s*(?:const|let|var)\s+\w/.test(code))return {candidates:['python',...(['var','let','const'].includes(name)?['ruby']:['javascript','ruby'])],reason:'BARE_ASSIGNMENT_COMPATIBLE_WITH_MULTIPLE_GRAMMARS'};
+ if(/^SELECT$/i.test(code))return {candidates:['sql'],reason:'QUERY_KEYWORD_WITHOUT_CLAUSE'};
+ if(/^print$/.test(code))return {candidates:['python','ruby','lua'],reason:'SHARED_BUILTIN'};
  return {candidates:[],reason:'NO_RELIABLE_SHORT_SYNTAX_SIGNAL'};
 }
 
@@ -212,6 +219,7 @@ export function authoredCodeAnnotations(annotations,length){
 export function renderStructuredCodeWithAnnotations(raw,language,preferences                          ={},annotations=[],range                                 =null){
   const text=String(raw??''),lang=normalizeCodeLanguage(language,text),tokens=preferences.codeSyntax==='off'||lang==='text'?[{kind:'plain',text,start:0,end:text.length}]:syntaxTokens(text,lang);
   const rangeStart=Math.max(0,Math.min(text.length,range?.start??0)),rangeEnd=Math.max(rangeStart,Math.min(text.length,range?.end??text.length));const points=new Set([0,text.length,rangeStart,rangeEnd]);for(const t of tokens){points.add(t.start);points.add(t.end)}for(const a of annotations||[]){points.add(Math.max(0,Math.min(text.length,a.start)));points.add(Math.max(0,Math.min(text.length,a.end)))}const cuts=[...points].sort((a,b)=>a-b);let html='';let tokenIndex=0;
+  const colors=currentSyntaxColors();
   const intervalRecords=(annotations||[]).map((annotation,index)=>({annotation,index,start:Math.max(0,Math.min(text.length,annotation?.start)),end:Math.max(0,Math.min(text.length,annotation?.end))})).filter(record=>Number.isFinite(record.start)&&Number.isFinite(record.end)&&record.end>record.start);
   const intervalByIndex=new Map(intervalRecords.map(record=>[record.index,record]));
   const starts=intervalRecords.slice().sort((left,right)=>left.start-right.start||left.index-right.index);
@@ -227,7 +235,7 @@ export function renderStructuredCodeWithAnnotations(raw,language,preferences    
     const part=text.slice(start,end),token=tokens[tokenIndex]?.start<=start&&tokens[tokenIndex]?.end>=end?tokens[tokenIndex]:{kind:'plain'};
     const fg=safeAuthoredCodeColor(latestAnnotation(colorHeap,end)?.value),bg=safeAuthoredCodeColor(latestAnnotation(highlightHeap,end)?.value);
     const cls=token.kind==='plain'?'':` class="syn syn-${token.kind}" data-render-only="syntax"`;
-    const style=[(fg||CODE_SYNTAX_COLORS[token.kind])?`color:${fg||CODE_SYNTAX_COLORS[token.kind]}`:'',bg?`background-color:${bg}`:'',latestAnnotation(formatHeaps.bold,end)?'font-weight:700':'',latestAnnotation(formatHeaps.italic,end)?'font-style:italic':'',latestAnnotation(formatHeaps.underline,end)||latestAnnotation(formatHeaps.strike,end)?`text-decoration:${[latestAnnotation(formatHeaps.underline,end)?'underline':'',latestAnnotation(formatHeaps.strike,end)?'line-through':''].filter(Boolean).join(' ')}`:''].filter(Boolean).join(';');
+    const style=[(fg||colors[token.kind])?`color:${fg||colors[token.kind]}`:'',bg?`background-color:${bg}`:'',latestAnnotation(formatHeaps.bold,end)?'font-weight:700':'',latestAnnotation(formatHeaps.italic,end)?'font-style:italic':'',latestAnnotation(formatHeaps.underline,end)||latestAnnotation(formatHeaps.strike,end)?`text-decoration:${[latestAnnotation(formatHeaps.underline,end)?'underline':'',latestAnnotation(formatHeaps.strike,end)?'line-through':''].filter(Boolean).join(' ')}`:''].filter(Boolean).join(';');
     html+=cls||style?`<span${cls}${style?` style="${escapeAttribute(style)}"${fg||bg?' data-authored-code-format="true"':''}`:''}>${escape(part)}</span>`:escape(part);
   }
   return html;
@@ -279,23 +287,61 @@ export function applyStructuredCodeViewPreferences(element,block,{preferences,ra
   mountStructuredCodeGutter(element,typeof rawCode==='function'?rawCode(block):block?.codeText??'',prefs);
   {const raw=String(typeof rawCode==='function'?rawCode(block):block?.codeText??''),language=resolveCodeLanguageState(block,raw);updateNativeCodeSyntax(element,raw,language.resolved,prefs,block.annotations||[]);}
   const bar=element.parentElement?.querySelector?.('.codebar');
-  if(bar){bar.dataset.copyControls=String(prefs.codeShowCopyControls!==false);const select=bar.querySelector('select');if(select){Object.assign(select.style,{background:'var(--bg2)',color:'var(--text)',border:'1px solid var(--line2)',borderRadius:'6px',padding:'4px 8px',font:'inherit',minHeight:'28px'});const language=resolveCodeLanguageState(block,typeof rawCode==='function'?rawCode(block):block.codeText);select.title=language.mode==='DECLARED'?'Manual language override / لغة محددة يدويًا':language.confidence==='AMBIGUOUS_SUGGESTION'?'AUTO suggestion: Python-compatible assignment; other grammars also fit. Choose a language to override. / اقتراح قابل للتغيير':language.resolved==='text'?'AUTO: insufficient or ambiguous syntax / صياغة غير كافية أو ملتبسة':'AUTO: unambiguous syntax rule; not a probability / مطابقة صياغة واضحة؛ ليست نسبة احتمال';}}
+  if(bar){bar.dataset.copyControls=String(prefs.codeShowCopyControls!==false);const select=bar.querySelector('select');if(select){Object.assign(select.style,{background:'var(--bg2)',color:'var(--text)',border:'1px solid var(--line2)',borderRadius:'6px',padding:'4px 8px',font:'inherit',minHeight:'28px'});const language=resolveCodeLanguageState(block,typeof rawCode==='function'?rawCode(block):block.codeText);select.title=language.mode==='DECLARED'?'Manual language override / لغة محددة يدويًا':language.confidence==='AMBIGUOUS_SUGGESTION'?'AUTO: multiple grammars fit. Choose a language to override. / اقتراح قابل للتغيير':language.resolved==='auto'?'AUTO: insufficient or ambiguous syntax / صياغة غير كافية أو ملتبسة':'AUTO: unambiguous syntax rule; not a probability / مطابقة صياغة واضحة؛ ليست نسبة احتمال';}}
   return true;
 }
 
-export function syntaxTokens(raw,lang){
-  const language=normalizeCodeLanguage(lang,raw),grammar=Prism.languages[language];
-  if(!grammar||language==='text'||raw.length>200000)return [{kind:'plain',text:raw,start:0,end:raw.length}];
-  const output=[];let offset=0;
-  const flatten=(tokens,inherited='plain')=>{for(const token of Array.isArray(tokens)?tokens:[tokens]){
-    if(typeof token==='string'){if(token){output.push({kind:inherited,text:token,start:offset,end:offset+token.length});offset+=token.length;}}
-    else{const aliases=Array.isArray(token.alias)?token.alias:[token.alias],kind=aliases.find(alias=>CODE_SYNTAX_COLORS[alias])||(token.type==='function-definition'?'function':token.type);flatten(token.content,kind);}
-  }};
-  flatten(Prism.tokenize(raw,grammar));return output;
-}
-export function renderStructuredCodeSyntax(raw,language,preferences                          ={}){language=normalizeCodeLanguage(language,raw);return preferences.codeSyntax==='off'||language==='text'?escape(raw):syntaxTokens(String(raw),language).map(token=>token.kind==='plain'?escape(token.text):`<span class="syn syn-${token.kind}" data-render-only="syntax">${escape(token.text)}</span>`).join('');}
 
-export function normalizeCodeLanguage(language,raw=''){const aliases={ts:'typescript',typescript:'typescript',json:'json',html:'markup',xml:'markup',svg:'markup',markup:'markup',css:'css',bash:'bash',shell:'bash',sh:'bash',ps1:'powershell',pwsh:'powershell',powershell:'powershell',js:'javascript',javascript:'javascript',py:'python',python:'python',sql:'sql',php:'php',text:'text',plain:'text',plaintext:'text'};const key=String(language||'').toLowerCase().trim();return !key||key==='auto'?inferCodeLanguage(raw):(aliases[key]||'text');}
+const syntaxAliases={asm:'asm',assembly:'asm','c++':'cpp','c#':'csharp',yml:'yaml',dockerfile:'docker',html:'markup',ps1:'powershell',pwsh:'powershell',plain:'text',plaintext:'text',text:'text'};
+const visibleGrammars=['javascript','typescript','python','powershell','sql','php','json','markup','css','bash','c','cpp','csharp','java','kotlin','go','rust','swift','ruby','yaml','toml','ini','docker','makefile','nasm','mermaid','diff','regex','http','markdown','lua','r','matlab','graphql','jsx','tsx','scss','less'];
+export function structuredCodeLanguages(declared=''){
+ const language=normalizeCodeLanguage(declared);
+ const available=['auto','text',...visibleGrammars.filter(name=>Object.hasOwn(Prism.languages,name))];
+ return available.includes(language)?available:[...available,language];
+}
+export function normalizeCodeLanguage(language,raw=''){
+ const key=String(language||'').toLowerCase().trim();
+ if(!key||key==='auto'){
+  const inferred=inferCodeLanguage(raw);
+  return inferred==='text'?'auto':inferred;
+ }
+ return Object.hasOwn(syntaxAliases,key)?syntaxAliases[key]:key;
+}
+const roleAliases={'function-definition':'function','method':'function','function-variable':'function','namespace':'class-name','type':'class-name','attr-name':'attribute','attr-value':'string','string-property':'property','key':'property','interpolation-punctuation':'punctuation','entity':'escape','symbol':'constant','important':'keyword','prolog':'comment'};
+const lexicalParts=/\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$)|\b(?:0x[0-9a-f]+|\d+(?:\.\d+)?)\b|[$_\p{L}][$_\p{L}\p{N}\p{M}]*|[=+*/<>!%&|^-]+|[.,;:(){}\[\]]/giu;
+
+export function syntaxTokens(raw,lang){
+ const language=normalizeCodeLanguage(lang,raw),grammar=Object.hasOwn(Prism.languages,language)?Prism.languages[language]:null;
+ if(language==='text')return [{kind:'plain',text:raw,start:0,end:raw.length}];
+ const output=[];let offset=0;
+ const push=(kind,text)=>{if(text){output.push({kind,text,start:offset,end:offset+text.length});offset+=text.length;}};
+ const lexical=text=>{
+  let end=0;
+  for(const match of text.matchAll(lexicalParts)){
+   push('plain',text.slice(end,match.index));
+   const value=match[0],kind=/^['"]/.test(value)?'string':/^\d/.test(value)?'number':/^\/[/*]/.test(value)?'comment':
+    /^[$_\p{L}]/u.test(value)?(/^(?:true|false|null|undefined)$/i.test(value)?'constant':/^\$/.test(value)?'variable':/^\s*\(/.test(text.slice(match.index+value.length,match.index+value.length+64))?'function':'identifier'):
+    /^[.,;:(){}\[\]]$/.test(value)?'punctuation':'operator';
+   push(kind,value);end=match.index+value.length;
+  }
+  push('plain',text.slice(end));
+ };
+ const flatten=(tokens,inherited='plain')=>{
+  for(const token of Array.isArray(tokens)?tokens:[tokens]){
+   if(typeof token==='string'){if(inherited==='plain')lexical(token);else push(inherited,token);continue;}
+   const aliases=Array.isArray(token.alias)?token.alias:[token.alias];
+   const kind=[token.type,...aliases].map(role=>roleAliases[role]||role).find(role=>Object.hasOwn(CODE_SYNTAX_COLORS,role));
+   flatten(token.content,kind||inherited);
+  }
+ };
+ if(grammar&&raw.length<=grammarWorkLimit)flatten(Prism.tokenize(raw,grammar));
+ else lexical(raw);
+ return output;
+}
+export function renderStructuredCodeSyntax(raw,language,preferences                          ={}){
+ language=normalizeCodeLanguage(language,raw);
+ return preferences.codeSyntax==='off'||language==='text'?escape(raw):syntaxTokens(String(raw),language).map(token=>token.kind==='plain'?escape(token.text):'<span class="syn syn-'+token.kind+'" data-render-only="syntax">'+escape(token.text)+'</span>').join('');
+}
 export function inferCodeLanguage(raw){
  const original=String(raw||'');
  if(/^\s*<\?(?:php\b|=)/i.test(original))return 'php';
@@ -304,12 +350,17 @@ export function inferCodeLanguage(raw){
  if(/^\uFEFF?#![^\r\n]*(?:\/(?:ba|z|k)?sh|env[ \t]+(?:ba|z|k)?sh)(?:\s|$)/.test(original))return 'bash';
  if(/^\s*[.#][\w-]+[\w\s.#:>\[\]=\"'-]*\s*\{[^}]*\b(?:color|display|background|padding|margin|font|border|width|height)\s*:/mi.test(original))return 'css';
  // Inspect code outside strings/comments, so SQL inside a JS string cannot win.
+ if(/^\s*#include\s*[<"]/.test(original))return 'c';
+ if(/^\s*(?:graph|flowchart|sequenceDiagram|classDiagram)(?:\s+(?:TD|LR|RL|TB|BT)|\s*$)/m.test(original))return 'mermaid';
  const text=original.replace(/(?:\/\*[\s\S]*?\*\/|\/\/[^\n]*|#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)/g,' ');
  if(/\b(?:interface\s+\w+|type\s+\w+\s*=)|\b(?:const|let)\s+\w+\s*:\s*(?:string|number|boolean|Record|Array)\b/.test(text))return 'typescript';
  if(/^(?:[.#][\w-]+|[a-z][\w-]*)[\w\s.#:>\[\]="'-]*\s*\{[^}]*\b(?:color|display|background|padding|margin|font|border|width|height)\s*:/mi.test(text))return 'css';
  if(/\b(?:sudo\s+|chmod\s+|systemctl\s+|export\s+\w+=)/.test(text))return 'bash';
  if(/\$(?:env:|[a-z_]\w*\s*=)/i.test(text))return 'powershell';
  const votes                       =[
+ ['rust',/\b(?:fn\s+\w+\s*\(|impl\s+\w+|let\s+mut\s+\w+)/.test(text)?3:0],
+ ['go',/^\s*package\s+\w+\s*$|\bfunc\s+\w+\(/m.test(text)?3:0],
+ ['java',/\b(?:public\s+(?:static\s+void\s+main|class)|System\.out\.)/.test(text)?3:0],
  ['powershell',/\b(?:Get|Set|New|Remove|Invoke|Import|Export|Test|Write|Start|Stop)-[A-Z][\w-]+\b|\bparam\s*\(/i.test(text)?3:0],
  ['python',/^\s*(?:(?:async\s+)?def\s+\w+\s*\(|(?:from\s+[\w.]+\s+)?import\s+\w|class\s+\w+[^\n]*:|(?:for|while|if|elif|else|try|except|with)\b[^\n]*:)/m.test(text)?3:0],
  ['sql',/\b(?:SELECT\b[\s\S]*?\bFROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|CREATE\s+TABLE)\b/i.test(text)?3:0],

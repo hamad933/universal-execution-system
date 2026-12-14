@@ -1,8 +1,9 @@
 import {W03ScenarioDomain} from '../../adapters/scenarios/domain.js';
 import {productText as T} from '../../foundation/global/preferences/language-policy.js';
 import {esc} from '../../foundation/workspace.js';
+import {mountContextualCompletion} from '../../foundation/global/contextual-completion.js';
 
-const catalogs=new WeakMap                                                                                             ();
+const catalogs=new WeakMap                                                                                                                                ();
 /** A view of existing provider state identities, never a second scenario registry. */
 export function mountScenarioCatalog(root            ,domain    ,refresh         ){
  if(!root||!domain.persistence)return;
@@ -13,16 +14,36 @@ export function mountScenarioCatalog(root            ,domain    ,refresh        
    const illustrative=row=>row.editability==='ILLUSTRATIVE_ONLY'||(!row.object_id&&/^cep-demo-v1-scenarios-\d+$/.test(row.state_id));
    current.illustrative=receipt.rows.filter(illustrative).length;
    const rows=receipt.rows.filter(row=>!illustrative(row)).map(row=>({stateId:row.state_id,id:row.object_id||row.state_id,title:row.title||row.object_id||row.state_id,revision:row.revision}));
-   current.rows=rows.filter(Boolean);current.loading=false;if(current.root?.isConnected)mountScenarioCatalog(current.root,domain,refresh);
-  }).catch(error=>{current.error=String(error.message);current.loading=false;if(current.root?.isConnected)mountScenarioCatalog(current.root,domain,refresh);});
+   current.rows=rows.filter(Boolean);current.loading=false;current.update?.();
+  }).catch(error=>{current.error=String(error.message);current.loading=false;current.update?.();});
  }
- catalog.root=root;root.querySelector('[data-scenario-catalog]')?.remove();
+ if(catalog.root===root&&root.querySelector('[data-scenario-catalog]')){catalog.update?.();return;}
+ catalog.dispose?.();catalog.root=root;root.querySelector('[data-scenario-catalog]')?.remove();
  const section=root.ownerDocument.createElement('section');section.dataset.scenarioCatalog='true';section.style.cssText='display:grid;gap:8px;padding:10px;border-bottom:1px solid var(--line)';
- section.innerHTML=`<label>${esc(T('السيناريوهات المخزنة','Stored scenarios'))}<select data-scenario-open style="width:100%;min-width:0"><option value="">${esc(catalog.loading?T('جارٍ التحميل…','Loading…'):T('فتح سيناريو','Open scenario'))}</option>${catalog.rows.map(row=>`<option value="${esc(row.stateId)}" ${row.stateId===domain.workingStateId?'selected':''}>${esc(row.title)}</option>`).join('')}</select></label><details><summary>${esc(T('سيناريو جديد','New scenario'))}</summary><form data-scenario-create><input name="title" required dir="auto" aria-label="${esc(T('العنوان','Title'))}" placeholder="${esc(T('العنوان','Title'))}" style="width:100%;box-sizing:border-box"><button type="submit" class="btn">${esc(T('إنشاء مسودة','Create draft'))}</button></form></details><output role="status">${esc(catalog.error||(catalog.illustrative?T('بعض الأمثلة التوضيحية متاحة للقراءة فقط.','Illustrative examples are read-only.'):''))}</output>`;
+ section.innerHTML=`<label>${esc(T('السيناريوهات المخزنة','Stored scenarios'))}<input type="search" data-scenario-open dir="auto" autocomplete="off" style="width:100%;min-width:0" placeholder="${esc(catalog.loading?T('جارٍ التحميل…','Loading…'):T('ابحث باسم السيناريو','Search by scenario name'))}"></label><details><summary>${esc(T('سيناريو جديد','New scenario'))}</summary><form data-scenario-create><input name="title" required dir="auto" aria-label="${esc(T('العنوان','Title'))}" placeholder="${esc(T('العنوان','Title'))}" style="width:100%;box-sizing:border-box"><button type="submit" class="btn">${esc(T('إنشاء مسودة','Create draft'))}</button></form></details><output role="status">${esc(catalog.error||(catalog.illustrative?T('بعض الأمثلة التوضيحية متاحة للقراءة فقط.','Illustrative examples are read-only.'):''))}</output>`;
  root.prepend(section);
  const navigate=stateId=>{const target=new URL(location.href);target.searchParams.set('surface','scenarios');target.searchParams.set('scenarioStateId',stateId);location.assign(target.href);};
  const foundation=()=>(globalThis       ).CEPFoundation;
- section.querySelector                   ('[data-scenario-open]').onchange=event=>{const id=(event.target                     ).value;if(id)void foundation()?.api.resolveUnsavedDeparture(()=>navigate(id));};
+ const search=section.querySelector                  ('[data-scenario-open]');
+ const completion=mountContextualCompletion(search,{inline:true,tabCycle:true,completeUnique:true,
+  candidates:query=>{
+   const q=query.trim().toLocaleLowerCase();
+   return catalog.rows.filter(row=>[row.title,row.id,row.stateId].some(value=>String(value).toLocaleLowerCase().includes(q))).slice(0,80)
+    .map(row=>({id:row.stateId,label:row.title,detail:row.id,record:row}));
+  },
+  select:choice=>{
+   if(section.isConnected&&catalog.rows.some(row=>row.stateId===choice.id&&row.revision===choice.record.revision)){
+    return foundation()?.api.resolveUnsavedDeparture(()=>navigate(choice.id));
+   }
+  }
+ });
+ catalog.dispose=completion.dispose;
+ catalog.update=()=>{
+  if(!section.isConnected)return;
+  search.placeholder=catalog.loading?T('جارٍ التحميل…','Loading…'):T('ابحث باسم السيناريو','Search by scenario name');
+  section.querySelector('output').textContent=catalog.error||(catalog.illustrative?T('بعض الأمثلة التوضيحية متاحة للقراءة فقط.','Illustrative examples are read-only.'):'');
+  if(section.ownerDocument.activeElement===search)completion.refresh();
+ };
  section.querySelector                 ('form').onsubmit=event=>{event.preventDefault();const form=event.currentTarget                   ,title=String(new FormData(form).get('title')||'').trim();if(!title)return;
   void foundation()?.api.resolveUnsavedDeparture(async()=>{
    const button=form.querySelector('button');button.disabled=true;

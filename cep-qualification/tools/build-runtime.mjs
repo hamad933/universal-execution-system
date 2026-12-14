@@ -86,6 +86,12 @@ export function buildRuntime({ sourceRoot = canonicalSource, destinationRoot = d
   for (const [source, output] of [['lib/marked.esm.js', 'marked.mjs'], ['LICENSE', 'LICENSE']]) {
     if (writeGeneratedFile(path.join(markdownVendor, output), fs.readFileSync(path.join(markdownPackage, source)))) copiedAssets += 1;
   }
+  const mathPackage = path.join(root, 'support', 'vendor', 'katex');
+  const mathVendor = path.join(destination, 'vendor', 'katex');
+  fs.mkdirSync(mathVendor, { recursive: true });
+  for (const [source, output] of [['katex.min.cjs', 'katex.min.mjs'], ['LICENSE', 'LICENSE']]) {
+    if (writeGeneratedFile(path.join(mathVendor, output), fs.readFileSync(path.join(mathPackage, source)))) copiedAssets += 1;
+  }
 
   return {
     pass: true,

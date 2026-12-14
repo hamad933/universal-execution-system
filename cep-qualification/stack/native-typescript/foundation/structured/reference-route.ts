@@ -3,12 +3,14 @@ import {libraryCatalogMember} from '../../adapters/library-working-source.js';
 import {projectReferenceReturnControls} from '../global/top-region.js';
 import {createLocalPersistenceClient} from '../../adapters/persistence/local-persistence-client.js';
 import {STRUCTURED_TREE_KERNEL} from '../structured.js';
-import {revealStructuredTablePath} from './table-row-window.js';
+import {revealStructuredTablePath,resolveStructuredTablePath} from './table-row-window.js';
+import {structuredLocalAnchorId,structuredQualifiedReference} from './sanitization-policy.js';
 /** Cross-surface extension of the existing Library reference-return service. */
 const key='cep.reference.origin.',ttl=30*60*1000;
 const foundation=()=> (window as any).CEPFoundation;
 const frame=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
 const validatedOrigins=new Set<string>();let lastEditing:any=null;
+let revealReferenceToggle:((root:HTMLElement,block:any)=>boolean)|null=null;
 function storedOrigin(token:string){
  try{const origin=JSON.parse(sessionStorage.getItem(key+token)||'null');if(!origin||origin.version!==2||!Number.isFinite(origin.createdAt)||Date.now()-origin.createdAt>ttl||Date.now()<origin.createdAt||new URL(origin.url).origin!==location.origin||!['library','learn'].includes(origin.surface)||!origin.documentId)return null;return {...origin,token};}catch{return null;}
 }
@@ -61,7 +63,8 @@ export async function navigateStructuredReference(href:string){
 function restoreDOMRange(origin:any,f:any){
  if(!origin.blockId)return !origin.range;
  const root=document.querySelector('#blockList');
- if(root)revealStructuredTablePath(root,f.structured.structurePath(origin.blockId,f.structured.transactionOwner.readonlySnapshot().blocks));
+ if(root)revealStructuredTablePath(root,f.structured.structurePath(origin.blockId,f.structured.transactionOwner.readonlySnapshot().blocks),
+   revealReferenceToggle?block=>revealReferenceToggle(root as HTMLElement,block):undefined);
  const block=root?.querySelector<HTMLElement>('[data-block-id="'+CSS.escape(origin.blockId)+'"]');
  if(!origin.range)return !!block;
  const editable=block?.querySelector<HTMLElement>('[data-editable-block],[data-structured-editable]');
@@ -124,7 +127,7 @@ async function openBlockReference(){
   if(root&&document.body.dataset.cepHydrated==='true'&&f?.structured?.identity?.().id===source){
    if(f.consumer==='learn'){
     const toggle=document.querySelector<HTMLButtonElement>('#learn-content-toggle[aria-expanded="false"]');
-    if(toggle){toggle.click();await frame();}
+    if(toggle){toggle.click();await frame();if(location.href!==url.href||f.structured.identity().id!==source)return;}
    }
    const path=STRUCTURED_TREE_KERNEL.pathFor(f.structured.transactionOwner.readonlySnapshot().blocks,blockId);
    if(!path.length){
@@ -140,17 +143,23 @@ async function openBlockReference(){
     url.searchParams.set('surface',resolved.surface);url.searchParams.set('sourceDocumentId',resolved.documentId);
     location.replace(url.href);return;
    }
-   revealStructuredTablePath(root,path);
    const selector='[data-block-id="'+CSS.escape(blockId)+'"]';
-   const target=root.querySelector<HTMLElement>(selector);
+   const mounted=root.querySelector<HTMLElement>(selector);
+   const resolved=mounted&&!mounted.closest('[hidden],[inert]')?null:resolveStructuredTablePath(root,path,
+     revealReferenceToggle?block=>revealReferenceToggle(root as HTMLElement,block):undefined);
+   const target=resolved&&'target' in resolved?resolved.target as HTMLElement:resolved?null:mounted;
    if(!target)throw Error('REFERENCE_BLOCK_NOT_VISIBLE');
-   target.scrollIntoView({block:'center',inline:'nearest'});
-   f.structured.selectBlocks([blockId]);
+   const addressedCell=path.at(-1)?.cell?path.at(-1):path.at(-2)?.cell?path.at(-2):null;
+   if(addressedCell&&target.matches('td,th'))root.dispatchEvent(new CustomEvent('structured-select-cell-scope',{
+    detail:{tableId:target.closest<HTMLElement>('[data-structured-table]')?.dataset.structuredTable,cellId:addressedCell.id}
+   }));
+   else f.structured.selectBlocks([blockId]);
    const current=target.isConnected?target:root.querySelector<HTMLElement>(selector);
    if(!current)throw Error('REFERENCE_BLOCK_NOT_VISIBLE');
    const own=(name:string)=>[...current.querySelectorAll<HTMLElement>(name)].find(element=>element.closest('[data-block-id]')===current);
    const focus=own('[data-editable-block]')||own('.structured-image img')||own('[data-block-handle]:not(:disabled)')||current;
-   if(focus.tabIndex<0)focus.tabIndex=-1;
+   if(focus.tabIndex<0&&!focus.hasAttribute('tabindex'))focus.tabIndex=-1;
+   current.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
    focus.focus({preventScroll:true});
    return;
   }
@@ -158,7 +167,8 @@ async function openBlockReference(){
  }
  throw Error('REFERENCE_DOCUMENT_NOT_READY');
 }
-export function mountStructuredReferenceRoutes(){
+export function mountStructuredReferenceRoutes({revealToggle=null}:{revealToggle?:(root:HTMLElement,block:any)=>boolean}={}){
+ revealReferenceToggle=revealToggle;
  let queued=false;const projected=new WeakMap<HTMLElement,string>();
  const project=()=>{
   queued=false;const f=foundation();if(!['learn','library'].includes(f?.consumer))return;
@@ -176,7 +186,28 @@ export function mountStructuredReferenceRoutes(){
  };
  const observer=new MutationObserver(()=>{if(!queued){queued=true;queueMicrotask(project);}}),pane=document.querySelector('#rightPane .pbody');if(pane)observer.observe(pane,{childList:true,subtree:true});
  document.addEventListener('selectionchange',()=>{const f=foundation(),root=document.querySelector('#blockList'),selection=getSelection();if(!root?.contains(selection?.anchorNode))return;const range=f?.structured?.selectionDescriptorFromDOM?.(selection,{surfaceRoot:root,includeCollapsed:true});if(range)lastEditing={documentId:f.structured.identity().id,range};});
- document.addEventListener('click',event=>{const link=(event.target as Element)?.closest<HTMLAnchorElement>('a[data-learn-reference]');if(!link||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();if(link.getAttribute('aria-disabled')==='true'){foundation()?.workspace.status(link.title||'REFERENCE_TARGET_UNAVAILABLE','error');return;}void navigateStructuredReference(link.href);});
+ document.addEventListener('click',event=>{
+  if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+  const link=(event.target as Element)?.closest<HTMLAnchorElement>('a[data-learn-reference],#blockList a[href]');
+  if(!link)return;
+  if(link.matches('[data-learn-reference]')){
+    event.preventDefault();
+    if(link.getAttribute('aria-disabled')==='true'){foundation()?.workspace.status(link.title||'REFERENCE_TARGET_UNAVAILABLE','error');return;}
+    void navigateStructuredReference(link.href);return;
+  }
+  const href=link.getAttribute('href');
+  if(structuredQualifiedReference(href)){
+    const route=new URL(link.href);
+    if(route.origin!==location.origin)return;
+    event.preventDefault();void navigateStructuredReference(route.href);return;
+  }
+  const blockId=structuredLocalAnchorId(href),f=foundation();
+  if(!blockId||!['library','learn'].includes(f?.consumer)||!f.structured?.identity().id)return;
+  const route=new URL(location.href);
+  route.searchParams.set('surface',f.consumer);route.searchParams.set('sourceDocumentId',f.structured.identity().id);
+  route.hash='block-'+encodeURIComponent(blockId);
+  event.preventDefault();void navigateStructuredReference(route.href);
+ });
  project();const token=new URL(location.href).searchParams.get('restoreReference');if(token)void restoreOrigin(token).catch(error=>foundation()?.workspace.status(String(error.message||error),'error'));
  const blockLink=()=>void openBlockReference().catch(error=>foundation()?.workspace.status(String(error.message||error),'error'));
  window.addEventListener('hashchange',blockLink);blockLink();

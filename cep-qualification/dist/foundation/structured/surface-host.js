@@ -283,6 +283,8 @@ export class StructuredSurfaceHost{
     const projection=this.project({fallbackDirection,includeHTML:false}),document=this.adapter.transactionOwner.readonlySnapshot(),blocks=new Map            ();
     this.adapter.treeKernel.walk(document.blocks,block=>blocks.set(block.id,block));
     root.dataset.structuredViewportPaint=projection.render.blockCount>=512?'auto':'full';
+    if(root.id==='blockList')root.toggleAttribute('data-structured-bootstrap-paint',
+      root.dataset.structuredViewportPaint==='auto'&&root.ownerDocument.body.dataset.cepHydrated!=='true');
     const result=this.presentationBridge.renderInto(root,projection.render,{interaction:projection.interaction,preferences,resolveBlock:id=>blocks.get(id),selection:this.adapter.selection});
     this._bindInteractionDOM(root);this._syncSelectionPresentation(root);
     return {...result,hostOwner:this.owner,projection};

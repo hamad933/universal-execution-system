@@ -1,10 +1,11 @@
-import {powerShellCaretInput,windowsControlKeyInput} from './powershell-caret-input.js';
+import {powerShellCaretInput,powerShellModeSubmitInput,windowsControlKeyInput} from './powershell-caret-input.js';
 import {writeTerminalSelection,terminalSelectionClipboard,terminalSelectionIdentity,terminalLineAnsi,colorTerminalInput,colorTerminalOutput} from './terminal-clipboard.js';
 import {NativeTerminalProjection} from './native-terminal-projection.js';
 import {productText as T} from '../global/preferences/language-policy.js';
 import {normalizeOperationalTerminalState,operationalStateData,operationalInputAvailability} from './presentation.js';
 import {TERMINAL_RENDERER_PORT_CONTRACT} from './terminal-renderer-port.js';
 import {TerminalTranscript} from './terminal-transcript.js';
+import {terminalModeIntent} from './session-router.js';
 
 const html=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let modulePromise=null;
@@ -12,6 +13,7 @@ function ensureCss(){if(globalThis.document&&!document.querySelector('link[data-
 async function module(){ensureCss();if(modulePromise)return modulePromise;return modulePromise=import(new URL('../../vendor/xterm/xterm.mjs',import.meta.url).href);}
 const rawBytes=session=>session?.rawOutputBase64?Uint8Array.from(atob(session.rawOutputBase64),character=>character.charCodeAt(0)):null;
 const generationOf=session=>Number(session?.outputGeneration??session?.restartCount??0);
+const bashBufferKey='\x1b[79;91~',bashSubmitKey='\x1b[79;95~';
 const terminalReadOnly=(provider,session,forced=false)=>forced||session?.recorded===true||normalizeOperationalTerminalState(provider,session).state==='read-only'||!!((provider.rawTerminal||provider.pty||provider.conpty)&&!operationalInputAvailability(provider,session).enabled);
 
 /** Match the real shell buffer's visible suffix, including hard wraps emitted by
@@ -71,7 +73,7 @@ export class XtermOperationalTerminalRenderer{
   selectionToken(id){const e=this.instances.get(id);return e?JSON.stringify([id,terminalSelectionIdentity(e.term)]):null;}
   async copySelection(id,{plainOnly=false,token=null}={}){const e=this.instances.get(id);if(!e||token!==null&&token!==this.selectionToken(id))throw Error('TERMINAL_SELECTION_CHANGED');const result=await writeTerminalSelection(e.term,{plainOnly});e.clipboardReceipt=result.plain?'COPIED':'NO_SELECTION';return result;}
   render({session,provider,presentationId,logicalPresentationId=presentationId,readOnly=false,prompt=null,identity=null}){const state=normalizeOperationalTerminalState(provider,session),inputReadOnly=terminalReadOnly(provider,session,readOnly);return `<div class="terminal-state"><span class="state-token" data-state="${html(operationalStateData(state.state))}" role="status" aria-live="polite">${html(state.label)}</span>${state.detail?`<span>${html(state.detail)}</span>`:''}</div><div class="terminal-output xterm-host" role="application" aria-label="${html(provider.label||provider.id||'Runtime')} terminal" aria-readonly="${inputReadOnly}" tabindex="0" dir="ltr" data-xterm-presentation="${html(logicalPresentationId)}" data-terminal-state="${html(state.state)}"></div>`;}
-  async mount({root,session,provider,providerRuntime=null,presentationId,logicalPresentationId=presentationId,readOnly=false,prompt=null,focus=false,routeInput,routeResize,onReturnSimulation=null}){
+  async mount({root,session,provider,providerRuntime=null,presentationId,logicalPresentationId=presentationId,readOnly=false,prompt=null,focus=false,routeInput,routeResize,onModeCommand=null,onCompleteCommand=null}){
     const streamKey=presentationId,renderKey=logicalPresentationId,savedPresentation=this.instances.has(renderKey)?null:this.readPresentationState(renderKey);
     this.requestedPresentations.set(renderKey,presentationId);
     if(!this.restoredPresentations.has(renderKey)){this.restoredPresentations.add(renderKey);for(const row of savedPresentation?.streams||[])if(typeof row.key==='string'&&Number.isSafeInteger(row.lastOutputCursor)&&row.lastOutputCursor>=0)this.streams.set(row.key,{...row,ownerKey:renderKey,streamSubscription:null,welcomeRendered:true,promptRendered:false});}
@@ -111,13 +113,14 @@ export class XtermOperationalTerminalRenderer{
       target.draw=draw;target.integrated=session.profile?.shellIntegration==='CEP_PSREADLINE_V1';
       target.disposables.push(term.parser.registerOscHandler(633,data=>{
         if(data.startsWith('CEP;output;')){target.outputSource=data.slice(11);return true;}
-        if(target.integrated&&data==='CEP;simulation'){target.onReturnSimulation?.();return true;}
         if(data==='CEP;prompt'){const source=this.streams.get(target.outputSource||target.presentationId);if(source)source.promptRow=term.buffer.active.cursorY;target.nativePrompt?.marker?.dispose?.();target.nativePrompt={marker:term.registerMarker(0),column:term.buffer.active.cursorX};target.nativePromptReady=true;return true;}
         if(data.startsWith('CEP;caret;')){try{target.nativeCaretReceipt=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(data.slice(10)),c=>c.charCodeAt(0))));target.nativeCaretSequence=(target.nativeCaretSequence||0)+1;target.nativeInputMap=nativeInputCellMap(term,target.nativeCaretReceipt.line);host.dataset.nativeCaretReceipt=JSON.stringify(target.nativeCaretReceipt);}catch{}return true;}return false;
       }));
       const nativeInput=()=>!!(target.provider.rawTerminal||target.provider.pty||target.provider.conpty);
       const currentSession=()=>target.providerRuntime?.session?.(target.sessionId);
-      const idleCopy=()=>term.hasSelection()&&(nativeInput()?target.integrated&&target.nativePromptReady===true&&!target.nativeProjection?.parsing:!!currentSession()&&currentSession().presentation?.state!=='running');
+      const idleCopy=()=>term.hasSelection()&&(nativeInput()?
+        (target.integrated||target.provider.runtimeTruth==='CONTAINER')&&target.nativePromptReady===true&&!target.nativeProjection?.parsing:
+        !!currentSession()&&currentSession().presentation?.state!=='running');
       const isCopyKey=event=>{const key=String(event.code||event.key||'').toLowerCase();return (event.ctrlKey||event.metaKey)&&!event.altKey&&!event.isComposing&&!target.composing&&(key==='keyc'||key==='c')&&(event.shiftKey||idleCopy());};
       target.clearLogicalPresentation=async(source=null)=>{
         // A native clear marker or acknowledged SIM clear addresses this one logical display.
@@ -135,6 +138,13 @@ export class XtermOperationalTerminalRenderer{
         this.captureTranscript(target);
       };
       const handleKey=event=>{
+        if(event.type==='keydown'&&event.key==='Tab'&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!target.composing&&!event.isComposing&&!target.readOnly&&!nativeInput()){
+          const id=target.presentationId,draft=this.buffers.get(presentationId)||'';
+          if(onCompleteCommand?.(id,draft,command=>{
+            if(target.presentationId!==id||this.buffers.get(presentationId)!==draft&&this.buffers.has(presentationId))return;
+            this.buffers.set(presentationId,command);target.cursor=Array.from(command).length;draw();
+          })){event.preventDefault();event.stopPropagation();return false;}
+        }
         if(event.type!=='keydown'||!(event.ctrlKey||event.metaKey)||event.altKey||event.getModifierState?.('AltGraph')||event.isComposing||target.composing)return true;
         const physical=String(event.code||'').match(/^Key([A-Z])$/)?.[1]?.toLowerCase();
         const key=physical||String(event.key).toLowerCase();
@@ -155,6 +165,7 @@ export class XtermOperationalTerminalRenderer{
           }
           if(target.readOnly){target.clipboardReceipt='READ_ONLY';return false;}
           if(nativeInput()){
+            target.nativeProjection?.finishPromptDraft(true);
             target.nativePromptReady=false;target.nativeProjection?.submitted();
             void dispatch(target.provider.conpty?windowsControlKeyInput('c'):'\x03',true,'keyboard-interrupt');return false;
           }
@@ -213,7 +224,66 @@ export class XtermOperationalTerminalRenderer{
       target.disposables.push(term.onBinary(data=>{if(inputWaiting()){defer('binary',data);return;}if(!target.readOnly&&(target.provider.rawTerminal||target.provider.pty||target.provider.conpty))void dispatch(data,true,'binary',null,true);}));
       const handleData=data=>{
         if(target.readOnly)return;
-        if(target.provider.rawTerminal||target.provider.pty||target.provider.conpty){if(/[\r\n\x03]/.test(data)){target.nativePromptReady=false;target.nativeProjection?.submitted();}void dispatch(data,true);return;}
+        if(target.provider.rawTerminal||target.provider.pty||target.provider.conpty){
+          const native=target.nativeProjection,session=currentSession(),bash=session?.profile?.shellIntegration==='CEP_BASH_READLINE_V1';
+          if(session?.profile?.shellIntegration==='CEP_POSIX_PROMPT_V1'&&native?.canComposePrompt()){
+            const draft=native.promptDraft??{line:'',cursor:0,pasted:false};
+            const text=String(data).replace(/^\x1b\[200~|\x1b\[201~$/g,'');
+            if(data==='\r'&&!target.pasting&&!target.composing){
+              const intent=!draft.pasted&&terminalModeIntent(draft.line,'container');
+              native.finishPromptDraft(!intent);
+              if(intent){
+                void Promise.resolve(target.onModeCommand?.({presentationId:target.presentationId,sessionId:session.id,
+                  epoch:session.epoch,sequence:native.promptSequence++,command:draft.line}))
+                  .catch(error=>term.writeln('\r\n'+String(error?.message||error)));
+              }else{
+                target.nativePromptReady=false;
+                void dispatch(draft.line+'\r',true,'posix-prompt');
+              }
+              return;
+            }
+            const points=[...new Intl.Segmenter().segment(draft.line)].map(part=>part.index);
+            const before=points.filter(point=>point<draft.cursor).at(-1)??0;
+            const after=points.find(point=>point>draft.cursor)??draft.line.length;
+            if(['\x1b[D','\x1b[C','\x1b[H','\x1b[F','\u007f','\b','\x1b[3~'].includes(data)){
+              const back=data==='\u007f'||data==='\b',del=data==='\x1b[3~';
+              const line=back?draft.line.slice(0,before)+draft.line.slice(draft.cursor):
+                del?draft.line.slice(0,draft.cursor)+draft.line.slice(after):draft.line;
+              const cursor=back||data==='\x1b[D'?before:data==='\x1b[C'?after:data==='\x1b[H'?0:data==='\x1b[F'?line.length:draft.cursor;
+              native.setPromptDraft({line,cursor,pasted:draft.pasted});
+              return;
+            }
+            if(/^[^\x00-\x1f\x7f]+$/u.test(text)&&draft.line.length+text.length<=8192){
+              native.setPromptDraft({line:draft.line.slice(0,draft.cursor)+text+draft.line.slice(draft.cursor),
+                cursor:draft.cursor+text.length,pasted:draft.pasted||target.pasting});
+              return;
+            }
+            // Native completion, history, continuation and arbitrary control
+            // sequences keep their own shell behavior. Commit the pending
+            // draft bytes to its real editor and wait for the next real PS1.
+            native.finishPromptDraft(true);target.nativePromptReady=false;
+            void dispatch(draft.line+data,true,'posix-native-passthrough');
+            return;
+          }
+          if(!bash&&!target.integrated&&session?.profile?.shellIntegration==='CEP_POSIX_PROMPT_V1'){
+            if(/[\r\n\x03]/.test(data)){target.nativePromptReady=false;native?.submitted();}
+            void dispatch(data,true);
+            return;
+          }
+          if(data==='\r'&&!target.pasting&&!target.composing){
+            const invocation=nextInputIntent();
+            if(native?.armModeSubmit(invocation)){
+              target.nativePromptReady=false;native.submitted({keepMode:true});
+              void dispatch(bash?bashSubmitKey:powerShellModeSubmitInput(),true,'keyboard-mode-submit',invocation);
+              return;
+            }
+          }
+          if(/[\r\n\x03]/.test(data)){target.nativePromptReady=false;native?.submitted();}
+          const canSample=bash&&native?.modeReady&&native.input&&term.buffer.active.type==='normal'&&term.modes.mouseTrackingMode==='none';
+          const editable=/^[^\x00-\x1f]+$/u.test(data)||/^(?:\t|\x1b\[(?:[A-DHFZ]|[13-8]~)|\x1b\[200~[\s\S]*\x1b\[201~)$/.test(data);
+          void dispatch(canSample&&editable&&!target.composing?data+bashBufferKey:data,true);
+          return;
+        }
         // xterm may bracket a native clipboard paste; these are transport markers, not CLI input.
         const pasted=target.pasting||data.includes('\x1b[200~')||data.length>1&&/[\r\n]/.test(data);data=data.replace(/\x1b\[20[01]~/g,'');
         let chars=Array.from(this.buffers.get(presentationId)||'');
@@ -248,33 +318,53 @@ export class XtermOperationalTerminalRenderer{
       controls.innerHTML=`<summary>${T('تحرير نص بالمؤشر','Compose input with pointer')}</summary><label>${target.provider.rawTerminal?T('نص يُرسل إلى إدخال الجلسة الأصلية','Text to send to native session input'):T('الأمر الحالي؛ لا يُرسل حتى تختار إرسال','Current command; sent only when you choose Send')}<textarea dir="ltr" rows="3" spellcheck="false" aria-label="${T('محرر أمر الطرفية','Terminal command editor')}"></textarea></label><button class="btn" type="button">${T('إرسال إلى الجلسة','Send to session')}</button>`;
       controls.style.cssText='padding:8px;border-block-start:1px solid var(--line);font-size:12px;max-height:180px;overflow:auto;';const field=controls.querySelector('textarea'),send=controls.querySelector('button');field.style.cssText='display:block;width:100%;box-sizing:border-box;min-height:60px;resize:vertical;white-space:pre;font:13px Consolas,monospace;background:var(--bg);color:var(--text);border:1px solid var(--line2);padding:8px';
       const sendStatus=document.createElement('output');sendStatus.setAttribute('role','status');controls.append(sendStatus);
-      field.addEventListener('input',()=>{target.composerDraft=field.value;target.composerSentCount=0;target.composerIntent=null;try{sessionStorage.setItem('cep.operational.composer:'+presentationId,field.value)}catch{}});try{field.value=sessionStorage.getItem('cep.operational.composer:'+presentationId)||''}catch{}
-      controls.addEventListener('toggle',()=>{if(controls.open){field.value=target.composerDraft??(field.value||this.buffers.get(presentationId)||'');field.focus();}});
+      const composeStates=new Map<string,{draft:string|null;sentCount:number;intent:string|null}>();
+      const composeState=(id:string)=>{
+        if(!composeStates.has(id)){
+          let draft=null;try{draft=sessionStorage.getItem('cep.operational.composer:'+id);}catch{}
+          composeStates.set(id,{draft,sentCount:0,intent:null});
+        }
+        return composeStates.get(id);
+      };
+      target.syncComposer=()=>{
+        field.value=composeState(target.presentationId).draft??(target.provider.rawTerminal?'':this.buffers.get(target.presentationId)||'');
+        host.dataset.composerReceipt='';
+      };
+      field.addEventListener('input',()=>{
+        const id=target.presentationId,state=composeState(id);
+        state.draft=field.value;state.sentCount=0;state.intent=null;
+        try{sessionStorage.setItem('cep.operational.composer:'+id,field.value);}catch{}
+      });
+      target.syncComposer();
+      controls.addEventListener('toggle',()=>{if(controls.open){target.syncComposer();field.focus();}});
       send.onclick=async()=>{
         if(target.readOnly||send.disabled)return;
         send.disabled=true;field.readOnly=true;controls.setAttribute('aria-busy','true');
-        const intent=target.composerIntent??=nextInputIntent();
+        const submittingId=target.presentationId,composer=composeState(submittingId);
+        const intent=composer.intent??=nextInputIntent();
         const value=field.value.replace(/\r\n?/g,'\n');
         sendStatus.textContent=T('بانتظار إقرار الجلسة','Waiting for session acknowledgment');
         host.dataset.composerReceipt='PENDING';
         try{
           if(target.provider.rawTerminal||target.provider.pty||target.provider.conpty){
+            target.nativePromptReady=false;
+            target.nativeProjection?.submitted();
             const receipt=await dispatch(value.replace(/\n/g,'\r')+'\r',true,'composer',intent);
             if(receipt?.ok!==true)throw Error(receipt?.code||'INPUT_ACKNOWLEDGMENT_REQUIRED');
-            target.nativePromptReady=false;
           }else{
             this.buffers.set(presentationId,'');target.cursor=0;
             const commands=value.split('\n').filter(command=>command.trim());
-            for(let i=target.composerSentCount||0;i<commands.length;i++){
+            for(let i=composer.sentCount;i<commands.length;i++){
               term.write('\r\n'+colorTerminalInput(commands[i])+'\r\n');
               const receipt=await dispatch(commands[i],false,'composer',intent+':'+i);
               if(receipt?.ok!==true)throw Error(receipt?.code||'INPUT_ACKNOWLEDGMENT_REQUIRED');
-              target.composerSentCount=i+1;
+              composer.sentCount=i+1;
             }
           }
-          if(target.composerIntent===intent){
-            field.value='';target.composerDraft='';target.composerSentCount=0;target.composerIntent=null;
-            try{sessionStorage.removeItem('cep.operational.composer:'+presentationId)}catch{}
+          if(composer.intent===intent){
+            if(target.presentationId===submittingId)field.value='';
+            composer.draft='';composer.sentCount=0;composer.intent=null;
+            try{sessionStorage.removeItem('cep.operational.composer:'+submittingId)}catch{}
           }
           sendStatus.textContent=T('تم تسليم الإدخال للجلسة','Input acknowledged by session');
           host.dataset.composerReceipt='ACKNOWLEDGED';
@@ -288,36 +378,58 @@ export class XtermOperationalTerminalRenderer{
       host.after(controls);target.disposables.push({dispose:()=>controls.remove()});
       host.addEventListener('pointerup',async event=>{if(event.button!==0||target.readOnly||term.hasSelection()||target.composing)return;const screen=term.element?.querySelector('.xterm-screen'),rect=screen?.getBoundingClientRect();if(!rect)return;const row=Math.floor((event.clientY-rect.top)/(rect.height/term.rows)),column=Math.floor((event.clientX-rect.left)/(rect.width/term.cols));
         if(target.provider.rawTerminal||target.provider.pty||target.provider.conpty){
-          if(!target.integrated||!target.nativePromptReady||term.buffer.active.type!=='normal'||term.modes.mouseTrackingMode!=='none'||row<0||row>=term.rows)return;
-          const sequence=target.nativeCaretSequence||0,query=await dispatch(powerShellCaretInput(),true,'pointer-buffer-query');if(query?.ok!==true)return;
+          const bash=currentSession()?.profile?.shellIntegration==='CEP_BASH_READLINE_V1';
+          if(!target.integrated&&!bash||!target.nativePromptReady||term.buffer.active.type!=='normal'||target.nativeProjection?.parser.modes.mouseTrackingMode!=='none'||row<0||row>=term.rows)return;
+          const sequence=target.nativeCaretSequence||0,query=await dispatch(bash?bashBufferKey:powerShellCaretInput(),true,'pointer-buffer-query');if(query?.ok!==true)return;
           const deadline=performance.now()+1200;while((target.nativeCaretSequence||0)<=sequence&&performance.now()<deadline)await new Promise(resolve=>setTimeout(resolve,15));
           if((target.nativeCaretSequence||0)<=sequence||!target.nativePromptReady||target.composing||target.readOnly||term.hasSelection()||term.modes.mouseTrackingMode!=='none')return;
           const map=nativeInputCellMap(term,target.nativeCaretReceipt.line);target.nativeInputMap=map;if(!map)return;
           const candidates=map.cells.filter(cell=>cell.row===row),first=candidates[0],last=candidates.at(-1);if(!first||column<first.column)return;
           const cell=candidates.find(cell=>column>=cell.column&&column<cell.column+Math.max(1,cell.width));
           if(!cell&&column<last.column)return;const offset=cell?.offset??(row===map.cells.at(-1).row?map.text.length:null);if(offset===null)return;
-          void dispatch(powerShellCaretInput(offset),true,'pointer-caret');return;
+          const key=bash?Array.from(String(Array.from(map.text.slice(0,offset)).length),digit=>'\x1b'+digit).join('')+'\x1b[79;93~':powerShellCaretInput(offset);
+          void dispatch(key,true,'pointer-caret');return;
         }
         const cursor=term.buffer.active.cursorY;if(row!==cursor)return;const length=Array.from(this.buffers.get(presentationId)||'').length;target.cursor=Math.max(0,Math.min(length,column-Array.from(target.prompt.replace(/\x1b\[[0-9;]*m/g,'')).length));draw();});
       host.addEventListener('compositionstart',()=>target.composing=true,true);host.addEventListener('compositionend',()=>target.composing=false,true);
-      target.disposables.push(term.onResize(size=>{for(const native of target.nativeSources?.values()||[])native.resize(size.cols,size.rows);return target.routeResize?.({presentationId:target.presentationId,cols:size.cols,rows:size.rows});}));
+      target.disposables.push(term.onResize(size=>{
+        target.nativeProjection?.resize(size.cols,size.rows);
+        return target.routeResize?.({presentationId:target.presentationId,cols:size.cols,rows:size.rows});
+      }));
       const copy=(event:ClipboardEvent)=>{if(!term.hasSelection()||!event.clipboardData)return;const payload=terminalSelectionClipboard(term);event.preventDefault();event.stopPropagation();event.clipboardData.setData('text/plain',payload.plain);event.clipboardData.setData('text/html',payload.html);target.clipboardReceipt='COPIED';};term.element.addEventListener('copy',copy,true);target.disposables.push({dispose:()=>term.element?.removeEventListener('copy',copy,true)});
       target.disposables.push(term.onWriteParsed(()=>target.writeGeneration=(target.writeGeneration||0)+1));
     };
     if(!entry||!entry.term.element?.isConnected){
       if(entry){this.captureTranscript(entry);clearTimeout(entry.archiveTimer);for(const disposable of entry.disposables)disposable.dispose?.();entry.term.dispose();this.instances.delete(renderKey)}
       const term=new Terminal({convertEol:!(provider.rawTerminal||provider.pty||provider.conpty),cursorBlink:true,scrollback:5000,allowProposedApi:false,disableStdin:inputReadOnly,screenReaderMode:true,fontFamily:'Cascadia Code, Consolas, monospace',fontSize:this.fontSize,theme:{background:'#071521',foreground:'#d5e6f2',cursor:'#60d5ed',selectionBackground:'#335d78',black:'#102331',red:'#f08080',green:'#83caa2',yellow:'#e5bf79',blue:'#88b9ed',magenta:'#bda1e3',cyan:'#72cbe5',white:'#e3edf5'}});term.open(host);
-      entry={term,host,presentationId,mounting:true,storageKey:renderKey,integrated:session.profile?.shellIntegration==='CEP_PSREADLINE_V1',disposables:[],lastOutputBytes:0,lastOutputCursor:0,lastLineCount:0,generation:generationOf(reconciledSession),readOnly:inputReadOnly,forcedReadOnly:readOnly,provider,routeInput,routeResize,onReturnSimulation,providerRuntime,sessionId:session.id,prompt:String(prompt||''),timings:[],streamSubscription:null,nativeCheckpointStates:{...savedPresentation?.transcript?.nativeStates}};
+      entry={term,host,presentationId,mounting:true,storageKey:renderKey,integrated:session.profile?.shellIntegration==='CEP_PSREADLINE_V1',disposables:[],lastOutputBytes:0,lastOutputCursor:0,lastLineCount:0,generation:generationOf(reconciledSession),readOnly:inputReadOnly,forcedReadOnly:readOnly,provider,routeInput,routeResize,onModeCommand,providerRuntime,sessionId:session.id,prompt:String(prompt||''),timings:[],streamSubscription:null,nativeCheckpointStates:{...savedPresentation?.transcript?.nativeStates}};
       this.instances.set(renderKey,entry);bindInput(term,entry);if(Array.isArray(savedPresentation?.transcript?.lines)&&savedPresentation.transcript.lines.length<=5000&&savedPresentation.transcript.lines.every(line=>typeof line==='string'&&line.length<=20000)){entry.transcript=savedPresentation.transcript;const lines=Array.isArray(entry.transcript.ansiLines)&&entry.transcript.ansiLines.length===entry.transcript.lines.length?entry.transcript.ansiLines:entry.transcript.lines;term.write(lines.map((line,i)=>(i&&!entry.transcript.wrapped?.[i]?'\r\n':'')+line).join('')+'\r\n');}
       entry.transcriptHistory=new TerminalTranscript(term,renderKey);
       entry.disposables.push(entry.transcriptHistory);
-    }else{entry.host=host;const switched=entry.presentationId!==presentationId;entry.presentationId=presentationId;entry.integrated=session.profile?.shellIntegration==='CEP_PSREADLINE_V1';entry.sessionId=session.id;entry.term.options.convertEol=!(provider.rawTerminal||provider.pty||provider.conpty);if(switched){entry.readOnly=true;await entry.nativeProjection?.suspend();this.scheduleTranscript(entry);stream.promptRendered=false;}entry.readOnly=inputReadOnly;entry.forcedReadOnly=readOnly;entry.provider=provider;entry.providerRuntime=providerRuntime;entry.prompt=String(prompt||'');entry.routeInput=routeInput;entry.routeResize=routeResize;entry.onReturnSimulation=onReturnSimulation;entry.term.options.disableStdin=inputReadOnly;host.setAttribute('aria-readonly',String(inputReadOnly));}
+    }else{entry.host=host;const switched=entry.presentationId!==presentationId;entry.presentationId=presentationId;entry.integrated=session.profile?.shellIntegration==='CEP_PSREADLINE_V1';entry.sessionId=session.id;entry.term.options.convertEol=!(provider.rawTerminal||provider.pty||provider.conpty);if(switched){entry.readOnly=true;await entry.nativeProjection?.suspend();this.scheduleTranscript(entry);stream.promptRendered=false;}entry.readOnly=inputReadOnly;entry.forcedReadOnly=readOnly;entry.provider=provider;entry.providerRuntime=providerRuntime;entry.prompt=String(prompt||'');entry.routeInput=routeInput;entry.routeResize=routeResize;entry.onModeCommand=onModeCommand;entry.term.options.disableStdin=inputReadOnly;if(switched)entry.syncComposer?.();host.setAttribute('aria-readonly',String(inputReadOnly));}
     entry.transcriptHistory?.attach(host);
     if(provider.rawTerminal||provider.pty||provider.conpty){
       entry.nativeSources??=new Map();let native=entry.nativeSources.get(streamKey);
-      if(!native){native=new NativeTerminalProjection(Terminal,entry.term,{onInput:data=>{void routeInput({presentationId,rawInput:data,rawStream:true,inputOrigin:'native-terminal-response'});},onBackground:()=>{if(!entry.provider.rawTerminal&&!entry.provider.pty&&!entry.provider.conpty)entry.draw?.();},onClear:async source=>{try{await entry.clearLogicalPresentation(source);if(!entry.provider.rawTerminal&&!entry.provider.pty&&!entry.provider.conpty)entry.draw?.();}catch(error){entry.clipboardReceipt='TRANSCRIPT_CLEAR_FAILED';entry.term.writeln('\r\n'+String(error.message||error));}},onOsc:data=>{
+      if(!native){native=new NativeTerminalProjection(Terminal,entry.term,{modeKey:session.profile?.modeKey,onMode:({line,sequence})=>{
+        queueMicrotask(()=>{
+          if(entry.presentationId!==streamKey||this.requestedPresentations.get(renderKey)!==streamKey||entry.readOnly)return;
+          void Promise.resolve(entry.onModeCommand?.({presentationId:streamKey,sessionId:session.id,epoch:session.epoch,sequence,command:line})).catch(error=>{
+            if(entry.presentationId===streamKey)entry.term.writeln('\r\n'+String(error?.message||error));
+          });
+        });
+      },onReadline:receipt=>{
+        if(entry.presentationId!==streamKey)return;
+        entry.nativeCaretReceipt=receipt;entry.nativeCaretSequence=(entry.nativeCaretSequence||0)+1;
+        entry.host.dataset.nativeCaretReceipt=JSON.stringify(receipt);
+      },onInput:data=>{void routeInput({presentationId,rawInput:data,rawStream:true,inputOrigin:'native-terminal-response'});},onBackground:(text,source)=>{
+        const name=provider.runtimeTruth==='CONTAINER'?String(session.containerBinding?.target?.name||'').replace(/[\x00-\x1f\x7f]/g,''):'';
+        const caption=provider.runtimeTruth==='CONTAINER'?'Container '+name:'PowerShell';
+        const attributed='\x1b[36m['+caption+']\x1b[0m\r\n'+text;
+        if(entry.nativeProjection?.active&&entry.nativeProjection!==source)void entry.nativeProjection.appendExternal(attributed);
+        else{entry.term.write('\r\x1b[2K'+attributed+'\r\n');if(!entry.provider.rawTerminal&&!entry.provider.pty&&!entry.provider.conpty)entry.draw?.();}
+        return true;
+      },onClear:async source=>{try{await entry.clearLogicalPresentation(source);if(!entry.provider.rawTerminal&&!entry.provider.pty&&!entry.provider.conpty)entry.draw?.();}catch(error){entry.clipboardReceipt='TRANSCRIPT_CLEAR_FAILED';entry.term.writeln('\r\n'+String(error.message||error));}},onOsc:data=>{
         if(data==='CEP;prompt'&&entry.presentationId===streamKey)entry.nativePromptReady=true;
-        if(data==='CEP;simulation'&&!native.restoring&&entry.presentationId===streamKey)entry.onReturnSimulation?.();
         if(data.startsWith('CEP;caret;')){try{entry.nativeCaretReceipt=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(data.slice(10)),c=>c.charCodeAt(0))));entry.nativeCaretSequence=(entry.nativeCaretSequence||0)+1;entry.host.dataset.nativeCaretReceipt=JSON.stringify(entry.nativeCaretReceipt);}catch{}}
       }});entry.nativeSources.set(streamKey,native);entry.disposables.push({dispose:()=>native.dispose()});const checkpoint=entry.nativeCheckpointStates?.[streamKey];if(checkpoint?.sourceEpoch===session.epoch){await native.restore(checkpoint.state);delete entry.nativeCheckpointStates[streamKey];stream.lastOutputCursor=checkpoint.state.parsedCursor;native.resize(entry.term.cols,entry.term.rows);}else{
         // A cold attachment has no local VT screen checkpoint. Synchronize
@@ -332,6 +444,10 @@ export class XtermOperationalTerminalRenderer{
       const generation=generationOf(reconciledSession);if(generation!==stream.generation){entry.term.write('\r\n[provider output generation changed]\r\n');stream.lastOutputBytes=0;stream.lastOutputCursor=0;stream.generation=generation}
       const raw=rawBytes(reconciledSession),reconciledCursor=Number(reconciledSession?.outputCursor??raw?.length??stream.lastOutputCursor);if(raw&&reconciledCursor>stream.lastOutputCursor){await entry.nativeProjection.feed(raw.slice(Math.max(0,raw.length-(reconciledCursor-stream.lastOutputCursor))),{cursor:reconciledCursor});stream.lastOutputBytes=raw.length;this.scheduleTranscript(entry);}
       stream.lastOutputCursor=Math.max(stream.lastOutputCursor||0,reconciledCursor);
+      if(entry.nativeProjection.parser.cols!==entry.term.cols||entry.nativeProjection.parser.rows!==entry.term.rows){
+        const result=await routeResize?.({presentationId,cols:entry.term.cols,rows:entry.term.rows});
+        if(result?.ok===true)entry.nativeProjection.resize(entry.term.cols,entry.term.rows);
+      }
       entry.nativePromptReady=!!entry.nativeProjection.input;await entry.nativeProjection.activate();buffering=false;
       for(const event of buffered){if(Number.isFinite(Number(event?.generation))&&Number(event.generation)<stream.generation)continue;if(event?.type==='output'&&Number.isFinite(Number(event.cursor))&&Number(event.cursor)<=reconciledCursor)continue;applyStreamEvent(event)}
       if(providerRuntime?.subscribe&&!stream.streamSubscription){stream.streamSubscription=providerRuntime.subscribe(session.id,applyStreamEvent);entry.disposables.push(stream.streamSubscription)}
@@ -349,5 +465,11 @@ export class XtermOperationalTerminalRenderer{
     if(focus)queueMicrotask(()=>entry.term.focus());
   }
   setFontSize(value){this.fontSize=Math.max(10,Math.min(24,Number(value)||13));for(const entry of this.instances.values()){entry.term.options.fontSize=this.fontSize;requestAnimationFrame(()=>entry.fit?.());}return this.fontSize;}
+  async clearPresentation(id){
+    const entry=this.instances.get(id);
+    if(!entry?.clearLogicalPresentation)throw Error('TERMINAL_PRESENTATION_UNAVAILABLE');
+    await entry.clearLogicalPresentation();
+    entry.term.focus();
+  }
   dispose(presentationId?:string){if(presentationId===undefined){globalThis.window?.removeEventListener('pagehide',this.onPageHide);for(const id of [...this.instances.keys()])this.dispose(id);return;}const entry=this.instances.get(presentationId);if(entry){this.captureTranscript(entry);clearTimeout(entry.archiveTimer);for(const disposable of entry.disposables)disposable.dispose?.();entry.term.dispose();this.instances.delete(presentationId);this.buffers.delete(presentationId)}this.requestedPresentations.delete(presentationId);this.mountGenerations.delete(presentationId)}
 }

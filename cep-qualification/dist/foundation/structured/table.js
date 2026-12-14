@@ -62,6 +62,8 @@ export const tableFormulaOperations=['sum','average','min','max','count']       
 
 
 
+
+
 const addressKey=(rowId       ,columnId       )=>JSON.stringify([rowId,columnId]);
 const color=/^#[0-9a-f]{6}$/i;
 const validColor=(value        )                =>typeof value==='string'&&color.test(value);

@@ -320,6 +320,21 @@ export class CepSqlitePersistenceProvider{
     FROM structured_documents d LEFT JOIN structured_revisions r ON r.document_id=d.document_id AND r.revision_id=d.current_revision_id
     LEFT JOIN structured_document_catalog c ON c.document_id=d.document_id
     WHERE d.current_revision_id IS NOT NULL ORDER BY d.document_id`).all().map(row=>({...row,provenance:JSON.parse(String(row.provenance_json))}));}
+  documentChoices({kind,query='',exclude='',limit=30}={}){
+    if(!['library','learn'].includes(kind)||typeof query!=='string'||query.length>240||typeof exclude!=='string'||exclude.length>512){
+      throw Error('DOCUMENT_CHOICE_SCOPE_INVALID');
+    }
+    const needle=query.trim().toLowerCase(),size=Math.max(1,Math.min(80,Math.trunc(Number(limit)||30)));
+    const rows=this.connection.prepare(`
+      SELECT d.document_id AS id,d.current_revision_id AS revision,c.title,d.source_kind AS kind
+      FROM structured_documents d
+      JOIN structured_document_catalog c ON c.document_id=d.document_id AND c.revision_id=d.current_revision_id
+      JOIN structured_revisions r ON r.document_id=d.document_id AND r.revision_id=d.current_revision_id
+      WHERE d.source_kind=? AND d.document_id<>? AND (?='' OR instr(lower(d.document_id),?)>0 OR instr(lower(c.title),?)>0)
+      ORDER BY (lower(d.document_id)=?) DESC,(lower(c.title)=?) DESC,c.title COLLATE NOCASE,d.document_id LIMIT ?`
+    ).all(kind,exclude,needle,needle,needle,needle,needle,size+1);
+    return {ok:true,rows:rows.slice(0,size),more:rows.length>size};
+  }
   tableCounts(){const names=['structured_documents','structured_revisions','structured_working_drafts','structured_recovery_points','import_staging','structured_save_requests','structured_fts'];return Object.fromEntries(names.map(name=>[name,Number(this.connection.prepare(`SELECT count(*) AS n FROM ${name}`).get()?.n??0)]))}
   migrationHistory(){return this.connection.prepare('SELECT version,name,checksum,applied_at FROM schema_migrations ORDER BY version').all()}
   committedTruthFingerprint(){const rows=this.connection.prepare('SELECT d.document_id,d.current_revision_id,d.provenance_json,d.source_kind,r.content_sha256,r.content_json FROM structured_documents d LEFT JOIN structured_revisions r ON r.document_id=d.document_id AND r.revision_id=d.current_revision_id WHERE d.current_revision_id IS NOT NULL ORDER BY d.document_id').all();return sha256(canonicalJson(rows.map(row=>{

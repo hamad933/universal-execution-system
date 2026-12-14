@@ -1,18 +1,20 @@
-import type {marked as buildMarked} from 'marked';
+import type {Marked as BuildMarked} from 'marked';
+import {createStructuredMarkdownParser} from './markdown-content.js';
 import {readStructuredHTML} from './table-clipboard.js';
 import {inlineText} from './inline-position.js';
 import {readEditableCodeText} from './code-block.js';
+import {resolveStructuredShorthand} from './shorthand.js';
 
 const browserMarkedPath='../../vendor/marked/marked.mjs';
 
 export async function readMarkdownClipboard(text:string,doc:Document,sanitize:(html:string)=>string){
-  const {marked}:{marked:typeof buildMarked}=await import(browserMarkedPath);
-  const html=marked.parse(text.replace(/^\uFEFF/,''),{gfm:true,breaks:false,async:false});
+  const {Marked}:{Marked:typeof BuildMarked}=await import(browserMarkedPath);
+  const html=createStructuredMarkdownParser(Marked).parse(text.replace(/^\uFEFF/,''),{async:false});
   return readStructuredHTML(html,doc,sanitize,{explicit:true});
 }
 
 // A cheap admission prefilter only. Marked's actual tokens decide whether text is Markdown.
-export function potentialClipboardMarkdown(text){return /[#*_~`\[\]<>|]|(?:^|\n)\s*(?:[-+]|\d+[.)])\s|(?:^|\n)\s*[-=]{3,}\s*(?:\n|$)| {2}\n/.test(text);}
+export function potentialClipboardMarkdown(text){return /\$|\\\(|[#*_~`\[\]<>|]|(?:^|\n)\s*(?:[-+]|\d+[.)])\s|(?:^|\n)\s*[-=]{3,}\s*(?:\n|$)| {2}\n/.test(text);}
 export function clipboardHTMLIsSourceWrapper(html:string,text:string,doc:Document){
  if(!html)return true;const template=doc.createElement('template');template.innerHTML=html;
  for(const el of template.content.querySelectorAll<HTMLElement>('*')){if(!['DIV','P','SPAN','BR','PRE'].includes(el.tagName))return false;
@@ -21,12 +23,13 @@ export function clipboardHTMLIsSourceWrapper(html:string,text:string,doc:Documen
  return readEditableCodeText(template.content)===text.replace(/\r\n?/g,'\n');
 }
 export async function readAutomaticMarkdownClipboard(text,doc,sanitize,{force=false}={}){
- const {marked}=await import(browserMarkedPath),source=text.replace(/^\uFEFF/,'');
- const tokens=marked.lexer(source,{gfm:true,breaks:false});let semantic=false,unresolvedImage=false;
- marked.walkTokens(tokens,token=>{const raw=String(token.raw||'');if(['heading','table','list','blockquote','hr','strong','em','del','codespan','br'].includes(token.type)||token.type==='code'&&/^\s*(?:`{3,}|~{3,})/.test(raw)||token.type==='link'&&/^\[/.test(raw))semantic=true;if(token.type==='image')unresolvedImage=true;});
+ const {Marked}=await import(browserMarkedPath),source=text.replace(/^\uFEFF/,''),parser=createStructuredMarkdownParser(Marked);
+ if(!force&&resolveStructuredShorthand({key:' ',beforeText:source}))return null;
+ const tokens=parser.lexer(source);let semantic=false,unresolvedImage=false;
+ parser.walkTokens(tokens,token=>{const raw=String(token.raw||'');if(['heading','table','list','blockquote','hr','strong','em','del','codespan','br','cepInlineMath','cepDisplayMath'].includes(token.type)||token.type==='code'&&/^\s*(?:`{3,}|~{3,})/.test(raw)||token.type==='link'&&/^\[/.test(raw))semantic=true;if(token.type==='image')unresolvedImage=true;});
  // Unadmitted remote images must not silently lose their URL or fetch on paste.
  if(unresolvedImage||!force&&!semantic&&!admissibleRichMarkdownIsland(source,doc))return null;
- const blocks=readStructuredHTML(marked.parser(tokens,{gfm:true,breaks:false}),doc,sanitize,{explicit:true});
+ const blocks=readStructuredHTML(parser.parser(tokens),doc,sanitize,{explicit:true});
  if(!blocks?.length)return null;
  return blocks.length===1&&blocks[0].type==='paragraph'&&!blocks[0].children?.length?{kind:'inline',html:blocks[0].html}:{kind:'blocks',blocks};
 }
@@ -46,6 +49,13 @@ const publicHref=(href:string)=>{
   if(!/^https?:\/\//i.test(href))return false;
   try{const host=new URL(href).hostname.toLowerCase().replace(/\.$/,'');return host!=='localhost'&&!host.endsWith('.localhost')&&!host.startsWith('127.')&&host!=='[::1]'&&host!=='0.0.0.0';}catch{return false;}
 };
+const semanticHTMLAttribute=(tag:string,name:string,value:string)=>
+  tag==='span'&&name==='data-cep-math'&&/^(?:inline|display)$/.test(value)||
+  (tag==='th'||tag==='td')&&(
+    name==='scope'&&/^(?:row|col|rowgroup|colgroup)$/.test(value)||
+    name==='id'&&/^[^\s"'<>]+$/.test(value)||
+    name==='headers'&&/^[^"'<>]+$/.test(value)
+  );
 function markdownHTMLIsland(element:HTMLElement,doc:Document){
   const clone=element.cloneNode(true) as HTMLElement;
   clone.querySelectorAll(activeElements).forEach(node=>node.remove());
@@ -64,7 +74,7 @@ function markdownHTMLIsland(element:HTMLElement,doc:Document){
         if(safe.length)node.setAttribute('style',safe.join(';'));else node.removeAttribute('style');
         continue;
       }
-      const admit=name==='dir'&&/^(rtl|ltr|auto)$/.test(value)||
+      const admit=semanticHTMLAttribute(tag,name,value)||name==='dir'&&/^(rtl|ltr|auto)$/.test(value)||
         name==='href'&&tag==='a'&&publicHref(value)||
         name==='class'&&tag==='code'&&/^(?:inline-code|language-[-\w+#]+)$/.test(value)||
         name==='open'&&tag==='details'||name==='reversed'&&tag==='ol'||
@@ -103,6 +113,7 @@ function admissibleRichMarkdownIsland(source:string,doc:Document){
         continue;
       }
       if(name==='dir'&&/^(rtl|ltr|auto)$/.test(value)){rich=true;continue;}
+      if(semanticHTMLAttribute(tag,name,value)){rich=true;continue;}
       if(!(name==='href'&&tag==='a'&&publicHref(value)||
         name==='class'&&tag==='code'&&/^(?:inline-code|language-[-\w+#]+)$/.test(value)||
         name==='open'&&tag==='details'||name==='reversed'&&tag==='ol'||
@@ -114,7 +125,7 @@ function admissibleRichMarkdownIsland(source:string,doc:Document){
   return rich;
 }
 
-const richInlineSelector='[dir],[style],mark,bdi';
+const richInlineSelector='[dir],[style],[data-cep-math],mark,bdi';
 function orderedListNeedsHTML(element:HTMLOListElement){
   if(element.hasAttribute('reversed')||element.start<0)return true;
   let expected=element.start;

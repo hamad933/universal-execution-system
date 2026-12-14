@@ -60,6 +60,16 @@ export class StructuredRichContentOwner{
     const root=this._root(html,document);if(!preserveSingleBreak&&root.childNodes.length===1&&root.firstElementChild?.tagName==='BR')root.replaceChildren();
     const {range,start,end}=this._range(root,descriptor,document),safe=this.sanitizeInline(replacementHtml).html,holder=this._document(document).createElement('div');holder.innerHTML=safe;const fragment=this._document(document).createDocumentFragment();while(holder.firstChild)fragment.append(holder.firstChild);range.deleteContents();range.insertNode(fragment);return {html:this.sanitizeInline(root.innerHTML).html,start,end,owner:this.owner};
   }
+  completeInlineShorthand(html,inline:import('./shorthand.js').InlineShorthand,document:Document){
+    const content=this.projectInlineSelection(html,{start:inline.contentStart,end:inline.contentEnd},{document});
+    const matched=this.projectInlineSelection(html,{start:inline.start,end:inline.end},{document});
+    const projected=this._root(matched.html,document);
+    if(!content.text||projected.querySelector('a,code,pre,[data-cep-math],br'))return null;
+    const marked=inline.mark==='code'?this.formatInline(content.text,'code').html:
+      '<'+INLINE_MARKS[inline.mark]+'>'+content.html+'</'+INLINE_MARKS[inline.mark]+'>';
+    const replacement=this.replaceInlineSelection(html,{start:inline.start,end:inline.end},marked,{document});
+    return {html:replacement.html,text:inlineText(this._root(replacement.html,document)),offset:inline.start+content.text.length};
+  }
   _matchesMark(element,mark){
     const tag=element?.tagName;if(!tag)return false;
     if(mark==='bold')return tag==='STRONG'||tag==='B';if(mark==='italic')return tag==='EM'||tag==='I';if(mark==='underline')return tag==='U';if(mark==='strike')return tag==='S';if(mark==='code')return tag==='CODE';if(mark==='link')return tag==='A';
@@ -148,6 +158,7 @@ export class StructuredRichContentOwner{
       if(block.bg!=null)copy.bg=block.bg;else if(block.background!=null)copy.background=block.background;
       if(block.indent!=null)copy.indent=block.indent;
       if(block.type==='number'&&Number.isSafeInteger(block.listOrdinal))copy.listOrdinal=block.listOrdinal;
+      if((block.type==='h2'||block.type==='h3')&&Number.isInteger(block.headingLevel)&&block.headingLevel>=1&&block.headingLevel<=6)copy.headingLevel=block.headingLevel;
       if(block.table)copy.table=clone(block.table);
       if(block.cell)copy.cell=clone(block.cell);
       if(block.image)copy.image=clone(block.image);
@@ -232,7 +243,7 @@ export class StructuredRichContentOwner{
             emit('<'+tag+direction+align+'><p>'+html+'</p>');
             close='</'+tag+'>';
           }else{
-            const tag=block.type==='h2'||block.type==='h3'?block.type:'p';
+            const tag=block.type==='h2'||block.type==='h3'?(block.headingLevel?'h'+block.headingLevel:block.type):'p';
             emit('<'+tag+direction+align+'>'+html+'</'+tag+'>');
           }
         }

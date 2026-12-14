@@ -491,7 +491,7 @@ export function mountScenarioTimelineIdentity(composition    ){
   const renderPanes=(projection    ,selection    ,validation    ,t    ,locale               )=>{
     const ws=foundation()?.workspace;
     if(!ws)return;
-    const knowledge=(projection.references||[]).map((ref    )=>({id:String(ref.id),title:String(ref.title||ref.id),relation:ref.revision?String(ref.revision):''}));
+    const knowledge=(projection.references||[]).map((ref    )=>({id:String(ref.id),title:String(ref.title||ref.id),relation:ref.revision?String(ref.revision):'',source:ref}));
     const labRefs      =[];
     (projection.phases||[]).forEach((phase    )=>(phase.elements||[]).forEach((e    )=>{
       if(e.labRef&&!labRefs.some(l=>l.id===e.labRef.id&&l.revision===e.labRef.revision))

@@ -60,11 +60,29 @@ export function bindBottomShelfResize({root=globalThis.document,preferences,onRe
   const shelf=root?.querySelector<HTMLElement>('#bottomShelf');if(!shelf||shelf.querySelector('#bottomResizer'))return null;
   const win=root.defaultView||globalThis,handle=root.createElement('div');handle.id='bottomResizer';handle.tabIndex=0;handle.setAttribute('role','separator');handle.setAttribute('aria-orientation','horizontal');handle.setAttribute('aria-controls','bottomShelf');
   handle.style.cssText='position:absolute;top:0;left:0;right:0;height:8px;z-index:12;cursor:ns-resize;touch-action:none;background:transparent;';shelf.prepend(handle);shelf.style.position='relative';
-  let preferred=Number(preferences.values().bottomHeight)||280,drag=null;
+  let preferred=Number(preferences.values().bottomHeight)||280,drag=null,wasOpen:boolean|null=null;
   const limits=()=>{const top=root.querySelector('#centerPane')?.getBoundingClientRect().top||0;return {min:120,max:Math.max(120,Math.min(1000,win.innerHeight-top-192))};};
   const clamp=value=>{const {min,max}=limits();return Math.max(min,Math.min(max,value));};
   const requestClose=()=>{if(shelf.dataset.state!=='open')return false;const toggle=root.querySelector<HTMLButtonElement>('#bottomToggle');if(!toggle||toggle.disabled)return false;toggle.click();return shelf.dataset.state!=='open';};
-  const paint=()=>{const open=shelf.dataset.state==='open';if(!open){handle.hidden=true;shelf.style.removeProperty('height');shelf.style.removeProperty('max-height');onResize();return;}const {min,max}=limits(),height=Math.max(min,Math.min(max,preferred));handle.hidden=!open;handle.setAttribute('aria-label',T('تغيير ارتفاع السياق السفلي','Resize bottom context'));handle.setAttribute('aria-valuemin',String(min));handle.setAttribute('aria-valuemax',String(Math.round(max)));handle.setAttribute('aria-valuenow',String(Math.round(height)));handle.setAttribute('aria-valuetext',drag?.closeRequested?T('أفلت لإغلاق اللوحة السفلية','Release to close bottom pane'):String(Math.round(height))+' px');if(open){shelf.style.setProperty('height',height+'px','important');shelf.style.setProperty('max-height',height+'px','important');const content=shelf.querySelector<HTMLElement>('#bottomContent');if(content){content.style.maxHeight=Math.max(40,height-48)+'px';content.style.overflowY='auto';}}else{shelf.style.removeProperty('height');shelf.style.removeProperty('max-height');}shelf.dataset.preferredHeight=String(preferred);shelf.dataset.effectiveHeight=String(height);onResize();};
+  const paint=()=>{
+    const open=shelf.dataset.state==='open';
+    if(!open){
+      if(wasOpen===false)return;
+      wasOpen=false;handle.hidden=true;
+      shelf.style.removeProperty('height');shelf.style.removeProperty('max-height');onResize();return;
+    }
+    const {min,max}=limits(),height=Math.max(min,Math.min(max,preferred)),changed=wasOpen!==true||shelf.dataset.effectiveHeight!==String(height);
+    wasOpen=true;handle.hidden=false;
+    handle.setAttribute('aria-label',T('تغيير ارتفاع السياق السفلي','Resize bottom context'));
+    handle.setAttribute('aria-valuemin',String(min));handle.setAttribute('aria-valuemax',String(Math.round(max)));
+    handle.setAttribute('aria-valuenow',String(Math.round(height)));
+    handle.setAttribute('aria-valuetext',drag?.closeRequested?T('أفلت لإغلاق اللوحة السفلية','Release to close bottom pane'):String(Math.round(height))+' px');
+    shelf.style.setProperty('height',height+'px','important');shelf.style.setProperty('max-height',height+'px','important');
+    const content=shelf.querySelector<HTMLElement>('#bottomContent');
+    if(content){content.style.maxHeight=Math.max(40,height-48)+'px';content.style.overflowY='auto';}
+    shelf.dataset.preferredHeight=String(preferred);shelf.dataset.effectiveHeight=String(height);
+    if(changed)onResize();
+  };
   const persist=()=>preferences.set('bottomHeight',Math.round(preferred));
   handle.addEventListener('pointerdown',e=>{if(e.button!==0||drag||shelf.dataset.state!=='open')return;e.preventDefault();e.stopImmediatePropagation();drag={id:e.pointerId,y:e.clientY,height:Number(handle.getAttribute('aria-valuenow')),savedPreferred:preferred,closeRequested:false};handle.setPointerCapture(e.pointerId);});
   handle.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;e.preventDefault();e.stopPropagation();const {min}=limits(),raw=drag.height+drag.y-e.clientY;drag.closeRequested=raw<=min-32;preferred=clamp(raw);paint();});

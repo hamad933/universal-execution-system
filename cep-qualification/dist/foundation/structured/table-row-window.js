@@ -188,12 +188,20 @@ export function restoreStructuredTableScroll(root           ,positions          
   }
 }
 
+export function findRenderedTableCell(table            ,id       ){
+  const value=CSS.escape(id);
+  const selector='td[data-table-cell="'+value+'"],th[data-table-cell="'+value+'"],[data-table-covered-cells~="'+value+'"],[data-table-cell-scope="'+value+'"]';
+  const entry=Array.from(table.querySelectorAll             (selector)).find(node=>node.closest('[data-structured-table]')===table);
+  return entry?.closest             ('td,th')??null;
+}
+
 /** Reveal every table-cell scope along one canonical block trail. The DOM
  * contains only visible rows, so it cannot determine the target's logical index. */
 export function resolveStructuredTablePath(root           ,path                  ,revealToggle                                  ){
   const terminal=path?.at(-1);
   if(!terminal)return {status:'failed',reason:'missing-canonical-path'};
   const mutation=activeStructuralViewportMutation(root),pending=reason=>({status:mutation?'pending':'failed',reason});
+  let owningCell                 =null;
   for(let position=0;position+1<path.length;position++){
     const table=path[position],cell=path[position+1];
     if(table.type==='toggle'){
@@ -204,8 +212,9 @@ export function resolveStructuredTablePath(root           ,path                 
     const host=root.querySelector             ('[data-structured-table="'+CSS.escape(table.id)+'"]');
     if(!host)return pending('table-not-mounted');
     if(host.closest('[hidden],[inert]'))return {status:'ineligible',reason:'hidden-table'};
-    const cellScope=()=>Array.from(host.querySelectorAll('[data-table-cell-scope="'+CSS.escape(cell.id)+'"]')).find(node=>node.closest('[data-structured-table]')===host&&!node.closest('[hidden],[inert]')&&node.getClientRects().length>0);
-    if(cellScope())continue;
+    const cellScope=()=>{const rendered=findRenderedTableCell(host,cell.id);return rendered&&!rendered.closest('[hidden],[inert]')&&rendered.getClientRects().length>0?rendered:null;};
+    owningCell=cellScope();
+    if(owningCell)continue;
     const row=table.table.rows.findIndex(item=>item.id===cell.cell .rowId);
     const column=table.table.columns.findIndex(item=>item.id===cell.cell .columnId);
     if(row<0||column<0)return {status:'failed',reason:'invalid-cell-coordinate'};
@@ -214,9 +223,12 @@ export function resolveStructuredTablePath(root           ,path                 
     const rowMounted=viewport.querySelector(':scope > table > tbody > tr[data-table-row="'+CSS.escape(cell.cell.rowId)+'"]');
     if(!mutation||!rowMounted)viewport.dispatchEvent(new CustomEvent('structured-table-reveal-row',{detail:{index:row}}));
     if(!cellScope())viewport.dispatchEvent(new CustomEvent('structured-table-reveal-column',{detail:{index:column}}));
-    if(!cellScope())return pending('canonical-cell-not-mounted');
+    owningCell=cellScope();
+    if(!owningCell)return pending('canonical-cell-not-mounted');
   }
-  const target=root.querySelector('[data-structured-block-id="'+CSS.escape(terminal.id)+'"],[data-table-cell-scope="'+CSS.escape(terminal.id)+'"]');
+  const direct=root.querySelector('[data-structured-block-id="'+CSS.escape(terminal.id)+'"],[data-table-cell-scope="'+CSS.escape(terminal.id)+'"]');
+  const parent=path.at(-2),omittedCell=terminal.cell?terminal:parent?.cell?parent:null;
+  const target=direct??(omittedCell&&owningCell?.dataset.tableCoveredCells?.split(' ').includes(encodeURIComponent(omittedCell.id))?owningCell:null);
   if(!target)return pending('canonical-target-not-mounted');
   if(target.closest('[hidden],[inert]'))return {status:'ineligible',reason:'hidden-target'};
   if(!target.getClientRects().length)return pending('target-has-no-layout');

@@ -13,7 +13,9 @@ export type TableBorderEdge='top'|'right'|'bottom'|'left';
 export type TableBorder={color:string;width:number;pattern:'solid'|'dashed'|'dotted'|'none'};
 export interface TableAppearance extends TableCellStyle {padding?:number;borders?:Partial<Record<TableBorderEdge,TableBorder>>}
 export interface TableAxis {id:string; size?:number; valueType?:TableValueType; appearance?:TableAppearance}
-export interface TableCellAddress {rowId:string; columnId:string; style?:TableCellStyle; formula?:TableFormula; appearance?:TableAppearance}
+export interface TableRow extends TableAxis {section?:{kind:'head'|'body'|'foot';ordinal:number}}
+export interface TableCellSemantics {header?:boolean;scope?:'row'|'col'|'rowgroup'|'colgroup';key?:string;headers?:string[];direction?:'rtl'|'ltr'|'auto'}
+export interface TableCellAddress {rowId:string; columnId:string; style?:TableCellStyle; formula?:TableFormula; appearance?:TableAppearance;semantics?:TableCellSemantics}
 export interface TableMerge {rowIds:string[]; columnIds:string[]}
 export interface TableConditionalFill {axis:'rows'|'columns';axisId:string;operator:'gte'|'lte';threshold:number;fill:string}
 export interface StructuredTableView {
@@ -23,7 +25,7 @@ export interface StructuredTableView {
 }
 export interface StructuredTable {
   version:1;
-  rows:TableAxis[];
+  rows:TableRow[];
   columns:TableAxis[];
   merges:TableMerge[];
   headerRows?:string[];

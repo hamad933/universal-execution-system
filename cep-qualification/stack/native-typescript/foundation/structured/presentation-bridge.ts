@@ -8,8 +8,9 @@ import type {StructuredBlock} from '../structured.js';
 import {toggleTitleMarkup} from './rich-content.js';
 import {bindStructuredMarquee} from './selection-dom-bridge.js';
 import {productText as T,structuredBlockPlaceholder} from '../global/preferences/language-policy.js';
+import {renderStructuredMath} from './math-presentation.js';
 import {StructuredBlockRenderer} from './block-renderer.js';
-import {renderEditableStructuredCode,resolveCodeLanguageState,renderStructuredCodeWithAnnotations,applyStructuredCodeViewPreferences,normalizeCodeLanguage} from './code-block.js';
+import {renderEditableStructuredCode,resolveCodeLanguageState,renderStructuredCodeWithAnnotations,applyStructuredCodeViewPreferences,normalizeCodeLanguage,structuredCodeLanguages} from './code-block.js';
 const escapeAttribute=value=>String(value??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 
 const measuredPaintSessions=new WeakMap();
@@ -31,26 +32,21 @@ export function bindStructuredMeasuredPaint(root){
  const eligible=row=>row?.matches?.(measuredPaintSelector)&&root.contains(row)&&!row.closest('[hidden],[inert]')&&!row.querySelector('img,video,audio,canvas,iframe,object');
  const clear=row=>{invalidateStructuredMeasuredPaint(row);known.delete(row);if(rows.has(row))dirty.add(row);};
  const remember=(row,inline,block)=>{
-   if(!eligible(row)||!Number.isFinite(inline)||!Number.isFinite(block)||inline<=0||block<=0)return;
+   if(!Number.isFinite(inline)||!Number.isFinite(block)||inline<=0||block<=0)return;
    const prior=known.get(row);if(prior&&Math.abs(prior.inline-inline)<.01&&Math.abs(prior.block-block)<.01&&row.dataset.structuredIntrinsicSize==='measured')return;
    dirty.delete(row);known.set(row,{inline,block});row.style.setProperty('--structured-intrinsic-block-size',block+'px');row.dataset.structuredIntrinsicSize='measured';
  };
  const schedule=()=>{if(closed||frame)return;frame=win.requestAnimationFrame(()=>{
    frame=0;if(!root.isConnected){dispose();return;}
-   // Batch all reads before writes, and measure only invalidated/new nodes.
-   const measurements=[];
-   for(const row of dirty){if(!eligible(row)||row.dataset.structuredIntrinsicSize==='measured')continue;
-     const style=win.getComputedStyle(row),vertical=/^vertical|^sideways/.test(style.writingMode),box=row.getBoundingClientRect();
-     if(box.width<=0||box.height<=0)continue;
-     let inline=parseFloat(style.inlineSize),block=parseFloat(style.blockSize);
-     if(style.boxSizing==='border-box'){
-       inline-=['paddingInlineStart','paddingInlineEnd','borderInlineStartWidth','borderInlineEndWidth'].reduce((n,key)=>n+(parseFloat(style[key])||0),0);
-       block-=['paddingBlockStart','paddingBlockEnd','borderBlockStartWidth','borderBlockEndWidth'].reduce((n,key)=>n+(parseFloat(style[key])||0),0);
-     }
-     if(!Number.isFinite(inline)||!Number.isFinite(block)||vertical)continue;
-     measurements.push([row,inline,block]);
+   // Re-enrollment requests a fresh browser measurement even when content
+   // edits preserve the previous box dimensions. Avoid a synchronous layout
+   // and style read for every leaf on the document-open path.
+   for(const row of dirty){
+     observer.unobserve(row);
+     if(eligible(row))observer.observe(row);
+     else rows.delete(row);
    }
-   for(const [row,inline,block] of measurements)remember(row,inline,block);
+   dirty.clear();
  });};
  const invalidateAll=()=>{for(const row of rows)clear(row);schedule();};
  const observer=new win.ResizeObserver(entries=>{
@@ -66,11 +62,13 @@ export function bindStructuredMeasuredPaint(root){
      if(row.dataset.structuredIntrinsicSize!=='measured'||content?.checkVisibility?.({contentVisibilityAuto:true}))remember(row,inline,block);
    }
  });
- const enroll=row=>{if(!rows.has(row)&&eligible(row)){rows.add(row);dirty.add(row);observer.observe(row);}};
+ const enroll=row=>{if(!rows.has(row)&&eligible(row)){rows.add(row);observer.observe(row);}};
  const changes=new win.MutationObserver(records=>{
    if(!root.isConnected){dispose();return;}
    for(const record of records){const element=record.target.nodeType===1?record.target:record.target.parentElement,row=element?.closest?.('[data-structured-block-id]');if(row&&rows.has(row))clear(row);
-     if(record.type==='childList'){
+     if(record.type==='attributes'&&record.attributeName==='hidden'&&!element.hidden){
+       enroll(element);for(const descendant of element.querySelectorAll(measuredPaintSelector))enroll(descendant);
+     }else if(record.type==='childList'){
        for(const node of record.removedNodes){if(node.nodeType!==1)continue;for(const removed of [node,...node.querySelectorAll('[data-structured-block-id]')])if(rows.has(removed)&&!root.contains(removed)){observer.unobserve(removed);rows.delete(removed);dirty.delete(removed);}}
        for(const node of record.addedNodes){if(node.nodeType!==1)continue;enroll(node);for(const child of node.querySelectorAll(measuredPaintSelector))enroll(child);}
      }
@@ -85,8 +83,7 @@ export function bindStructuredMeasuredPaint(root){
  appearance.observe(doc.documentElement,{attributes:true,attributeFilter:['dir','lang','style','data-theme','data-ui-scale']});
  doc.fonts?.addEventListener('loadingdone',invalidateAll,{signal:events.signal});
  win.addEventListener('resize',invalidateAll,{passive:true,signal:events.signal});
- // First actual layout remains visible; RO or this batched read seeds it.
- schedule();
+ // The first actual content-box measurement comes from the observer.
 }
 
 export const STRUCTURED_PRESENTATION_BRIDGE_CONTRACT=Object.freeze({
@@ -205,6 +202,7 @@ export const STRUCTURED_INTERACTION_PRESENTATION_CSS=`
 .structured-surface[data-presentation-owner="StructuredPresentationBridge"] .blockarray[data-depth]>.block>.handlecol{grid-column:1!important;grid-row:1!important;width:var(--structured-editor-gutter,46px)!important;min-width:0!important}
 .structured-surface[data-presentation-owner="StructuredPresentationBridge"] .blockarray[data-depth]>.block>.blockcontent{grid-column:2!important;grid-row:1!important;width:auto!important;min-width:0!important}
 .structured-surface[data-presentation-owner="StructuredPresentationBridge"] .blockarray{width:100%;max-width:100%;box-sizing:border-box;margin-inline:0!important;padding-inline:0!important}
+.structured-surface[data-presentation-owner="StructuredPresentationBridge"][data-structured-mode="read"] .gap[aria-hidden="true"]{display:block!important;isolation:auto;z-index:auto}
 .structured-surface[data-presentation-owner="StructuredPresentationBridge"] .gap::before,.structured-surface[data-presentation-owner="StructuredPresentationBridge"] .gap::after,.structured-surface[data-presentation-owner="StructuredPresentationBridge"] .handlecol::before{content:none!important}
 .structured-surface[data-presentation-owner="StructuredPresentationBridge"] .toggle-children{min-width:0;padding-inline-start:min(12px,4%)}
 .structured-surface[data-presentation-owner="StructuredPresentationBridge"] .codebar{min-width:0;flex-wrap:wrap;gap:6px}
@@ -223,7 +221,7 @@ body[data-responsive-band="narrow"] #blockList.structured-surface[data-presentat
 body[data-responsive-band="narrow"] #blockList.structured-surface[data-presentation-owner="StructuredPresentationBridge"] .blockarray>.block>.blockcontent{grid-column:2!important;grid-row:1!important;min-width:0!important}
 
 
-.structured-surface:has(.block:hover) .block:not(:hover)>.handlecol,.structured-surface .block:has(.block:hover)>.handlecol,.structured-surface .block:has(.block:focus-within)>.handlecol{opacity:0!important}
+.structured-surface[data-structured-mode="edit"]:has(.block:hover) .block:not(:hover)>.handlecol,.structured-surface[data-structured-mode="edit"] .block:has(.block:hover)>.handlecol,.structured-surface[data-structured-mode="edit"] .block:has(.block:focus-within)>.handlecol{opacity:0!important}
 @media(prefers-reduced-motion:reduce){.structured-surface[data-presentation-owner="StructuredPresentationBridge"] .handlecol,.structured-surface[data-presentation-owner="StructuredPresentationBridge"] .gaprail,.structured-surface[data-presentation-owner="StructuredPresentationBridge"] .gapplus,.structured-surface[data-presentation-owner="StructuredPresentationBridge"] .blockrailhit::before,.structured-surface[data-presentation-owner="StructuredPresentationBridge"] .blockrailhit::after{transition:none!important}}
 `;
 
@@ -341,11 +339,15 @@ export class StructuredPresentationBridge{
     const decorateRow=(row:HTMLElement,block:StructuredBlock)=>{
       const node=nodes.get(block.id);
       row.dataset.structuredBlockId=block.id;
+      if(['h2','h3'].includes(block.type))row.dataset.headingLevel=String(block.headingLevel??Number(block.type[1]));
       row.dataset.canonicalPath=node.canonicalPath.join('/');row.dataset.parentBlockId=node.parentBlockId||'';row.dataset.index=String(node.index);
       const handle=row.querySelector<HTMLButtonElement>(':scope>.handlecol [data-block-handle]'),state=interactionMap((interaction as {blocks?:Record<string,unknown>})?.blocks,block.id);
-      handle.dataset.structuredBlockHandle='true';handle.dataset.structuredDragEnabled=String(state.dragEnabled!==false);handle.disabled=projection.mode!=='edit'||state.handleEnabled!==true;
+      if(handle){handle.dataset.structuredBlockHandle='true';handle.dataset.structuredDragEnabled=String(state.dragEnabled!==false);handle.disabled=projection.mode!=='edit'||state.handleEnabled!==true;}
       const body=row.querySelector<HTMLElement>(':scope>.blockcontent>.toggle-shell>.toggle-head>.toggle-title,:scope>.blockcontent>.blockbody[data-editable-block]');
-      if(body){body.dataset.structuredEditable=String(node.editable);body.dataset.resolvedDirection=node.direction;}
+      if(body){
+        body.dataset.structuredEditable=String(node.editable);body.dataset.resolvedDirection=node.direction;
+        if(projection.mode==='read'&&row.dataset.headingLevel){body.setAttribute('role','heading');body.setAttribute('aria-level',row.dataset.headingLevel);}
+      }
       const toggle=row.querySelector<HTMLElement>(':scope>.blockcontent>.toggle-shell>.toggle-head>.toggle-trigger');if(toggle)toggle.dataset.structuredToggleTrigger=block.id;
       const lang=row.querySelector<HTMLElement>(':scope>.blockcontent>.codebar [data-code-language]');if(lang)lang.dataset.structuredCodeLanguage=block.id;
       const copy=row.querySelector<HTMLElement>(':scope>.blockcontent>.codebar [data-code-copy]');if(copy)copy.dataset.structuredCopyCode='true';
@@ -363,7 +365,15 @@ export class StructuredPresentationBridge{
       editableForSurface:()=>projection.mode==='edit',resolvedDirection:block=>nodes.get(block.id)?.direction||'auto',
       localIndent:block=>Math.max(0,Math.min(8,Number(block.indent)||0)),blockText:block=>nodes.get(block.id)?.copyText||'',
       placeholder:type=>structuredBlockPlaceholder(type),
-      renderGap:(_surface,parentId,depth,index)=>{const list=parentId?nodes.get(parentId)?.children:projection.blocks,box=doc.createElement('div');box.innerHTML=this.gapHTML(list,parentId,depth,index,projection.mode,interaction);return box.firstElementChild;},
+      renderGap:(_surface,parentId,depth,index)=>{
+        if(projection.mode==='read'){
+          const space=doc.createElement('div');space.className='gap structured-insertion-gap';
+          space.setAttribute('aria-hidden','true');return space;
+        }
+        const list=parentId?nodes.get(parentId)?.children:projection.blocks,box=doc.createElement('div');
+        box.innerHTML=this.gapHTML(list,parentId,depth,index,projection.mode,interaction);
+        return box.firstElementChild;
+      },
       renderCodeMarkup:block=>renderEditableStructuredCode(raw(block),resolveCodeLanguageState(block,raw(block)).resolved,preferences,block.annotations||[]),
       codeRaw:raw,inferCodeLanguage:block=>resolveCodeLanguageState(block,raw(block)).resolved,
       canOwnChildren:type=>STRUCTURED_TREE_KERNEL.canOwnChildren(type),preferences:()=>preferences,resolveBlockForRow:row=>resolveBlock?.(row.dataset.blockId)
@@ -382,6 +392,7 @@ export class StructuredPresentationBridge{
       if(open&&!children.firstChild&&block.children?.length){
         children.append(presenter.renderBlockArray(block.children,surfaceKey,block.id,node.depth+1));
         presenter.applyCodeViewPreferences(children);
+        void renderStructuredMath(root);
       }
       row.dataset.open=String(open);
       children.hidden=!open;
@@ -392,6 +403,7 @@ export class StructuredPresentationBridge{
     root.dataset.structuredPresentationDocument=projection.documentId;
     restoreStructuredTableScroll(root,tableScroll);
     presenter.applyCodeViewPreferences(root);bindStructuredMeasuredPaint(root);bindStructuredMarquee(root,selection);
+    void renderStructuredMath(root);
     return {owner:this.owner,rendered:true,documentId:projection.documentId,mode:projection.mode,blockCount:projection.blockCount,canonicalTruthOwnership:false,interactionPresentation:STRUCTURED_INTERACTION_PRESENTATION_CONTRACT.id,donorCompatibility:this.contract.donorCompatibility};
   }
 
@@ -498,7 +510,9 @@ export function createAcceptedRuntimeStructuredPresentationOwner(environment:{do
       const content=doc.createElement('div');content.className='blockcontent';
       const indent=localIndent(block);row.dataset.indent=String(indent);
       if(indent){const px=`${indent*24}px`;content.style.paddingInlineStart=`min(${px}, 25%)`;}
-      row.innerHTML=gutter;row.append(content);
+      if(editable)row.innerHTML=gutter;
+      else{const blank=doc.createElement('div');blank.className='handlecol';blank.setAttribute('aria-hidden','true');row.append(blank);}
+      row.append(content);
       if(block.type==='image'){
         content.append(renderStructuredImage(doc,block,editable));
       }else if(block.type==='table'){
@@ -513,7 +527,7 @@ export function createAcceptedRuntimeStructuredPresentationOwner(environment:{do
         content.innerHTML=`<div class="blockbody" role="textbox" aria-multiline="true" aria-label="${T('تحرير الكتلة','Edit block',doc)}" data-editable-block="${esc(block.id)}" data-editability="${editable?'editable':'read-only'}" data-authority="user-content" data-align="${esc(block.align||'start')}" data-dir="${esc(block.dir||'auto')}" data-resolved-dir="${direction}" data-bg="${esc(block.bg||'none')}" data-empty="${String(!blockText(block).trim())}" data-placeholder="${esc(placeholder(block.type))}" ${block.type==='number'?`data-list-number="${Number.isSafeInteger(block.listOrdinal)?block.listOrdinal:index+1}"`:''} dir="${direction}" style="direction:${direction}" contenteditable="${editable}" spellcheck="false">${contentHTML}</div>`;
         if(block.type==='code'){
           const language=resolveCodeLanguageState(block,codeRaw(block)).resolved,english=doc.documentElement.lang==='en',copyLabel=english?'Copy':'نسخ',copyAria=english?'Copy code using clipboard preference':'نسخ الكود حسب تفضيل الحافظة';
-          content.insertAdjacentHTML('afterbegin',`<div class="codebar" contenteditable="false"><span class="codelang"><bdi dir="ltr">${esc(language)}</bdi></span><button type="button" class="codecopy" data-code-copy="${esc(block.id)}" data-surface="${esc(surfaceKey)}" aria-label="${copyAria}">${svg('i-copy')}<span>${copyLabel}</span></button><label class="codelanguage"><span class="sr-only">${english?'Code language':'لغة الكود'}</span><select data-code-language="${esc(block.id)}" data-surface="${esc(surfaceKey)}" aria-label="${english?'Code language':'لغة الكود'}">${['auto','text','javascript','typescript','python','powershell','sql','php','json','markup','css','bash'].map(value=>`<option value="${value}" ${(block.languageMode==='AUTO'||!block.language)?(value==='auto'?'selected':''):(value===language?'selected':'')}>${value==='auto'?'AUTO':value}</option>`).join('')}</select></label></div>`);
+          content.insertAdjacentHTML('afterbegin',`<div class="codebar" contenteditable="false"><span class="codelang"><bdi dir="ltr">${esc(language)}</bdi></span><button type="button" class="codecopy" data-code-copy="${esc(block.id)}" data-surface="${esc(surfaceKey)}" aria-label="${copyAria}">${svg('i-copy')}<span>${copyLabel}</span></button><label class="codelanguage"><span class="sr-only">${english?'Code language':'لغة الكود'}</span><select data-code-language="${esc(block.id)}" data-surface="${esc(surfaceKey)}" aria-label="${english?'Code language':'لغة الكود'}">${structuredCodeLanguages(block.language).map(value=>`<option value="${esc(value)}" ${(block.languageMode==='AUTO'||!block.language)?(value==='auto'?'selected':''):(value===language?'selected':'')}>${value==='auto'?'AUTO':esc(value)}</option>`).join('')}</select></label></div>`);
           applyStructuredCodeViewPreferences(content.querySelector('.blockbody'),block,{preferences:preferences(),rawCode:codeRaw});
         }
         if(canOwnChildren(block.type)){

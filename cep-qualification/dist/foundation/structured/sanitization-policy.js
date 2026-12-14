@@ -1,8 +1,8 @@
 export const STRUCTURED_RICH_SANITIZATION_POLICY=Object.freeze({
-  revision:'structured-rich-sanitize-rev4-r3',
+  revision:'structured-rich-sanitize-rev4-r4',
   allowTags:Object.freeze(['strong','b','em','i','u','s','code','bdi','br','mark','a','span']),
   codeClasses:Object.freeze(['inline-code']),
-  bidiDirections:Object.freeze(['rtl','ltr']),
+  bidiDirections:Object.freeze(['rtl','ltr','auto']),
   stripWholeElements:Object.freeze(['script','style','iframe','object','embed','svg','math','template']),
   rejectActiveAttributeNames:true,
   safeStyleProperties:Object.freeze(['color','background-color','white-space']),
@@ -124,7 +124,7 @@ export function sanitizeStructuredInlineHTML(input,policy=STRUCTURED_RICH_SANITI
     if(name==='bdi'){const value=String(attr(attrs,'dir')||'').toLowerCase();if(policy.bidiDirections.includes(value))admitted=` dir="${escapeAttr(value)}"`;}
     else if(name==='code'){const value=attr(attrs,'class')||'';if(policy.codeClasses.includes(value))admitted=` class="${escapeAttr(value)}"`;}
     else if(name==='a'){const href=safeHref(decodeInspectionValue(attr(attrs,'href')));if(href)admitted=` href="${escapeAttr(href)}"`;else if(attr(attrs,'href')!=null)violations.push({code:'UNSAFE_URL_STRIPPED',tag:name});}
-    else if(name==='span'||name==='mark'){const raw=attr(attrs,'style');const style=safeStyle(raw);if(name==='span'){marks=inlineStyleMarks(raw).filter(mark=>allow.has(mark));spanMarks.push(marks);}if(style)admitted=` style="${escapeAttr(style)}"`;else if(raw&&!marks.length)violations.push({code:'UNSAFE_STYLE_STRIPPED',tag:name});}
+    else if(name==='span'||name==='mark'){const raw=attr(attrs,'style');const style=safeStyle(raw);if(name==='span'){marks=inlineStyleMarks(raw).filter(mark=>allow.has(mark));spanMarks.push(marks);const math=attr(attrs,'data-cep-math');if(math==='inline'||math==='display')admitted+=` data-cep-math="${math}"`;const direction=String(attr(attrs,'dir')||'').toLowerCase();if(policy.bidiDirections.includes(direction))admitted+=` dir="${direction}"`;}if(style)admitted+=` style="${escapeAttr(style)}"`;else if(raw&&!marks.length)violations.push({code:'UNSAFE_STYLE_STRIPPED',tag:name});}
     if(/\b(?:srcdoc|src)\s*=/i.test(attrs))violations.push({code:'ACTIVE_ATTRIBUTE_STRIPPED',tag:name});
     out+=voidTags.has(name)?`<${name}>`:`<${name}${admitted}>`;
     for(const tag of marks)out+=`<${tag}>`;

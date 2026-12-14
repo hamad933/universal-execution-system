@@ -27,6 +27,8 @@ import {mountWorkspaceHost,createStructuredWorkspaceBinding,createFamilyWorkspac
 import {SpatialView} from './foundation/spatial.js';
 import {WindowMotion} from './foundation/window-motion.js';
 import {OperationalTerminalHost} from './foundation/operational/terminal-host.js';
+import {TerminalSessionRouter} from './foundation/operational/session-router.js';
+import {containerSessionActions} from './foundation/operational/container-session-route.js';
 import {createLocalRuntimePlatformInputDirectionBridge} from './foundation/contracts/platform-input-direction-bridge.js';
 import {LocalRuntimePlatformWindowBridge,stageBrokerDetachedContext,consumeBrokerDetachedContext} from './foundation/contracts/platform-window-capability.js';
 import {WindowsTerminalRuntimeAdapter} from './adapters/windows-terminal-runtime.js';
@@ -67,7 +69,20 @@ const platformWindowBridge=new LocalRuntimePlatformWindowBridge({urlForPresentat
  const owning=noteRuntime?.windowOwner?.window(noteId)?.owningSurfaceContext||{},route={activeKu:binding?.source?.documentId||null,blockId:binding?.source?.blockId||null,contextLens:api?.state?.surface?.contextLens||null,owningSurfaceContext:structuredClone(owning)};
  return stageDetachedNoteContext(note,route).then(receipt=>{if(!receipt.ok)return null;u.searchParams.set('detachedNoteId',noteId);u.searchParams.set('detachedContextToken',receipt.token);return u.href;});
  }else{u.searchParams.set('surface','runs');u.searchParams.delete('utility');u.searchParams.set('detachedTerminalPresentationId',presentationId);
-if(runtimeSessionId&&providerId==='WindowsConptyRuntimeAdapter'){u.searchParams.set('terminal','conpty');u.searchParams.set('terminalSessionId',runtimeSessionId);u.searchParams.set('terminalProviderId',providerId)}}return u.href}});
+if(runtimeSessionId&&providerId==='WindowsConptyRuntimeAdapter'){u.searchParams.set('terminal','conpty');u.searchParams.set('terminalSessionId',runtimeSessionId);u.searchParams.set('terminalProviderId',providerId);}
+if(runtimeSessionId&&providerId==='DockerExecRuntimeAdapter'){
+ const router=operational?.sessionRouter?.(),identity=router?.identity(presentationId),source=router?.simulationFor(presentationId);
+ const simulationTab=source&&router.owner.tab(source);
+ if(identity?.runtimeSessionId!==runtimeSessionId||identity.target.kind!=='CONTAINER'||!simulationTab)return null;
+ return stageBrokerDetachedContext({kind:'CONTAINER_TERMINAL_CONTEXT',runtimeSessionId,
+  simulationSessionId:simulationTab.runtimeSessionId,runId:simulationTab.runId,epoch:identity.source.epoch,target:identity.source.target})
+  .then(receipt=>{
+    if(!receipt.ok)return null;
+    u.searchParams.set('terminal','container');u.searchParams.set('terminalSessionId',runtimeSessionId);
+    u.searchParams.set('terminalProviderId',providerId);u.searchParams.set('detachedContextToken',receipt.token);return u.href;
+  });
+}
+}return u.href}});
 const commandBus=new SemanticCommandBus(),registry=new CommandRegistry(commandBus),capabilities=new CapabilityRegistry(commandBus),analyticalCompareOwner=new AnalyticalCompareOwner(),timelineReplayOwner=new TimelineReplayOwner(),reviewAuthorityRegistry=new ReviewAuthorityRegistry(),transientOwner=new TransientFocusOwner({fallbackFocus:()=>document.querySelector('[data-shell-destination][aria-current="page"], #centerPane, #workspaceViewButton')}),feedbackOwner=new AccessibilityFeedbackOwner();let canonicalContentHost=null;let api,workspace,spatial,operational,simulation,learn,motion,relations,relationUI,structured,bundles,wave3Assembly=null,wave4Assembly=null,shellNavigation=null,runOperationalContextProvider=null;
 let windowsTerminal=null,notesCatalog    =null,notesManager    =null;
 let storage;try{storage=localStorage}catch{storage=null}
@@ -486,7 +501,68 @@ wave4Assembly=mountWave4FamilyInteractionAssembly({commandBus,transientOwner,pre
 if(structured)canonicalContentHost=new StructuredSurfaceHost({adapter:structured,commands:commandBus,globalInputKeymapOwner:wave3Assembly.inputOwner,mode:'edit'});
 if(consumer==='library')api.renderSurface('main');
 if(consumer==='runs'&&wave4Assembly?.operationalSession){wave4Assembly.operationalSession.platformWindowBridge=platformWindowBridge;const tp=new URLSearchParams(location.search);if(tp.get('terminal')==='conpty'){windowsTerminal=new WindowsTerminalRuntimeAdapter();try{const existingSessionId=tp.get('terminalSessionId'),executable=tp.get('terminalExe')||'powershell.exe',args=tp.getAll('terminalArg'),cwd=tp.get('terminalCwd')||undefined,label=tp.get('terminalLabel')||executable;const realSession=existingSessionId?await windowsTerminal.attachSession(existingSessionId,{label}):await windowsTerminal.openProfile({executable,args,cwd,label,cols:120,rows:30});wave4Assembly.operationalSession.attachProviderSession(windowsTerminal,realSession.id,{classification:'REAL_RUNTIME_PROVIDER',evidenceRole:existingSessionId?'windows-conpty-detached-existing-session':'windows-conpty-real-consumer'});}catch(error){workspace?.status?.(`Windows terminal unavailable · ${String(error?.message||error)}`,'error')}}}
-if(consumer==='runs'&&simulation&&wave4Assembly?.operationalSession){operational=new OperationalTerminalHost(stage.querySelector('#operationalHost'),wave4Assembly.operationalSession,{routeInput:input=>{const tab=wave4Assembly.operationalSession.tab(input.presentationId);if(tab?.providerId==='WindowsConptyRuntimeAdapter')return windowsTerminal?.input(tab.runtimeSessionId,input.rawInput,{operationId:input.invocationId,binary:input.rawBinary===true});return api.Commands.execute('runtime.input',{presentationId:input.presentationId,runtimeSessionId:input.runtimeSessionId,sessionId:input.runtimeSessionId,command:input.rawInput,invocationId:input.invocationId,route:'operational-terminal-host'})},routeResize:size=>{const tab=wave4Assembly.operationalSession.tab(size.presentationId);if(tab?.providerId==='WindowsConptyRuntimeAdapter')return windowsTerminal?.resize(tab.runtimeSessionId,size.cols,size.rows)},onError:error=>workspace.status(String(error?.message||error),'error'),routeRestart:async input=>{const tab=wave4Assembly.operationalSession.tab(input.presentationId);if(!tab)throw Error('OPERATIONAL_SESSION_NOT_FOUND');if(tab.providerId==='WindowsConptyRuntimeAdapter'){if(!windowsTerminal)throw Error('WINDOWS_CONPTY_PROVIDER_UNAVAILABLE');return windowsTerminal.restart(tab.runtimeSessionId)}const session=simulation.reconnect(tab.runtimeSessionId);return {id:session.id,restarted:true,providerId:tab.providerId}},onGeometryRequest:()=>api.Commands.execute('session.geometry',{route:'operational-terminal-host'}),onDetachRequest:tab=>wave4Assembly.operationalSession.detachWindow({url:null})});operational.render();renderDomainView();}
+if(consumer==='runs'&&simulation&&wave4Assembly?.operationalSession){
+ const owner=wave4Assembly.operationalSession;
+ const sourceFor=(id       )=>{
+  const tab=owner.tab(id),source=simulation.sourceLatest;
+  if(!tab||!source||tab.runId!==simulation.runId||simulation.run.lifecycle!=='RUNNING'||simulation.run.pending||
+    !simulation.connected||!simulation.capable(tab.deviceId))return null;
+  return {surface:'runs',runSlot:'current',runId:tab.runId,deviceId:tab.deviceId,
+    definitionId:source.definitionId,definitionRevision:source.definitionRevision,environmentDigest:source.environmentDigest};
+ };
+ const openReal=async(options    ={})=>{
+  const source=sourceFor(options.simulationPresentationId);
+  if(!source)return {ok:false,code:'RUN_TERMINAL_SOURCE_UNAVAILABLE'};
+  windowsTerminal??=new WindowsTerminalRuntimeAdapter();
+  const runtime=windowsTerminal,profile={executable:'powershell.exe',shellIntegration:'CEP_PSREADLINE_V1',
+    label:'REAL: Local Windows Host',cols:100,rows:24};
+  const session=options.sessionId?await runtime.attachSession(options.sessionId):await runtime.openProfile(profile);
+  if(['completed','error','unavailable'].includes(session.presentation?.state)||options.expectedNativeEpoch&&session.epoch!==options.expectedNativeEpoch){
+    runtime.releaseAttachment(session.id);return {ok:false,code:'NATIVE_SESSION_NOT_RESUMABLE'};
+  }
+  const before=owner.activePresentationId,tab=owner.attachProviderSession(runtime,session.id,{
+    classification:'REAL_RUNTIME_PROVIDER',evidenceRole:'explicit-in-place-host-powershell'
+  });
+  if(options.activate===false&&before&&owner.tab(before))owner.selectTab(before);
+  return {ok:true,presentationId:tab.presentationId,sessionId:session.id};
+ };
+ const router=new TerminalSessionRouter(owner,workspace,openReal,(id,options={})=>{
+  owner.selectTab(id);operational.render(options.focus===false?{}:{focusInput:id});return operational.mounting;
+ },containerSessionActions(owner,sourceFor));
+ operational=new OperationalTerminalHost(stage.querySelector('#operationalHost'),owner,{
+  sessionRouter:()=>router,
+  routeInput:async input=>{
+   const tab=owner.tab(input.presentationId);
+   if(owner.providerDescriptor(tab.providerId)?.rawTerminal)return owner.providerRuntime(tab.providerId).input(tab.runtimeSessionId,input.rawInput,{operationId:input.invocationId,binary:input.rawBinary===true});
+   const routed=await router.command(input);if(routed?.handled)return routed;
+   return api.Commands.execute('runtime.input',{presentationId:input.presentationId,runtimeSessionId:input.runtimeSessionId,
+     sessionId:input.runtimeSessionId,command:input.rawInput,invocationId:input.invocationId,route:'operational-terminal-host'});
+  },
+  routeResize:size=>{const tab=owner.tab(size.presentationId);return owner.providerRuntime(tab.providerId)?.resize?.(tab.runtimeSessionId,size.cols,size.rows);},
+  onError:error=>workspace.status(String(error?.message||error),'error'),
+  routeRestart:async input=>{
+   const tab=owner.tab(input.presentationId);
+   if(!tab)throw Error('OPERATIONAL_SESSION_NOT_FOUND');
+   if(owner.providerDescriptor(tab.providerId)?.rawTerminal)return owner.providerRuntime(tab.providerId).restart(tab.runtimeSessionId);
+   const session=simulation.reconnect(tab.runtimeSessionId);return {id:session.id,restarted:true,providerId:tab.providerId};
+  },
+  onGeometryRequest:()=>api.Commands.execute('session.geometry',{route:'operational-terminal-host'}),
+  onDetachRequest:()=>owner.detachWindow({url:null})
+ });
+ const params=new URLSearchParams(location.search);
+ if(params.get('terminal')==='container'&&params.get('terminalProviderId')==='DockerExecRuntimeAdapter'){
+  try{
+   const receipt=await consumeBrokerDetachedContext(params.get('detachedContextToken'),{expectedKind:'CONTAINER_TERMINAL_CONTEXT'}),context=receipt.payload;
+   if(!receipt.ok||context?.runtimeSessionId!==params.get('terminalSessionId')||context?.runId!==simulation.runId||
+     !simulation.session(context?.simulationSessionId))throw Error('CONTAINER_PRESENTATION_HANDOFF_INVALID');
+   const original=owner.attachProviderSession(simulation,context.simulationSessionId,{classification:'INTERNAL_SIMULATION_PROVIDER'});
+   await router.restoreContainerPresentation(original.presentationId,{sessionId:context.runtimeSessionId,epoch:context.epoch,target:context.target});
+   document.documentElement.dataset.detachedContainerRestored='true';
+   owner.openChrome();
+  }catch(error){workspace.status(String(error.message||error),'error');}
+ }
+ operational.render();renderDomainView();
+}
 // Bind an omitted source route to the document actually admitted by the provider.
 // Back/Forward and copied links must not silently choose a newly recent document.
 if(['library','learn'].includes(consumer)&&persistenceBootstrap.ok&&structured){
@@ -602,7 +678,24 @@ if(detachedHandoff){const {id,context}=detachedHandoff;try{await notesCatalog.lo
 
 document.addEventListener('click',event=>{const target=eventTargetElement(event.target)?.closest?.('[data-note-pin],[data-note-action="pin"]');if(!target)return;const id=target.closest('.stickynote')?.dataset.noteId;if(!id||!noteRuntime.has(id))return;event.preventDefault();event.stopImmediatePropagation();notesCatalog.setPinned(id,!noteRuntime.windowPresentation(id).pinned).catch(error=>workspace.status(T('تعذر حفظ التثبيت: ','Could not save pin: ')+error.message,'error'));},true);
 notesManager=new NoteManagementPresentation({catalog:notesCatalog,workspace,api});
-document.addEventListener('click',async event=>{const button=eventTargetElement(event.target)?.closest('[data-context-reference]');if(!button)return;event.preventDefault();try{const ref=JSON.parse(button.dataset.contextReference);const result=await resolveRelatedContext({identity:{sourceDomain:ref.domain,objectId:ref.objectId,stateId:ref.stateId}});if(!result.ok){button.setAttribute('aria-disabled','true');workspace.status(T('الوجهة المرتبطة غير متاحة','Linked destination unavailable'),'info');return;}await api.resolveUnsavedDeparture((isCurrent=()=>true)=>{if(!isCurrent()||!api.departureReady())return {ok:false,status:'NEWER_CHANGES_RETAINED'};location.assign(result.url);return {ok:false,dispatched:true,pendingArrival:true,status:'DOCUMENT_NAVIGATION_DISPATCHED__AWAITING_NEW_DOCUMENT'};});}catch{workspace.status(T('تعذّر فتح الوجهة','Could not open destination'),'error');}});
+const openRelatedSource=async reference=>{
+  try{
+    const result=await resolveRelatedContext(reference);
+    if(!result.ok){workspace.status(T('الوجهة المرتبطة غير متاحة','Linked destination unavailable'),'info');return result;}
+    return await api.resolveUnsavedDeparture((isCurrent=()=>true)=>{
+      if(!isCurrent()||!api.departureReady())return {ok:false,status:'NEWER_CHANGES_RETAINED'};
+      location.assign(result.url);return {ok:false,dispatched:true,pendingArrival:true,status:'DOCUMENT_NAVIGATION_DISPATCHED__AWAITING_NEW_DOCUMENT'};
+    });
+  }catch(error){workspace.status(T('تعذّر فتح الوجهة','Could not open destination'),'error');return {ok:false,code:String(error.message||error)};}
+};
+commandBus.register('foundation.openRelatedSource','RelatedContextNavigationOwner',T('فتح المصدر','Open source'),
+  (payload                     )=>openRelatedSource(payload.reference),(payload                     )=>!!payload?.reference);
+document.addEventListener('click',async event=>{
+  const button=eventTargetElement(event.target)?.closest('[data-context-reference]');if(!button)return;
+  event.preventDefault();
+  try{const receipt=await openRelatedSource(JSON.parse(button.dataset.contextReference));if(receipt?.code==='RELATED_TARGET_UNAVAILABLE')button.setAttribute('aria-disabled','true');}
+  catch{workspace.status(T('تعذّر فتح الوجهة','Could not open destination'),'error');}
+});
 
 document.addEventListener('click',event=>{const target=eventTargetElement(event.target)?.closest('[data-note-save],[data-note-catalog-menu],[data-note-action="close"]');if(!target)return;const id=target.closest('.stickynote')?.dataset.noteId;if(!id)return;event.preventDefault();event.stopImmediatePropagation();if(target.dataset.noteAction==='close'){void api.requestPersistedNoteClose(id,target);return;}if(target.hasAttribute('data-note-catalog-menu'))notesManager.context(id,target);else notesCatalog.save(id).catch(error=>workspace.status(T('تعذر حفظ الملاحظة.','Could not save note.'),'error'));},true);
 
@@ -683,4 +776,4 @@ if(linkedObjectId&&['labs','enterprise','scenarios'].includes(consumer)){
 if(sourceParams.get('sourceBlockId')&&structured?.identity().id===requestedSourceDocument){const block=sourceParams.get('sourceBlockId');api.selectBlock?.('main',block,false,'context-link');document.querySelector             ('[data-block-id="'+CSS.escape(block)+'"]')?.scrollIntoView({block:'center'});}
 document.body.dataset.cepHydrated='true';
 
-mountStructuredReferenceRoutes();
+mountStructuredReferenceRoutes({revealToggle:(root,block)=>canonicalContentHost?.presentationBridge.revealToggle(root,block)??false});

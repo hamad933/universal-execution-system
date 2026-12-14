@@ -19,6 +19,10 @@ import {fileURLToPath} from 'node:url';
 import {CepSqlitePersistenceProvider,canonicalJson} from './persistence/sqlite-persistence-provider.mjs';
 import {WindowsPlatformSidecar} from './platform/windows-sidecar.mjs';
 import {ConptyTerminalManager} from './terminal/conpty-terminal-manager.mjs';
+import {assertLocalProductClient} from './local-client-boundary.mjs';
+import {assertSameDockerTarget,describeLocalDocker,discoverLocalDocker,provisionLocalDockerTarget,resolveDockerTarget,startLocalDockerTarget} from './terminal/docker-terminal-target.mjs';
+import {nativeKnowledgeAdmission,nativeKnowledgeBatchAdmission} from './persistence/native-knowledge-admission.mjs';
+import {knowledgeDomainAdmission} from './persistence/native-knowledge-domain-admission.mjs';
 import {BackupRestoreCapability} from './backup/backup-restore-capability.mjs';
 import {HealthCapability} from './health/health-capability.mjs';
 import {ProcessingCapability} from './processing/processing-capability.mjs';
@@ -44,6 +48,24 @@ const rqRead=new ResearchQualityReadService(provider.connection);
 const platformSidecar=new WindowsPlatformSidecar();
 const detachContexts=new Map(),DETACH_CONTEXT_TTL_MS=5*60*1000;
 const terminalManager=new ConptyTerminalManager({archiveRoot:join(ROOT,'terminal-transcripts')});
+function authorizeContainerSessionRequest(req,id){
+  if(terminalManager.sessions.get(id)?.containerBinding)assertLocalProductClient(req);
+}
+function assertAuthoredContainerBinding(context){
+  if(!context||!['enterprise','labs','scenarios','runs'].includes(context.surface)||
+    ['runId','runSlot','deviceId','definitionId','definitionRevision','environmentDigest'].some(key=>typeof context[key]!=='string'||!context[key].trim())){
+    throw Object.assign(Error('AUTHORED_CONTAINER_BINDING_REQUIRED'),{status:422});
+  }
+  if(context.surface==='runs'?context.runSlot!=='current':!context.runSlot.startsWith('node:'+context.surface+':')){
+    throw Object.assign(Error('AUTHORED_CONTAINER_RUN_SLOT_MISMATCH'),{status:422});
+  }
+  const run=workingStates.read({domain:'runs',stateId:context.runSlot}).payload;
+  if(run?.runId!==context.runId||run?.run?.lifecycle!=='RUNNING'||run?.run?.pending||run.connected!==true||
+    ['definitionId','definitionRevision','environmentDigest'].some(key=>run.sourceLatest?.[key]!==context[key])||
+    !run.devices?.some(device=>device.id===context.deviceId&&device.capabilities?.includes('OPEN_TERMINAL'))){
+    throw Object.assign(Error('AUTHORED_CONTAINER_RUN_MISMATCH'),{status:409});
+  }
+}
 console.error('CEP_STARTUP_TERMINAL_READY',new Date().toISOString());
 const audit=new AuditEventProvider({root:join(ROOT,'audit'),persistenceProvider:provider});
 const backupRestore=new BackupRestoreCapability({persistenceProvider:provider,root:join(ROOT,'backup-restore'),auditProvider:audit,runtimeRoot:ROOT,productRoot:fileURLToPath(new URL('../../',import.meta.url))});
@@ -72,15 +94,58 @@ async function body(req){
  // Authoring content has no application byte ceiling. Decode incrementally so
  // split UTF-8 is lossless without retaining both a complete Buffer and text.
  // Small control/platform commands retain their independent transport guard.
- const content=/^\/v1\/(?:domain-state\/(?:intent|save|publish)|persistence\/(?:bootstrap|save|autosave|recovery|cross-document-move)|releases\/candidates|notes\/|structure\/mutate|import\/validate|export\/stage)/.test(path),limit=['/v1/domain-state/intent-from-delta','/v1/domain-state/intent-from-tree-delta'].includes(path)?128*1024:content?Infinity:2*1024*1024;
+ const content=/^\/v1\/(?:domain-state\/(?:intent|save|publish)|persistence\/(?:bootstrap|save|autosave|recovery|cross-document-move)|releases\/candidates|notes\/|structure\/mutate|import\/(?:validate|knowledge\/)|export\/stage)/.test(path),limit=['/v1/domain-state/intent-from-delta','/v1/domain-state/intent-from-tree-delta'].includes(path)?128*1024:content?Infinity:2*1024*1024;
  const decoder=new StringDecoder('utf8'),parts=[];let size=0;
  for await(const chunk of req){size+=chunk.length;if(size>limit)throw Object.assign(new Error('REQUEST_TOO_LARGE'),{status:413});parts.push(decoder.write(chunk));}
  parts.push(decoder.end());const text=parts.join('');return text?JSON.parse(text):{};
 }
-const capabilities=()=>Object.freeze({structuredAssets:provider.assets.descriptor(),persistence:{availability:'AVAILABLE',driverId:'node:sqlite',semanticOwner:'StructuredTransactionHistoryRecoveryOwner',runtimeIdentity:{...provider.connection.identity(),sourceRoot:fileURLToPath(new URL('../../',import.meta.url)),entryPoint:fileURLToPath(import.meta.url),startedAt:new Date(Date.now()-process.uptime()*1000).toISOString()}},backup:{availability:backupRestore.descriptor().availability,reasonCode:backupRestore.descriptor().reasonCode,boundedDestination:true},backupRestore:backupRestore.descriptor(),auditEventProvider:audit.descriptor(),healthDomain:health.descriptor(),processing:processing.descriptor(),importExport:{availability:'AVAILABLE',stagedOnly:true,canonicalPublication:false},platformWindow:{availability:platformSidecar.windowAvailable()?'AVAILABLE':'UNAVAILABLE',providerId:'cep-win32-sidecar',providerEpoch:platformSidecar.epoch,prerequisite:'EDGE_APP_RUNTIME'},activeKeyboardSource:{availability:platformSidecar.available()?'AVAILABLE':'UNAVAILABLE',providerId:'cep-win32-sidecar',providerEpoch:platformSidecar.epoch},terminalRuntime:{...terminalManager.descriptor()},shell:{availability:terminalManager.available()?'AVAILABLE_VIA_TERMINAL_RUNTIME':'UNAVAILABLE'},processExecution:{availability:terminalManager.available()?'AVAILABLE_VIA_TERMINAL_RUNTIME':'UNAVAILABLE'},ssh:{availability:terminalManager.available()?'AVAILABLE_VIA_OWNER_SELECTED_PROFILE':'UNAVAILABLE'},pty:{availability:terminalManager.available()?'AVAILABLE':'UNAVAILABLE'},powerShell:{availability:terminalManager.available()?'AVAILABLE_AS_PROFILE':'UNAVAILABLE'},docker:{availability:'UNAVAILABLE'},vmWsl:{availability:'UNAVAILABLE'}});
+const capabilities=()=>Object.freeze({structuredAssets:provider.assets.descriptor(),persistence:{availability:'AVAILABLE',driverId:'node:sqlite',semanticOwner:'StructuredTransactionHistoryRecoveryOwner',runtimeIdentity:{...provider.connection.identity(),sourceRoot:fileURLToPath(new URL('../../',import.meta.url)),entryPoint:fileURLToPath(import.meta.url),startedAt:new Date(Date.now()-process.uptime()*1000).toISOString()}},backup:{availability:backupRestore.descriptor().availability,reasonCode:backupRestore.descriptor().reasonCode,boundedDestination:true},backupRestore:backupRestore.descriptor(),auditEventProvider:audit.descriptor(),healthDomain:health.descriptor(),processing:processing.descriptor(),importExport:{availability:'AVAILABLE',stagedOnly:true,canonicalPublication:false},platformWindow:{availability:platformSidecar.windowAvailable()?'AVAILABLE':'UNAVAILABLE',providerId:'cep-win32-sidecar',providerEpoch:platformSidecar.epoch,prerequisite:'EDGE_APP_RUNTIME'},activeKeyboardSource:{availability:platformSidecar.available()?'AVAILABLE':'UNAVAILABLE',providerId:'cep-win32-sidecar',providerEpoch:platformSidecar.epoch},terminalRuntime:{...terminalManager.descriptor()},shell:{availability:terminalManager.available()?'AVAILABLE_VIA_TERMINAL_RUNTIME':'UNAVAILABLE'},processExecution:{availability:terminalManager.available()?'AVAILABLE_VIA_TERMINAL_RUNTIME':'UNAVAILABLE'},ssh:{availability:terminalManager.available()?'AVAILABLE_VIA_OWNER_SELECTED_PROFILE':'UNAVAILABLE'},pty:{availability:terminalManager.available()?'AVAILABLE':'UNAVAILABLE'},powerShell:{availability:terminalManager.available()?'AVAILABLE_AS_PROFILE':'UNAVAILABLE'},docker:{availability:'TARGET_PROBE_REQUIRED',runtimeTruth:'CONTAINER',providerId:'cep-docker-exec',probePath:'/v1/terminal/container/describe'},vmWsl:{availability:'UNAVAILABLE'}});
 export const serverHandler=async(req,res)=>{try{
   if(req.method==='OPTIONS'){res.writeHead(204,{...headers(req),'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type'});return res.end()}
   const url=new URL(req.url||'/','http://127.0.0.1');const p=url.pathname;
+  if(req.method==='POST'&&p.startsWith('/v1/import/knowledge/')){
+    try{
+      assertLocalProductClient(req);
+      const mode=p.slice('/v1/import/knowledge/'.length);
+      const input=await body(req);
+      const result=mode==='plan-domains'||mode==='apply-domains'
+        ?await knowledgeDomainAdmission(provider,workingStates,canonicalRelations,{...input,mode:mode==='plan-domains'?'plan':'apply'})
+        :mode==='plan-set'||mode==='apply-set'
+        ?nativeKnowledgeBatchAdmission(provider,{requests:input.requests,mode:mode==='plan-set'?'plan':'apply'})
+        :nativeKnowledgeAdmission(provider,{...input,mode});
+      return json(req,res,result.ok?200:422,result);
+    }catch(error){
+      const code=String(error?.code||error?.message||'KNOWLEDGE_ADMISSION_FAILED');
+      return json(req,res,code.includes('CONFLICT')?409:422,{ok:false,code,documents:error?.documents,documentId:error?.documentId,issues:error?.issues});
+    }
+  }
+  if(p.startsWith('/v1/terminal/container/')){
+    try{
+      assertLocalProductClient(req);
+      if(req.method==='GET'&&p==='/v1/terminal/container/describe')return json(req,res,200,{ok:true,providerId:'cep-docker-exec',runtimeTruth:'CONTAINER',...await describeLocalDocker()});
+      if(req.method==='GET'&&p==='/v1/terminal/container/discover'){
+        const candidates=await discoverLocalDocker({kind:url.searchParams.get('kind')??'container',query:url.searchParams.get('q')??'',
+          offset:Number(url.searchParams.get('offset')??0)});
+        return json(req,res,200,{ok:true,...candidates});
+      }
+      if(req.method==='POST'&&p==='/v1/terminal/container/resolve')return json(req,res,200,{ok:true,target:await resolveDockerTarget(await body(req))});
+      if(req.method==='POST'&&['/v1/terminal/container/start','/v1/terminal/container/provision','/v1/terminal/container/open'].includes(p)){
+        const request=await body(req),authoredContext=request.authoredContext;
+        assertAuthoredContainerBinding(authoredContext);
+        if(!p.endsWith('/open')){
+          const target=await (p.endsWith('/start')?startLocalDockerTarget(request.candidate):provisionLocalDockerTarget(request.image,authoredContext));
+          assertAuthoredContainerBinding(authoredContext);
+          return json(req,res,200,{ok:true,target});
+        }
+        const target=await resolveDockerTarget(request.target);
+        assertSameDockerTarget(request.target,target);
+        assertAuthoredContainerBinding(authoredContext);
+        const session=await terminalManager.openContainer(target,authoredContext,request);
+        return json(req,res,200,{ok:true,session});
+      }
+      return json(req,res,404,{ok:false,code:'CONTAINER_TERMINAL_ROUTE_NOT_FOUND'});
+    }catch(error){return json(req,res,error.status??422,{ok:false,code:String(error?.message||error)});}
+  }
   if(p==='/v1/releases/candidates'){try{if(req.method==='GET')return json(req,res,200,releaseCandidates.list());if(req.method==='POST'){const receipt=releaseCandidates.create(await body(req));return json(req,res,200,receipt)}}catch(error){return json(req,res,error.status||422,{ok:false,persisted:false,code:error.code||error.message})}}
   if(p.startsWith('/v1/structured-assets/')){
     const origin=req.headers.origin,allowed=new Set([process.env.CEP_UI_ORIGIN||'http://127.0.0.1:4173','http://localhost:4173']);
@@ -120,11 +185,11 @@ if(req.method==='POST'&&p==='/v1/platform/window/close'){const b=await body(req)
 if(req.method==='POST'&&p==='/v1/platform/window/bounds'){const b=await body(req),result=await platformSidecar.bounds(b.presentationId);return json(req,res,result.ok===false?503:200,result)}
 if(req.method==='POST'&&p==='/v1/platform/window/topmost'){const b=await body(req),result=await platformSidecar.topmost(b.presentationId,b.requested===true);return json(req,res,result.ok===false?503:200,result)}
 if(req.method==='POST'&&p==='/v1/terminal/open'){const b=await body(req);try{const session=terminalManager.open(b);return json(req,res,200,{ok:true,session})}catch(error){return json(req,res,503,{ok:false,code:String(error?.message||error)})}}
-if(req.method==='GET'&&p.startsWith('/v1/terminal/session/')){const id=decodeURIComponent(p.slice('/v1/terminal/session/'.length)),cursor=Number(url.searchParams.get('cursor')||0),session=terminalManager.session(id);if(!session)return json(req,res,404,{ok:false,code:'TERMINAL_SESSION_NOT_FOUND'});return json(req,res,200,{ok:true,session,...terminalManager.output(id,cursor)})}
-if(req.method==='POST'&&p==='/v1/terminal/input'){const b=await body(req);try{const data=Buffer.from(String(b.dataBase64||''),'base64');return json(req,res,200,{ok:true,...await terminalManager.write(b.sessionId,data,{operationId:b.operationId??null})})}catch(error){return json(req,res,422,{ok:false,code:String(error?.message||error)})}}
-if(req.method==='POST'&&p==='/v1/terminal/resize'){const b=await body(req);try{return json(req,res,200,{ok:true,...await terminalManager.resize(b.sessionId,b.cols,b.rows)})}catch(error){return json(req,res,422,{ok:false,code:String(error?.message||error)})}}
-if(req.method==='POST'&&p==='/v1/terminal/close'){const b=await body(req);try{return json(req,res,200,{ok:true,...await terminalManager.close(b.sessionId)})}catch(error){return json(req,res,422,{ok:false,code:String(error?.message||error)})}}
-if(req.method==='POST'&&p==='/v1/terminal/restart'){const b=await body(req);try{const session=await terminalManager.restart(b.sessionId);return json(req,res,200,{ok:true,session})}catch(error){return json(req,res,422,{ok:false,code:String(error?.message||error)})}}
+if(req.method==='GET'&&p.startsWith('/v1/terminal/session/')){const id=decodeURIComponent(p.slice('/v1/terminal/session/'.length)),cursor=Number(url.searchParams.get('cursor')||0),session=terminalManager.session(id);if(!session)return json(req,res,404,{ok:false,code:'TERMINAL_SESSION_NOT_FOUND'});authorizeContainerSessionRequest(req,id);return json(req,res,200,{ok:true,session,...terminalManager.output(id,cursor)})}
+if(req.method==='POST'&&p==='/v1/terminal/input'){const b=await body(req);try{authorizeContainerSessionRequest(req,b.sessionId);const data=Buffer.from(String(b.dataBase64||''),'base64');return json(req,res,200,{ok:true,...await terminalManager.write(b.sessionId,data,{operationId:b.operationId??null})})}catch(error){return json(req,res,422,{ok:false,code:String(error?.message||error)})}}
+if(req.method==='POST'&&p==='/v1/terminal/resize'){const b=await body(req);try{authorizeContainerSessionRequest(req,b.sessionId);return json(req,res,200,{ok:true,...await terminalManager.resize(b.sessionId,b.cols,b.rows)})}catch(error){return json(req,res,422,{ok:false,code:String(error?.message||error)})}}
+if(req.method==='POST'&&p==='/v1/terminal/close'){const b=await body(req);try{authorizeContainerSessionRequest(req,b.sessionId);return json(req,res,200,{ok:true,...await terminalManager.close(b.sessionId)})}catch(error){return json(req,res,422,{ok:false,code:String(error?.message||error)})}}
+if(req.method==='POST'&&p==='/v1/terminal/restart'){const b=await body(req);try{authorizeContainerSessionRequest(req,b.sessionId);const session=await terminalManager.restart(b.sessionId);return json(req,res,200,{ok:true,session})}catch(error){return json(req,res,422,{ok:false,code:String(error?.message||error)})}}
 
 
   if(req.method==='POST'&&p==='/v1/backup/package'){const b=await body(req),result=await backupRestore.createPackage({label:b.label,correlationId:b.correlationId});return json(req,res,result.ok?200:422,result)}
@@ -191,6 +256,11 @@ if(req.method==='POST'&&p==='/v1/terminal/restart'){const b=await body(req);try{
     } catch(error) {return json(req,res,/NOT_FOUND/.test(error.code)?404:/CONFLICT/.test(error.code)?409:422,{ok:false,persisted:false,code:error.code||error.message});}
   }
   if(req.method==='GET'&&p==='/v1/persistence/documents')return json(req,res,200,{ok:true,documents:provider.listDocuments(),integrity:{scope:'CATALOG_POINTERS_ONLY',fullAuditEndpoint:'/v1/persistence/integrity'}});
+  if(req.method==='GET'&&p==='/v1/persistence/document-choices'){
+    assertLocalProductClient(req);
+    const params=url.searchParams;
+    return json(req,res,200,provider.documentChoices({kind:params.get('kind'),query:params.get('q')??'',exclude:params.get('exclude')??'',limit:params.get('limit')??30}));
+  }
   if(req.method==='GET'&&p==='/v1/persistence/integrity')return json(req,res,200,{ok:true,...provider.logicalIntegrityReport()});
   if(req.method==='GET'&&p==='/v1/persistence/search')return json(req,res,200,provider.searchCommittedPage(url.searchParams.get('q'),{limit:url.searchParams.get('limit'),offset:url.searchParams.get('offset'),epoch:url.searchParams.get('epoch'),includeSnippets:url.searchParams.get('includeSnippets')!=='false'}));
   if(req.method==='GET'&&p==='/v1/persistence/draft'){const documentId=url.searchParams.get('documentId');if(url.searchParams.get('metadataOnly')==='true')return json(req,res,200,{ok:true,draft:provider.readDraftMetadata(documentId),metadataOnly:true});return json(req,res,200,{ok:true,draft:structuredSnapshotWire(provider.readDraft(documentId),url)});}

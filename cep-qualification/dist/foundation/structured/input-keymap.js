@@ -10,7 +10,7 @@ import {allocateStructuredBlockId} from './block-identity.js';
 
 import {INPUT_INTENT,createInputOwnershipDescriptor,isCompositionEvent} from '../global/input-ownership-contract.js';
 import {STRUCTURED_CARET_BRIDGE_CONTRACT,StructuredCaretBridge} from './caret-bridge.js';
-import {STRUCTURED_SHORTHAND_CONTRACT,resolveStructuredShorthand} from './shorthand.js';
+import {STRUCTURED_SHORTHAND_CONTRACT,resolveInlineShorthand,resolveStructuredShorthand} from './shorthand.js';
 
 const clone=value=>structuredClone(value);
 const CLIPBOARD_CHORDS=Object.freeze({
@@ -39,7 +39,11 @@ const SETTINGS_BINDINGS=Object.freeze([
   Object.freeze({id:'structured.paste',label:'Paste structured selection',chord:'Ctrl/Meta+V',commandId:'document.paste'})
 ]);
 
-export const structuredKeyboardHelp=()=>SETTINGS_BINDINGS.map(binding=>({key:binding.chord,when:'Editable structured content / المحتوى البنيوي القابل للتحرير',action:binding.label,focus:'Semantic command target / هدف الأمر',transaction:'One semantic transaction / معاملة واحدة'}));
+export const structuredKeyboardHelp=()=>[
+  ...SETTINGS_BINDINGS.map(binding=>({key:binding.chord,when:'Editable structured content / المحتوى البنيوي القابل للتحرير',action:binding.label,focus:'Semantic command target / هدف الأمر',transaction:'One semantic transaction / معاملة واحدة'})),
+  {key:'> · >> · - · * · + · 25. · #…###### · ! · three backticks or apostrophes, Space',when:'Start of a paragraph / بداية فقرة',action:'Convert the current block / تحويل الكتلة الحالية',focus:'Content start / بداية المحتوى',transaction:'One semantic transaction / معاملة واحدة'},
+  {key:'**text** · *text* · ~~text~~ · paired backticks',when:'Editable text / نص قابل للتحرير',action:'Bold, italic, strike or inline code / عريض، مائل، شطب أو كود',focus:'After the formatted text / بعد النص المنسق',transaction:'One semantic transaction / معاملة واحدة'}
+];
 
 export const STRUCTURED_INPUT_KEYMAP_OWNER='StructuredInputKeymapOwner';
 export const STRUCTURED_INPUT_KEYMAP_CONTRACT=Object.freeze({
@@ -75,6 +79,7 @@ const chordFor=event=>{
 const preventOnce=event=>{if(event?.defaultPrevented===true)return false;event?.preventDefault?.();return true;};
 const editableHtml=block=>String(block?.html??block?.titleHtml??block?.title??block?.codeText??'');
 const editableText=block=>editableHtml(block).replace(/<[^>]*>/g,'');
+
 
 
 
@@ -139,6 +144,7 @@ export class StructuredInputKeymapOwner{
     if(event.shiftKey&&!meta&&!event.altKey)return this._text('text.softBreak',event,context,caret);
     const title=!!context.parentTitle,child=meta&&(event.shiftKey||title),type=event.altKey||meta&&!event.shiftKey?'paragraph':block.type;
     const id=this._allocate(type,context),newBlock    ={id,type,dir:block.dir||'auto',align:'start'};
+    if(type==='number'&&Number.isSafeInteger(block.listOrdinal+1))newBlock.listOrdinal=block.listOrdinal+1;
     if(type==='code')Object.assign(newBlock,{codeText:'',language:'text',languageMode:'AUTO',annotations:[]});
     else if(type==='toggle')Object.assign(newBlock,{title:'',titleHtml:'',open:true,children:[]});else newBlock.html='';
     const target=child?{kind:'gap',parentId:block.id,depth:ref.depth+1,index:0}:{kind:'gap',parentId:ref.parent?.id||null,depth:ref.depth,index:ref.index+1};
@@ -148,7 +154,29 @@ export class StructuredInputKeymapOwner{
   _backspace(event,context,caret){if(!this.policy.backspace.structuralAtBlockStart||!caret.atStart||caret.anchorOffset!==caret.focusOffset)return {handled:false,suppressed:false,code:'BACKSPACE_NATIVE_TEXT_PASSTHROUGH',owner:this.owner};const block=this._block(caret.blockId);if(block?.type==='toggle'&&!String(caret.beforeText??'').trim()&&!String(caret.afterText??'').trim()&&!(block.children?.length)){return this._command('block.convert',{mode:context.mode||'edit',blockId:block.id,to:'paragraph',sourceHtml:'',sourceText:''},event,{kind:'backspace-empty-toggle'});}const ref=this.treeKernel.findRef(this._document().blocks,caret.blockId),previous=ref?.array[ref.index-1],offset=renderedInlineText(previous?.html||'').length,result=this._command('block.mergeBackward',{mode:context.mode||'edit',blockId:caret.blockId,plainText:String(caret.beforeText??'')+String(caret.afterText??'')},event,{kind:'backspace'});if(result.result?.meta?.mode==='merge')result.target={blockId:result.result.meta.focusId,offset};return result;}
   _delete(event,context,caret){if(!caret.atEnd||caret.anchorOffset!==caret.focusOffset)return {handled:false,suppressed:false,code:'DELETE_NATIVE_TEXT_PASSTHROUGH',owner:this.owner};const block=this._block(caret.blockId);if(block?.type==='toggle'&&!String(caret.beforeText??'').trim()&&!(block.children?.length))return this._command('block.convert',{mode:context.mode||'edit',blockId:block.id,to:'paragraph',sourceHtml:'',sourceText:''},event,{kind:'delete-empty-toggle'});const result=this._command('block.mergeForward',{mode:context.mode||'edit',blockId:caret.blockId},event,{kind:'delete'});if(result.result?.meta?.mode==='merge')result.target={blockId:caret.blockId,offset:caret.offset};return result;}
   _navigation(event,context,caret){if(!this.policy.navigation.crossBlockArrows)return {handled:false,suppressed:false,code:'NAVIGATION_POLICY_PASSTHROUGH',owner:this.owner};const target=this.caret.navigationTarget(event.key,caret);if(!target)return {handled:false,suppressed:false,code:'NAVIGATION_NATIVE_PASSTHROUGH',owner:this.owner};const selection=this.selection.selectInlineRange({blockId:target.blockId,anchorOffset:target.offset,focusOffset:target.offset});const prevented=preventOnce(event),receipt=this._receipt('navigation',{key:event.key,fromBlockId:target.fromBlockId,toBlockId:target.blockId,offset:target.offset,selectionOwner:selection.owner,preventDefaultApplied:prevented});return {handled:true,suppressed:false,code:'STRUCTURED_NAVIGATION_DELEGATED',owner:this.owner,selectionOwner:this.selection.owner,selection,target,preventDefaultApplied:prevented,receipt};}
-  _shorthand(event,context,caret){if(!this.policy.shorthand.enabled)return null;const block=this._block(caret.blockId);if(!block)return null;const shorthand=resolveStructuredShorthand({key:event.key,beforeText:caret.beforeText,afterText:caret.afterText,blockType:block.type,compositionActive:this.caret.snapshot().compositionActive});if(!shorthand)return null;return this._command('block.convert',{mode:context.mode||'edit',blockId:block.id,to:shorthand.to,sourceHtml:shorthand.sourceHtml,sourceText:shorthand.sourceText},event,{kind:'shorthand'});}
+  _shorthand(event,context,caret){
+    if(!this.policy.shorthand.enabled||event.shiftKey||caret.anchorOffset!==caret.focusOffset)return null;
+    const block=this._block(caret.blockId);
+    if(!block)return null;
+    const shorthand=resolveStructuredShorthand({key:event.key,beforeText:caret.beforeText,afterText:caret.afterText,blockType:block.type,compositionActive:this.caret.snapshot().compositionActive});
+    if(!shorthand)return null;
+    const {to,headingLevel,listOrdinal,sourceText}=shorthand;
+    const sourceHtml=caret.afterHtml||'';
+    // A raw code block cannot retain arbitrary inline markup on conversion.
+    if(to==='code'&&/<(?!br\b|bdi\b)[a-z][^>]*>/i.test(sourceHtml))return null;
+    return this._command('block.convert',{mode:context.mode||'edit',blockId:block.id,to,sourceHtml,sourceText,headingLevel,listOrdinal,focusOffset:0},event,{kind:'shorthand'});
+  }
+  _inlineShorthand(event,context,caret){
+    if(!this.policy.shorthand.enabled||caret.anchorOffset!==caret.focusOffset||event.getModifierState?.('AltGraph'))return null;
+    const block=this._block(caret.blockId);
+    if(!block||block.type==='code')return null;
+    const inline=resolveInlineShorthand(caret.beforeText,caret.afterText,event.key);
+    if(!inline)return null;
+    const document=(context.target        )?.ownerDocument;
+    if(document?.getSelection()?.anchorNode?.parentElement?.closest('a,code,pre,[data-cep-math]'))return null;
+    return this._command('text.inlineShorthand',{mode:context.mode||'edit',blockId:block.id,inline,
+      expectedText:caret.beforeText+caret.afterText},event,{kind:'inline-shorthand'});
+  }
   handleCompositionStart(event                          ={},context                       ={}){const snapshot=context.caret?this.caret.capture(context.caret):this.caret.snapshot();this.caret.compositionStart(event.data??context.data??'');return {handled:false,suppressed:false,code:'IME_COMPOSITION_STARTED',owner:this.owner,caret:snapshot};}
   handleCompositionUpdate(event                          ={},context                       ={}){this.caret.compositionUpdate(event.data??context.data??'');return {handled:false,suppressed:false,code:'IME_COMPOSITION_UPDATED',owner:this.owner};}
   handleCompositionEnd(event                          ={},context                       ={}){this.caret.compositionEnd(event.data??context.data??'');return {handled:false,suppressed:false,code:'IME_COMPOSITION_ENDED',owner:this.owner};}
@@ -170,6 +198,7 @@ export class StructuredInputKeymapOwner{
     if(event.key==='Delete')return this._delete(event,context,caret);
     if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return {handled:false,suppressed:false,code:'NAVIGATION_NATIVE_PASSTHROUGH',owner:this.owner};
     const shorthand=this._shorthand(event,context,caret);if(shorthand)return shorthand;
+    const inline=this._inlineShorthand(event,context,caret);if(inline)return inline;
     return {handled:false,suppressed:false,code:'STRUCTURED_NATIVE_INPUT_PASSTHROUGH',owner:this.owner};
   }
 }

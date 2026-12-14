@@ -8,6 +8,8 @@
  */
 import {esc,countText,              } from './i18n.js';
 import {icon,bdi} from './icons.js';
+import {productText as T} from '../../foundation/global/preferences/language-policy.js';
+import {structuredKnowledgeReferenceButton} from '../../adapters/related-context-navigation.js';
 
 
 
@@ -104,7 +106,8 @@ export function renderContext(ctx               ){
       if(!rows.length)rows=[{icon:'completion',label:t.completion,hint:t.emptyGraphHint}];
     }else if(facet==='knowledge'){
       const links=projection.knowledgeLinks||[];
-      rows=links.map((l    )=>({icon:'knowledge',label:String(l.title||l.id),value:bdi(String(l.id||'')),plain:true})           );
+      rows=links.map((l    )=>({icon:'knowledge',label:String(l.title||l.id),
+        value:structuredKnowledgeReferenceButton(l,T('فتح المصدر','Open source'),'w03l-mini-action')||bdi(String(l.id||'')),plain:true})           );
       if(!rows.length)rows=[{icon:'knowledge',label:t.knowledge,hint:String(t.noKnowledge)}];
     }else if(facet==='validation'){
       const findingValue=(finding)=>{

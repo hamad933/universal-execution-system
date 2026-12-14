@@ -68,7 +68,7 @@ export function mountLabTaskGraphIdentity(composition:any){
   host.dataset.m0StructuredStudio='true';
 
   const domain=composition.domain,bus=composition.bus;
-  const currentExecutionContext=()=>labExecutionContext(composition?.shared?.labRuntimeBinding?.());
+  const currentExecutionContext=()=>labExecutionContext(composition?.shared?.labRuntimeBinding?.()??foundation()?.nodeSessionRoute?.labRuntimeBinding?.());
   const state:LabState={facet:'taskGraph',tool:'select',branchArmed:false,endpoints:[],menu:null,status:null};
   // Rendering preserves the exact restored selection, including no selection.
   let view:SpatialView|null=null;

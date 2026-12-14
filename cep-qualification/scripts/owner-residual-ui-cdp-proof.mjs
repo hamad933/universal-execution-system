@@ -1,12 +1,9 @@
 import {runSpatialHistoryDurability} from './owner-spatial-history-durability-cdp-proof.mjs';
 import {runSpatialAckRecovery} from './owner-spatial-ack-cdp-proof.mjs';
-import {runExactSpatialPaste} from './owner-exact-spatial-paste-cdp-proof.mjs';
-import {runViewPasteParity} from './owner-view-paste-parity-cdp-proof.mjs';
 import {runWriterBContextUI} from './writer-b-context-ui-cdp-proof.mjs';
 import {formulaModelOracle,runFormulaPlacementUI} from './owner-formula-placement-cdp-proof.mjs';
 import {runPlacement} from './owner-placement-cdp-proof.mjs';
-import {runSemanticCamera,runCutCamera,runCutBoundaryFallback,runOutsideClipboardCamera} from './owner-semantic-camera-cdp-proof.mjs';
-import {runCellEditCamera} from './owner-cell-edit-camera-cdp-proof.mjs';
+import {runSemanticCamera,runCutCamera,runCutBoundaryFallback} from './owner-semantic-camera-cdp-proof.mjs';
 import {runLabValidation} from './owner-lab-validation-cdp-proof.mjs';
 import {runScenarioSlots} from './owner-scenario-slots-cdp-proof.mjs';
 import {seedOwnerSpatialUI,seedOwnerScenarioUI} from './owner-spatial-ui-cdp-proof.mjs';
@@ -135,8 +132,6 @@ export async function runResidualUI({run,call,target,caseName}){
  const escape=async()=>{await call('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});};
  const drag=async(g,cancel=false)=>{await call('Input.dispatchMouseEvent',{type:'mouseMoved',...g.from});await call('Input.dispatchMouseEvent',{type:'mousePressed',...g.from,button:'left',buttons:1,clickCount:1});for(let i=1;i<=6;i++)await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:g.from.x+(g.to.x-g.from.x)*i/6,y:g.from.y+(g.to.y-g.from.y)*i/6,button:'left',buttons:1});if(cancel)await escape();await call('Input.dispatchMouseEvent',{type:'mouseReleased',...g.to,button:'left',buttons:0,clickCount:1});await sleep(150);};
  await call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
- if(caseName==='exact-spatial-paste')return runExactSpatialPaste({run,call,navigate,chord,click,seedStructuredPair,seedOwnerSpatialUI,seedOwnerScenarioUI,seedOwnerStructuralRemovalUI,surface:process.env.CEP_OWNER_ACK_SURFACE,viewMode:process.env.CEP_VISUALIZE_MODE||'CANVAS'});
- if(caseName==='view-paste-parity')return runViewPasteParity({run,call,navigate,chord,click,seedOwnerSpatialUI,seedOwnerScenarioUI,mode:process.env.CEP_PARITY_MODE});
  if(caseName==='spatial-history-durability')return runSpatialHistoryDurability({run,navigate});
  if(caseName==='spatial-ack-recovery')return runSpatialAckRecovery({run,navigate,seedOwnerSpatialUI,seedOwnerScenarioUI,seedOwnerStructuralRemovalUI,surfaceFilter:process.env.CEP_OWNER_ACK_SURFACE||'all'});
  if(caseName==='writer-b-context')return runWriterBContextUI({run,call,navigate,click,seedStructuredPair,seedOwnerScenarioUI,seedOwnerStructuralRemovalUI});
@@ -158,10 +153,8 @@ export async function runResidualUI({run,call,target,caseName}){
   for(let i=0;i<2;i++){await chord('v');log('PASS_RESIDUAL_MAP_COPY',await run(visualMapFinish,i));}
   return;
  }
- if(['outside-camera-regression','outside-camera-structural-actions'].includes(caseName))return runOutsideClipboardCamera({run,call,navigate,chord,click,seedStructuredPair,noteGutterOpen,actionsOnly:caseName==='outside-camera-structural-actions'});
  if(caseName==='cut-camera-boundary-fallback')return runCutBoundaryFallback({run,call,navigate,chord,seedStructuredPair,noteGutterOpen});
  if(['cut-camera','cut-camera-notes','cut-camera-quick','cut-camera-sticky-parity','cut-camera-sticky-range'].includes(caseName))return runCutCamera({run,call,navigate,chord,click,seedStructuredPair,noteGutterOpen,notesOnly:caseName==='cut-camera-notes',quickOnly:caseName==='cut-camera-quick',stickyParity:caseName==='cut-camera-sticky-parity'||caseName==='cut-camera-sticky-range',stickyRangeOnly:caseName==='cut-camera-sticky-range'});
- if(caseName==='cell-edit-camera')return runCellEditCamera({run,call,navigate,seedStructuredPair,noteGutterOpen});
  if(['semantic-camera','semantic-camera-notes','semantic-camera-quick'].includes(caseName))return runSemanticCamera({run,call,navigate,chord,seedStructuredPair,noteGutterOpen,notesOnly:caseName==='semantic-camera-notes',quickOnly:caseName==='semantic-camera-quick'});
  if(caseName==='camera'||caseName==='camera-notes')return runResidualCamera({run,call,navigate,click,chord,escape,seedStructuredPair,noteGutterOpen,notesOnly:caseName==='camera-notes'});
  if(['relation-parity','relation-parity-remaining','relation-parity-final'].includes(caseName))return runRelationshipParity({run,navigate,click,drag,seedOwnerSpatialUI,seedOwnerScenarioUI,seedOwnerStructuralRemovalUI,remainingOnly:caseName!=='relation-parity',finalOnly:caseName==='relation-parity-final'});

@@ -64,6 +64,9 @@ export function validateStructuredBlocks(blocks:unknown){
     if(!STRUCTURED_TREE_SCHEMA.blockTypes.includes(block?.type))issues.push({code:'UNSUPPORTED_BLOCK_TYPE',id:block?.id??null,type:block?.type??null,depth});
     if(block?.type==='number'&&block.listOrdinal!==undefined&&!Number.isSafeInteger(block.listOrdinal))
       issues.push({code:'INVALID_LIST_ORDINAL',id:block.id,depth});
+    if(['h2','h3'].includes(block?.type)&&block.headingLevel!==undefined&&
+      (!Number.isInteger(block.headingLevel)||block.headingLevel<1||block.headingLevel>6))
+      issues.push({code:'INVALID_HEADING_LEVEL',id:block.id,depth});
     if(parent&&(!Object.hasOwn(STRUCTURED_ALLOWED_CHILDREN,parent.type)||!STRUCTURED_ALLOWED_CHILDREN[parent.type].includes(block?.type))){
       issues.push({code:'INVALID_CHILD_CONTAINMENT',id:block?.id??null,type:block?.type??null,parentId:parent.id,parentType:parent.type,depth});
     }

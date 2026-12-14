@@ -1,3 +1,4 @@
+import {mountContextualCompletion} from '../../foundation/global/contextual-completion.js';
 import {productText as T} from '../../foundation/global/preferences/language-policy.js';
 import {createLocalPersistenceClient} from '../../adapters/persistence/local-persistence-client.js';
 /**
@@ -314,14 +315,14 @@ export function mountLearnSurfaceComposition({learn,structured,workspace,command
     // is mounted by Wave3 and must remain the visible context owner.
     workspace.setRegionLabel('RIGHT',t('ctxPane',model.locale));
     const legacyContext=doc.querySelector             ('#domainContext');
-    if(legacyContext){legacyContext.hidden=true;legacyContext.innerHTML='';legacyContext.setAttribute('aria-hidden','true')}
+    if(legacyContext){if(!legacyContext.hidden)legacyContext.hidden=true;if(legacyContext.firstChild)legacyContext.replaceChildren();if(legacyContext.getAttribute('aria-hidden')!=='true')legacyContext.setAttribute('aria-hidden','true');}
     // Donor KU/block scope switch does not apply to the Learn route (no Library KU state).
     // It is the donor `DIV.contextscope` that sits directly in #rightPane .pbody; the Learn-owned
     // `nav.contextscope` inside the shared ContextInspector host carries this surface's own lens
     // detail tabs and must stay live. `hidden`/`inert` alone are defeated by the shared
     // `.contextscope{display:grid!important}` rules, so the suppression forces `display:none`.
     doc.querySelectorAll             ('#rightPane .contextscope').forEach(node=>{
-      if(node.closest('.context-inspector'))return;
+      if(node.closest('.context-inspector')||node.dataset.learnDonorScopeSuppressed==='true')return;
       node.hidden=true;node.inert=true;node.setAttribute('aria-hidden','true');
       node.style.setProperty('display','none','important');
       node.dataset.learnDonorScopeSuppressed='true';
@@ -395,7 +396,55 @@ export function mountLearnSurfaceComposition({learn,structured,workspace,command
 
   if(!commands.commands.has('learn.attachStoredReference'))commands.register('learn.attachStoredReference','LearnDomainAdapter',T('ربط مرجع حقيقي','Attach stored reference'),async(payload    )=>{const result=await learn.attachStoredReference(payload,createLocalPersistenceClient());if(result?.ok!==false){model=render();refreshContext?.();}return result;},()=>learn.sourceAvailable||T('المصدر غير متاح','Source unavailable'));
   doc.addEventListener('click',event=>{const button=(event.target           )?.closest                   ('[data-learn-detach-reference]');if(!button)return;button.disabled=true;void learn.detachStoredReference({documentId:button.dataset.learnDetachReference,expectedVersion:Number(button.dataset.referenceVersion)}).then(receipt=>{if(receipt?.ok!==true)throw Error(receipt?.code||'LEARN_UNLINK_UNVERIFIED');model=render();refreshContext?.();}).catch(error=>workspace.status(error.message,'error')).finally(()=>{if(button.isConnected)button.disabled=false;});});
-  doc.addEventListener('click',event=>{const button=(event.target           )?.closest             ('[data-learn-attach-resource],[data-learn-attach-lesson]');if(!button)return;const kind=button.hasAttribute('data-learn-attach-lesson')?'related-learning':'library-resource',sourceKind=kind==='related-learning'?'learn':'library';workspace.picker(kind==='related-learning'?T('إضافة درس ذي صلة','Add a related lesson'):T('إضافة مورد من المكتبة','Add a Library resource'),`<form data-attach-resource><label>${kind==='related-learning'?T('درس','Lesson'):T('مورد المكتبة','Library resource')}<select name="documentId" required dir="auto"><option value="">${T('جارٍ تحميل الموارد…','Loading resources…')}</option></select></label><p>${T('يُتحقق من هوية المورد ومراجعته لدى المزود قبل الربط.','Resource identity and revision are verified with the provider before attaching.')}</p><button class="btn">${T('ربط المورد','Attach resource')}</button><output role="alert"></output></form>`,{invoker:button,onMount:host=>{const form=host.querySelector('form'),field=host.querySelector('select');void createLocalPersistenceClient().listDocuments().then(receipt=>{field.replaceChildren();for(const row of (receipt.documents||[]).filter(r=>r.source_kind===sourceKind&&r.document_id!==structured.identity().id)){const option=doc.createElement('option');option.value=row.document_id;option.textContent=row.title||row.document_id;field.append(option);}if(!field.options.length){host.querySelector('output').textContent=kind==='related-learning'?T('لا توجد دروس أخرى مخزنة.','No other stored lessons.'):T('لا توجد موارد مكتبة مخزنة.','No stored Library resources.');host.querySelector('button').disabled=true;}}).catch(error=>{host.querySelector('output').textContent=error.message;});form.onsubmit=async event=>{event.preventDefault();const submit=host.querySelector('button');submit.disabled=true;try{const id=String(new FormData(event.target).get('documentId')||'').trim(),client=createLocalPersistenceClient(),catalog=await client.listDocuments(),row=(catalog.documents||[]).find(r=>r.document_id===id&&r.source_kind===sourceKind&&id!==structured.identity().id);if(!row)throw Error('LIBRARY_RESOURCE_ID_REQUIRED');const receipt=await client.readDocument(id);if(!receipt?.ok||receipt.document.id!==id||receipt.revisionId!==receipt.document.revision)throw Error('RESOURCE_READBACK_REQUIRED');const saved=await commands.execute('learn.attachStoredReference',{documentId:id,kind,sourceDocumentId:structured.identity().id,route:'learn-center-resource'});if(saved?.ok===false)throw Error(saved.code);workspace.closeMenu();model=render();}catch(error){host.querySelector('output').textContent=error.message;submit.disabled=false;}};}});});
+  doc.addEventListener('click',event=>{
+    const button=(event.target           )?.closest             ('[data-learn-attach-resource],[data-learn-attach-lesson]');
+    if(!button)return;
+    const kind=button.hasAttribute('data-learn-attach-lesson')?'related-learning':'library-resource';
+    const sourceKind=kind==='related-learning'?'learn':'library',sourceDocumentId=structured.identity().id;
+    const label=kind==='related-learning'?T('درس','Lesson'):T('مورد المكتبة','Library resource');
+    const client=createLocalPersistenceClient();
+    let completion                                                  =null;
+    workspace.picker(label,`<form data-attach-resource><label>${e(label)}<input name="query" type="search" maxlength="240" autocomplete="off" dir="auto"></label>
+      <button class="btn" type="submit" disabled>${T('ربط المورد','Attach resource')}</button><output role="status"></output></form>`,{
+      compact:true,invoker:button,onClose:()=>completion?.dispose(),onMount:host=>{
+        const form=host.querySelector('form'),input=form.elements.namedItem('query')                    ;
+        const submit=form.querySelector('button'),output=form.querySelector('output');
+        let chosen                                              =null,saving=false;
+        const live=()=>form.isConnected&&!host.hidden&&structured.identity().id===sourceDocumentId;
+        const error=err=>{if(live())output.textContent=String(err?.message||err);};
+        input.addEventListener('input',()=>{chosen=null;submit.disabled=true;});
+        completion=mountContextualCompletion                                          (input,{inline:true,tabCycle:true,delay:90,error,
+          candidates:async(query,signal)=>{
+            const result=await client.request('GET','/v1/persistence/document-choices?'+new URLSearchParams({kind:sourceKind,q:query,exclude:sourceDocumentId}));
+            if(signal.aborted||!live())return [];
+            if(!result.ok)throw Error(result.code||'REFERENCE_SEARCH_UNAVAILABLE');
+            output.textContent=result.rows.length?(result.more?T('ضيّق نطاق البحث لمزيد من الدقة.','Refine the search to narrow the results.'):''):
+              T('لا توجد مصادر مطابقة','No matching sources');
+            return result.rows.map(row=>({id:row.id,label:row.title||row.id,detail:row.id,record:row}));
+          },
+          select:choice=>{
+            if(!live())return;
+            chosen=choice.record;input.value=choice.label;submit.disabled=false;output.textContent='';
+          }
+        });
+        form.onsubmit=async event=>{
+          event.preventDefault();
+          const selection=chosen;
+          if(!live()||saving||!selection)return;
+          saving=true;submit.disabled=true;
+          try{
+            const receipt=await client.readDocument(selection.id);
+            if(chosen!==selection||!live())return;
+            if(!receipt?.ok||receipt.document?.id!==selection.id||receipt.revisionId!==selection.revision)throw Error('RESOURCE_TARGET_REVISION_CHANGED');
+            const saved=await commands.execute('learn.attachStoredReference',{documentId:selection.id,kind,sourceDocumentId,route:'learn-center-resource'});
+            if(saved?.ok===false)throw Error(saved.code);
+            if(live()){workspace.closeMenu();model=render();}
+          }catch(failure){error(failure);}
+          finally{saving=false;if(live())submit.disabled=!chosen;}
+        };
+      }
+    });
+  });
   doc.addEventListener('input',(event    )=>{if(event.target?.id==='practiceAnswer')learn.updateDraftAnswer(event.target.value);});
   doc.addEventListener('click',event=>{
     const target=event.target                    ;

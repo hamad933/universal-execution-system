@@ -43,13 +43,24 @@ function excelCellStyles(fragment                 ){
 }
 
 
+
+
+
+
+
+
+
+
+
 export function readHTMLTables(html       ,doc         ,sanitize                       ,plainText='',resolveImage                        )                       {
   return readStructuredHTML(html,doc,sanitize,{plainText,resolveImage,tablesOnly:true});
 }
 
 export function readStructuredHTML(html       ,doc         ,sanitize                       ,
-  {plainText='',resolveImage,tablesOnly=false,explicit=false,inline}                                                                                                                      ={})                       {
+  {plainText='',resolveImage,tablesOnly=false,explicit=false,inline,allocateId=id,onBlock}                           ={})                       {
   if(!html)return null;
+  const htmlBlock=(type       ,html       )                =>({id:allocateId(),type,html});
+  const note=(element            ,block                )=>{onBlock?.(element,block);return block;};
   const template=doc.createElement('template');
   const wordLists=new Map               ();
   const office=/\bmso-|\bMsoNormal\b|office:office/i.test(html);
@@ -125,7 +136,9 @@ export function readStructuredHTML(html       ,doc         ,sanitize            
     if(textDecorationLine.includes('underline'))markup='<u>'+markup+'</u>';
     if(textDecorationLine.includes('line-through'))markup='<s>'+markup+'</s>';
     if(color||backgroundColor)markup='<span style="'+escape((color?'color:'+color+';':'')+(backgroundColor?'background-color:'+backgroundColor:''))+'">'+markup+'</span>';
-    return {...htmlBlock(type,sanitize(markup)),...(['start','end','center'].includes(align)?{align}:{}),...(dir==='rtl'||dir==='ltr'?{dir}:{})};
+    const headingLevel=/^H[1-6]$/.test(element.tagName)?Number(element.tagName[1]):null;
+    return note(element,{...htmlBlock(type,sanitize(markup)),...(['start','end','center'].includes(align)?{align}:{}),
+      ...(['rtl','ltr','auto'].includes(dir||'')?{dir}:{}),...(headingLevel?{headingLevel}:{})});
   };
   const container=(element            ,type       ,head             )=>{
     const children=paragraphs([...element.childNodes].filter(node=>node!==head));
@@ -191,12 +204,12 @@ export function readStructuredHTML(html       ,doc         ,sanitize            
           continue;
         }
         if(element.tagName==='BLOCKQUOTE'||element.tagName==='ASIDE'){blocks.push(container(element,element.tagName==='ASIDE'?'callout':'quote'));continue;}
-        if(element.tagName==='HR'){blocks.push(htmlBlock('paragraph','────────'));continue;}
+        if(element.tagName==='HR'){blocks.push(note(element,htmlBlock('paragraph','────────')));continue;}
         if(element.tagName==='PRE'){
           const language=element.querySelector('code')?.className.match(/(?:^|\s)language-([-\w+#]+)(?:\s|$)/)?.[1];
           const holder=element.cloneNode(true)               ;
           holder.querySelectorAll('br').forEach(br=>br.replaceWith(doc.createTextNode('\n')));
-          blocks.push({id:id(),type:'code',codeText:holder.textContent||'',languageMode:language?'DECLARED':'AUTO',...(language?{language}:{})});
+          blocks.push(note(element,{id:allocateId(),type:'code',codeText:holder.textContent||'',languageMode:language?'DECLARED':'AUTO',...(language?{language}:{})}));
           continue;
         }
         if(element.querySelector('table,img')&&resolveImage){blocks.push(...paragraphs(element.childNodes));continue;}
@@ -213,15 +226,22 @@ export function readStructuredHTML(html       ,doc         ,sanitize            
   function table(element                 )                {
     const rows=[...element.rows];
     if(!rows.length)throw Error('EXTERNAL_TABLE_ROWS_REQUIRED');
-    const occupied=new Map                    ();
+    const occupied=new Map                    (),sections=new Map                ();
+    const ends=new Map                ();
+    for(const [index,row] of rows.entries()){
+      const group=row.parentElement;
+      if(!sections.has(group))sections.set(group,sections.size);
+      ends.set(group,index+1);
+    }
     const positions                                                                                          =[];
     let columns=0;
     for(const [row,current] of rows.entries()){
       let column=0;
       for(const source of [...current.cells]){
         while(occupied.get(row)?.has(column))column++;
-        const height=source.rowSpan||rows.length-row,width=source.colSpan||1;
-        if(row+height>rows.length)throw Error('EXTERNAL_TABLE_SPAN_INVALID');
+        const end=ends.get(current.parentElement)??rows.length;
+        const height=source.rowSpan||end-row,width=source.colSpan||1;
+        if(row+height>end)throw Error('EXTERNAL_TABLE_SPAN_INVALID');
         for(let r=row;r<row+height;r++){
           if(!occupied.has(r))occupied.set(r,new Set());
           const used=occupied.get(r) ;
@@ -235,12 +255,14 @@ export function readStructuredHTML(html       ,doc         ,sanitize            
       }
     }
     if(!columns)throw Error('EXTERNAL_TABLE_COLUMNS_REQUIRED');
-    const block=createStructuredTable(id(),{rows:rows.length,columns}),definition=block.table ;
+    const block=note(element,createStructuredTable(allocateId(),{rows:rows.length,columns,allocateId})),definition=block.table ;
     if(element.caption?.textContent)definition.caption=element.caption.textContent;
     definition.headerRows=rows.flatMap((row,index)=>row.parentElement?.tagName==='THEAD'||[...row.cells].length>0&&[...row.cells].every(cell=>cell.tagName==='TH')?[definition.rows[index].id]:[]);
     for(const [index,row] of rows.entries()){
       const size=dimensions(row.style.height||row.getAttribute('height'));
       if(size!==undefined)definition.rows[index].size=size;
+      const group=row.parentElement;
+      definition.rows[index].section={kind:group?.tagName==='THEAD'?'head':group?.tagName==='TFOOT'?'foot':'body',ordinal:sections.get(group)??0};
     }
     const colChildren=[...element.querySelectorAll('col')].filter(item=>item.closest('table')===element);
     for(const [index,col] of colChildren.entries()){
@@ -253,10 +275,19 @@ export function readStructuredHTML(html       ,doc         ,sanitize            
       const contents=paragraphs(element.childNodes);
       const namedStyle=[...element.classList].reverse().map(name=>classStyles.get(name)).filter(Boolean);
       const inherit=(property       )=>element.style.getPropertyValue(property)||namedStyle.find(item=>item?.getPropertyValue(property))?.getPropertyValue(property)||'';
-      const dir=element.getAttribute('dir')?.toLowerCase();
+      const dir=element.getAttribute('dir')?.toLowerCase(),scope=element.getAttribute('scope')?.toLowerCase();
+      const headers=(element.getAttribute('headers')||'').trim().split(/\s+/).filter(Boolean);
+      const semantics                                        ={};
+      if(element.tagName==='TH')semantics.header=true;
+      if(scope==='row'||scope==='col'||scope==='rowgroup'||scope==='colgroup')semantics.scope=scope;
+      if(element.id)semantics.key=element.id;
+      if(headers.length)semantics.headers=headers;
+      if(dir==='rtl'||dir==='ltr'||dir==='auto')semantics.direction=dir;
+      if(Object.keys(semantics).length)cell.cell.semantics=semantics;
+      note(element,cell);
       for(const part of contents){
         if(part.type!=='paragraph')continue;
-        if(dir==='rtl'||dir==='ltr')part.dir=dir;
+        if(!part.dir&&(dir==='rtl'||dir==='ltr'||dir==='auto'))part.dir=dir;
       }
       if(contents.length)cell.children=contents;
       const rowElement=element.parentElement;
@@ -340,7 +371,7 @@ export function readMarkdownTables(text       ,sanitize                       ) 
 export function formatTableClipboard(block                ,format                                                         ,doc               ,{nestedPlain=false,plainOnly=false}={}){
   const definition=block.table ;
   const appearanceFor=plainOnly?null:resolveTableAppearance(block,doc);
-  const textRows         =[],htmlRows         =[];
+  const textRows         =[],htmlGroups                                                              =[];
   const cols=plainOnly?'':definition.columns.map(column=>'<col'+(column.size===undefined?'':' style="width:'+column.size+'px"')+'>').join('');
   for(const [index,row] of tableGrid(block).entries()){
     const values         =[],cells         =[],rowId=definition.rows[index].id,rowSize=definition.rows[index].size;
@@ -349,16 +380,26 @@ export function formatTableClipboard(block                ,format               
       const raw=children.map(item=>item.plain).filter(Boolean).join('\n');
       values.push(!nestedPlain&&/[\t\r\n"]/.test(raw)?'"'+raw.replace(/"/g,'""')+'"':raw);
       if(!appearanceFor)continue;
-      const style=appearanceFor(cell.primary),tag=definition.headerRows?.includes(rowId)?'th':'td';
+      const style=appearanceFor(cell.primary),semantics=cell.primary.cell?.semantics;
+      const tag=semantics?.header||definition.headerRows?.includes(rowId)?'th':'td';
       const css=['border:1px solid #747c86',style.fill?'background-color:'+style.fill:'',style.align?'text-align:'+(style.align==='start'?'left':style.align==='end'?'right':'center'):'',style.vertical?'vertical-align:'+style.vertical:'',style.wrap===false?'white-space:nowrap':'',
         style.padding===undefined?'':'padding:'+style.padding+'px',...Object.entries(style.borders||{}).map(([edge,border])=>'border-'+edge+':'+border.width+'px '+border.pattern+' '+border.color)
       ].filter(Boolean).join(';');
-      cells.push('<'+tag+' rowspan="'+cell.rowSpan+'" colspan="'+cell.columnSpan+'" style="'+escape(css)+'">'+children.map(item=>item.html).filter(Boolean).join('<br>')+'</'+tag+'>');
+      const attributes=[
+        semantics?.key&&['id',semantics.key],semantics?.scope&&['scope',semantics.scope],
+        semantics?.direction&&['dir',semantics.direction],semantics?.headers?.length&&['headers',semantics.headers.join(' ')]
+      ].filter(Boolean).map(([name,value])=>' '+name+'="'+escape(value)+'"').join('');
+      cells.push('<'+tag+attributes+' rowspan="'+cell.rowSpan+'" colspan="'+cell.columnSpan+'" style="'+escape(css)+'">'+children.map(item=>item.html).filter(Boolean).join('<br>')+'</'+tag+'>');
     }
     textRows.push(values.join('\t'));
-    if(!plainOnly)htmlRows.push('<tr'+(rowSize===undefined?'':' style="height:'+rowSize+'px"')+'>'+cells.join('')+'</tr>');
+    if(!plainOnly){
+      const section=definition.rows[index].section,key=section?section.kind+':'+section.ordinal:'body';
+      if(htmlGroups.at(-1)?.key!==key)htmlGroups.push({key,tag:section?.kind==='head'?'thead':section?.kind==='foot'?'tfoot':'tbody',rows:[]});
+      htmlGroups.at(-1).rows.push('<tr'+(rowSize===undefined?'':' style="height:'+rowSize+'px"')+'>'+cells.join('')+'</tr>');
+    }
   }
-  return {plain:textRows.join('\n'),html:plainOnly?'':'<table style="border-collapse:collapse">'+(definition.caption?'<caption>'+escape(definition.caption)+'</caption>':'')+'<colgroup>'+cols+'</colgroup><tbody>'+htmlRows.join('')+'</tbody></table>'};
+  const rows=htmlGroups.map(section=>'<'+section.tag+'>'+section.rows.join('')+'</'+section.tag+'>').join('');
+  return {plain:textRows.join('\n'),html:plainOnly?'':'<table style="border-collapse:collapse">'+(definition.caption?'<caption>'+escape(definition.caption)+'</caption>':'')+'<colgroup>'+cols+'</colgroup>'+rows+'</table>'};
 }
 
 

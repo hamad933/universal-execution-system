@@ -8,6 +8,8 @@
  */
 import {esc,countText,type LabLocale} from './i18n.js';
 import {icon,bdi} from './icons.js';
+import {productText as T} from '../../foundation/global/preferences/language-policy.js';
+import {structuredKnowledgeReferenceButton} from '../../adapters/related-context-navigation.js';
 
 interface RowSpec{
   icon:string;label:string;value?:string;plain?:boolean;tone?:'ok'|'warn'|'error';
@@ -104,7 +106,8 @@ export function renderContext(ctx:ContextContext){
       if(!rows.length)rows=[{icon:'completion',label:t.completion,hint:t.emptyGraphHint}];
     }else if(facet==='knowledge'){
       const links=projection.knowledgeLinks||[];
-      rows=links.map((l:any)=>({icon:'knowledge',label:String(l.title||l.id),value:bdi(String(l.id||'')),plain:true}) as RowSpec);
+      rows=links.map((l:any)=>({icon:'knowledge',label:String(l.title||l.id),
+        value:structuredKnowledgeReferenceButton(l,T('فتح المصدر','Open source'),'w03l-mini-action')||bdi(String(l.id||'')),plain:true}) as RowSpec);
       if(!rows.length)rows=[{icon:'knowledge',label:t.knowledge,hint:String(t.noKnowledge)}];
     }else if(facet==='validation'){
       const findingValue=(finding)=>{

@@ -150,7 +150,13 @@ export class W03V34RunsAdapter extends InternalSimulationAdapter {
  currentInput(){const current=copy(this.sourceLatest);if(this.production)return {...current,inputDigest:compactDigest(current).replace('fixture-','local-')};const exactFixture=current.definitionRevision===fixture.definitionRevision&&current.definitionDigest===fixture.definitionDigest&&current.environmentDigest===fixture.environmentDigest&&current.baselineDigest===fixture.baselineDigest&&current.twinRevision===fixture.twinRevision&&current.seed===fixture.seed&&current.mode===fixture.mode&&current.runType===fixture.runType;return {...current,inputDigest:exactFixture?fixture.inputDigest:compactDigest(current)}}
  bindAuthoredInput({source,devices}:{source:RunInputSource;devices:any[]}){
   if(!this.production||this.run.lifecycle!=='PREPARING'||this.run.pending||this.events.length||this.sessions.size)fail('RUN_AUTHORED_BINDING_FROZEN','Bind authored devices only to a fresh unstarted Run');
-  if(source?.mode!=='INTERNAL_SIMULATION'||!source.definitionId||!source.definitionRevision||!source.definitionDigest||!Array.isArray(devices)||(!devices.length&&!source.conditionalPlan)||new Set(devices.map(d=>d.id)).size!==devices.length||devices.some(d=>!d.id||!d.capabilities?.includes('OPEN_TERMINAL')))fail('RUN_AUTHORED_INPUT_INVALID','An exact authored source and typed simulated devices are required');
+  if(source?.mode!=='INTERNAL_SIMULATION'||!source.definitionId||!source.definitionRevision||!source.definitionDigest||!Array.isArray(devices)||
+    !devices.some(device=>device.capabilities?.includes('OPEN_TERMINAL'))&&!source.conditionalPlan||
+    new Set(devices.map(device=>device.id)).size!==devices.length||
+    devices.some(device=>!device.id||!Array.isArray(device.capabilities)||
+      (device.observedOnly===true?device.capabilities.includes('OPEN_TERMINAL'):!device.capabilities.includes('OPEN_TERMINAL')))){
+    fail('RUN_AUTHORED_INPUT_INVALID','An exact authored source and typed simulated devices are required');
+  }
   verifyScenarioPlan(source);
   this.sourceLatest=copy(source);this.engine=new SimulatedDeviceEngine(devices);this.devices=this.engine.devices;this.authored=JSON.stringify(this.devices);
   const input=this.currentInput();this.manifest=immutable({...this.manifest,...input,version:this.manifest.version+1,digest:input.inputDigest,provenance:{kind:'AUTHORED_INTERNAL_SIMULATION',externalAuthority:false}});return {ok:true,source:copy(source),devices:copy(this.devices),manifest:this.manifest};

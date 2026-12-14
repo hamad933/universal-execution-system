@@ -5,7 +5,11 @@ import {closeSync,fsyncSync,mkdirSync,openSync,readSync,writeSync} from 'node:fs
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {POWERSHELL_READLINE_INTEGRATION,powerShellReadLineScript,installedPowerShellReadLine} from './powershell-readline-profile.mjs';
+import {assertSameDockerTarget,resolveDockerTarget} from './docker-terminal-target.mjs';
+import {openDockerExecTransport,POSIX_PROMPT_INTEGRATION} from './docker-exec-transport.mjs';
+import {BASH_READLINE_INTEGRATION} from './bash-readline-profile.mjs';
 const require=createRequire(import.meta.url),copy=value=>structuredClone(value);
+const dockerPromptMarker='\x1b]633;CEP;prompt\x07';
 export const DEFAULT_WINDOWS_SIDECAR=resolve(fileURLToPath(new URL('.',import.meta.url)),'../../windows-platform/bin/cep-win-sidecar.exe');
 let native=null,nativeError=null;
 if(process.platform==='win32')try{native=require('node-pty');}catch(error){nativeError=String(error.message);}
@@ -17,18 +21,32 @@ export class ConptyTerminalManager extends EventEmitter {
  available(){return process.platform==='win32'&&typeof native?.spawn==='function';}
  descriptor(){return {id:'WindowsConptyRuntimeAdapter',providerId:this.providerId,providerVersion:this.providerVersion,transport:'node-pty',transportVersion:'1.1.0',platform:process.platform,availability:this.available()?'AVAILABLE':'UNAVAILABLE',reason:nativeError,outputRetentionBytes:this.maxOutputBytes,archiveEnabled:!!this.archiveRoot,maxReadBytes:this.maxReadBytes,absoluteOutputCursors:true,rawTerminal:true,pty:this.available(),conpty:this.available(),commandAllowlist:false,executableAllowlist:false,semanticCommandOwnership:false,sessionOwner:'TerminalRuntimeCapability'};}
  _session(id){const session=this.sessions.get(id);if(!session)throw Error('UNKNOWN_TERMINAL_SESSION:'+id);return session;}
- open(profile={}){
-  if(!this.available())throw Error('WINDOWS_CONPTY_UNAVAILABLE');const requestedExecutable=String(profile.executable||'').trim();if(!requestedExecutable)throw Error('TERMINAL_EXECUTABLE_REQUIRED');
+ async openContainer(target,authoredContext,dimensions={}){
+  const shellIntegration=target.shell==='/bin/bash'?BASH_READLINE_INTEGRATION:target.shell==='/bin/sh'?POSIX_PROMPT_INTEGRATION:null;
+  const profile={executable:target.shell,label:target.name,cols:Math.max(1,Number(dimensions.cols)||100),rows:Math.max(1,Number(dimensions.rows)||24),
+    shellIntegration,modeKey:shellIntegration?randomUUID().replaceAll('-',''):null};
+  const transport=await openDockerExecTransport(target,profile);
+  return this.open(profile,{target,authoredContext},transport);
+ }
+ open(profile={},containerBinding=null,transport=null){
+  if(!transport&&!this.available())throw Error('WINDOWS_CONPTY_UNAVAILABLE');const requestedExecutable=String(profile.executable||'').trim();if(!requestedExecutable)throw Error('TERMINAL_EXECUTABLE_REQUIRED');
   const id=String(profile.sessionId||`conpty-${randomUUID()}`);if(this.sessions.has(id))throw Error('TERMINAL_SESSION_ALREADY_OPEN:'+id);
   const integrated=profile.shellIntegration===POWERSHELL_READLINE_INTEGRATION&&/(?:^|[\\/])(?:powershell|pwsh)(?:\.exe)?$/i.test(requestedExecutable);
+  const modeKey=containerBinding?profile.modeKey:integrated&&profile.env?.CEP_NODE_TERMINAL_DEVICE?randomUUID().replaceAll('-',''):null;
   const readLineModule=integrated?installedPowerShellReadLine():null;
   // The generic integrated PowerShell profile uses the installed modern host
   // for supplementary Unicode input. Explicit executable paths retain their
   // requested engine. The returned profile always discloses the actual host.
   const executable=integrated&&/^powershell(?:\.exe)?$/i.test(requestedExecutable)&&readLineModule?.shellExecutable?readLineModule.shellExecutable:requestedExecutable;
-  const args=integrated?['-NoLogo','-NoProfile','-NoExit','-Command',powerShellReadLineScript(readLineModule)]:Array.isArray(profile.args)?profile.args.map(String):[],env={...process.env,...(profile.env||{})},cols=Math.max(1,Number(profile.cols)||120),rows=Math.max(1,Number(profile.rows)||30);
-  const pty=native.spawn(executable,args,{name:'xterm-256color',cols,rows,cwd:profile.cwd||process.cwd(),env,useConpty:true,encoding:'utf8'});
-  const session={id,deviceId:String(profile.label||executable),toolId:String(profile.label||executable),runId:'windows-conpty',epoch:randomUUID(),profile:{executable,args,cwd:profile.cwd||null,env:profile.env||{},readLineModule,shellIntegration:integrated?POWERSHELL_READLINE_INTEGRATION:null},state:'idle',detail:'Windows ConPTY ready.',lines:[],history:[],output:Buffer.alloc(0),outputSequence:0,outputBase:0,archiveEnd:0,archiveFailure:null,exitCode:null,error:null,createdAt:new Date().toISOString(),restartCount:Number(profile.restartCount)||0,pty,exited:false};this.sessions.set(id,session);
+  const args=integrated?['-NoLogo','-NoProfile','-NoExit','-Command',powerShellReadLineScript(readLineModule,modeKey)]:Array.isArray(profile.args)?profile.args.map(String):[],env={...process.env,...(profile.env||{})},cols=Math.max(1,Number(profile.cols)||120),rows=Math.max(1,Number(profile.rows)||30);
+  const pty=transport||native.spawn(executable,args,{name:'xterm-256color',cols,rows,cwd:profile.cwd||process.cwd(),env,useConpty:true,encoding:'utf8'});
+  const session={id,deviceId:String(profile.label||executable),toolId:String(profile.label||executable),runId:'windows-conpty',epoch:randomUUID(),profile:{executable,args,cwd:profile.cwd||null,env:profile.env||{},readLineModule,shellIntegration:integrated?POWERSHELL_READLINE_INTEGRATION:containerBinding?profile.shellIntegration:null,modeKey},state:'idle',detail:'Windows ConPTY ready.',lines:[],history:[],output:Buffer.alloc(0),outputSequence:0,outputBase:0,archiveEnd:0,archiveFailure:null,exitCode:null,error:null,createdAt:new Date().toISOString(),restartCount:Number(profile.restartCount)||0,pty,exited:false};this.sessions.set(id,session);
+  if(containerBinding){
+    session.containerBinding=copy(containerBinding);
+    session.runId=containerBinding.authoredContext.runId;
+    session.detail='Docker Engine exec attached.';
+    session.lastResize={cols,rows};
+  }
   if(this.archiveRoot)try{
     mkdirSync(this.archiveRoot,{recursive:true,mode:0o700});
     session.archivePath=join(this.archiveRoot,session.epoch+'.vt');
@@ -41,11 +59,18 @@ export class ConptyTerminalManager extends EventEmitter {
     session.outputSequence+=bytes.length;
     if(session.output.length>this.maxOutputBytes)session.output=Buffer.from(session.output.subarray(session.output.length-this.maxOutputBytes));
     session.outputBase=session.outputSequence-session.output.length;
-    if(!session.exited)session.state='running';
-    session.detail='Terminal output received.';
+    if(!session.exited&&session.containerBinding){
+      const promptEvidence=(session.promptTail||'')+bytes.toString('latin1');
+      session.promptTail=promptEvidence.slice(-(dockerPromptMarker.length-1));
+      if(promptEvidence.includes(dockerPromptMarker)){session.state='idle';session.detail='Container shell prompt ready.';}
+      else if(session.state==='running')session.detail='Container command output received.';
+    }else if(!session.exited){
+      session.state='running';session.detail='Terminal output received.';
+    }
     this.emit('output',{sessionId:id,data:bytes,sequence:session.outputSequence});
   });
-  pty.onExit(event=>{session.exited=true;this._closeArchive(session);session.exitCode=event.exitCode;session.state='completed';session.detail=`Process exited with code ${event.exitCode}.`;this.emit('exit',{sessionId:id,code:event.exitCode,signal:event.signal});});
+  pty.onExit(event=>{session.exited=true;this._closeArchive(session);session.exitCode=event.exitCode;session.error=event.error||null;session.state=event.error?'unavailable':'completed';session.detail=event.error||`Process exited with code ${event.exitCode}.`;this.emit('exit',{sessionId:id,code:event.exitCode,signal:event.signal,error:event.error});});
+  transport?.start();
   return this.session(id);
  }
  _closeArchive(session){
@@ -78,7 +103,7 @@ export class ConptyTerminalManager extends EventEmitter {
     return bytes;
   }finally{closeSync(file);}
  }
- session(id){const s=this.sessions.get(id);return s?copy({id:s.id,deviceId:s.deviceId,toolId:s.toolId,runId:s.runId,epoch:s.epoch,processId:s.pty.pid,inputSequenceHighWatermark:s.inputSequenceHighWatermark||0,inputRetiredThrough:s.inputRetiredThrough||0,profile:s.profile,state:s.state,detail:s.detail,presentation:{state:s.state,detail:s.detail,sequence:s.outputSequence,transitions:[]},lines:s.lines,history:s.history,outputSequence:s.outputSequence,exitCode:s.exitCode,error:s.error,restartCount:s.restartCount,createdAt:s.createdAt}):null;}
+ session(id){const s=this.sessions.get(id);return s?copy({id:s.id,deviceId:s.deviceId,toolId:s.toolId,runId:s.runId,epoch:s.epoch,processId:s.pty.pid,inputSequenceHighWatermark:s.inputSequenceHighWatermark||0,inputRetiredThrough:s.inputRetiredThrough||0,profile:s.profile,state:s.state,detail:s.detail,presentation:{state:s.state,detail:s.detail,sequence:s.outputSequence,transitions:[]},lines:s.lines,history:s.history,outputSequence:s.outputSequence,exitCode:s.exitCode,error:s.error,restartCount:s.restartCount,createdAt:s.createdAt,...(s.containerBinding?{runtimeTruth:'CONTAINER',containerBinding:s.containerBinding,execId:s.pty.execId,terminalGeometry:s.lastResize}:{})}):null;}
  output(id,cursor=0){
   const s=this._session(id),requested=Number.isSafeInteger(cursor)&&cursor>=0?cursor:0;
   let start=Math.min(s.outputSequence,Math.max(s.outputBase,requested));
@@ -95,7 +120,13 @@ export class ConptyTerminalManager extends EventEmitter {
  async write(id,data,{operationId=null}={}){const s=this._session(id);if(s.exited)throw Error('TERMINAL_SESSION_COMPLETED');const bytes=Buffer.isBuffer(data)?data:Buffer.from(data);
   if(operationId!==null&&(typeof operationId!=='string'||!operationId||operationId.length>200))throw Error('TERMINAL_INPUT_OPERATION_ID_INVALID');
   const digest=createHash('sha256').update(bytes).digest('hex');s.inputReceipts??=new Map();
-  if(operationId&&s.inputReceipts.has(operationId)){const prior=s.inputReceipts.get(operationId);if(prior.digest!==digest)throw Error('TERMINAL_INPUT_OPERATION_COLLISION');return {...prior.receipt,idempotentReplay:true};}
+  if(operationId&&s.inputReceipts.has(operationId)){
+    const prior=s.inputReceipts.get(operationId);
+    if(prior.digest!==digest)throw Error('TERMINAL_INPUT_OPERATION_COLLISION');
+    if(prior.uncertain)throw Error('TERMINAL_INPUT_DELIVERY_UNCERTAIN');
+    if(prior.pending)await prior.pending;
+    return {...(prior.receipt||{ok:true,sessionId:id,bytes:bytes.length,operationId}),idempotentReplay:true};
+  }
   // A bounded receipt cache must never turn an expired retry into fresh input.
   // The current single session owner numbers inputs within the native epoch;
   // reconnect seeds its counter from session readback. Legacy IDs remain usable
@@ -103,10 +134,19 @@ export class ConptyTerminalManager extends EventEmitter {
   let sequence=null;
   if(operationId?.startsWith('cep-native-v2:')){const parts=operationId.split(':');sequence=Number(parts[2]);if(parts.length!==3||parts[1]!==s.epoch||!Number.isSafeInteger(sequence)||sequence<1)throw Error('TERMINAL_INPUT_OPERATION_EPOCH_OR_SEQUENCE_INVALID');if(sequence<=(s.inputRetiredThrough||0))throw Error('TERMINAL_INPUT_RETRY_WINDOW_EXPIRED');}
   else if(operationId&&s.inputReceiptEvicted)throw Error('TERMINAL_INPUT_LEGACY_RETRY_WINDOW_EXPIRED');
-  s.pty.write(bytes);const receipt={ok:true,sessionId:id,bytes:bytes.length,...(operationId?{operationId}:{})};
+  if(s.containerBinding&&bytes.some(value=>value===3||value===10||value===13)){
+    s.state='running';s.detail='Container input submitted.';
+  }
+  const accepted=s.pty.write(bytes);
+  if(accepted){
+    // Concurrent retries share one native delivery and see the same ACK.
+    if(operationId)s.inputReceipts.set(operationId,{digest,receipt:null,pending:accepted,sequence});
+    try{await accepted;}catch(error){if(operationId)s.inputReceipts.set(operationId,{digest,receipt:null,uncertain:true,sequence});throw error;}
+  }
+  const receipt={ok:true,sessionId:id,bytes:bytes.length,...(operationId?{operationId}:{})};
   if(sequence!==null)s.inputSequenceHighWatermark=Math.max(s.inputSequenceHighWatermark||0,sequence);
   if(operationId){s.inputReceipts.set(operationId,{digest,receipt,sequence});if(s.inputReceipts.size>this.maxInputReceipts){const oldest=s.inputReceipts.keys().next().value,retired=s.inputReceipts.get(oldest);s.inputReceipts.delete(oldest);s.inputReceiptEvicted=true;if(retired.sequence!==null)s.inputRetiredThrough=Math.max(s.inputRetiredThrough||0,retired.sequence);}}return receipt;}
- async resize(id,cols,rows){const s=this._session(id);if(s.exited)throw Error('TERMINAL_SESSION_COMPLETED');cols=Math.max(1,Math.floor(Number(cols)||1));rows=Math.max(1,Math.floor(Number(rows)||1));s.pty.resize(cols,rows);s.lastResize={cols,rows};return {ok:true,sessionId:id,cols,rows};}
+ async resize(id,cols,rows){const s=this._session(id);if(s.exited)throw Error('TERMINAL_SESSION_COMPLETED');cols=Math.max(1,Math.floor(Number(cols)||1));rows=Math.max(1,Math.floor(Number(rows)||1));await s.pty.resize(cols,rows);s.lastResize={cols,rows};return {ok:true,sessionId:id,cols,rows};}
  async close(id){const s=this._session(id);if(s.exited)return {ok:true,sessionId:id,closeRequested:true,cleanup:{exited:true,exitCode:s.exitCode}};
   const cleanup=await new Promise(resolve=>{let timer;const done=event=>{if(event.sessionId!==id)return;clearTimeout(timer);this.off('exit',done);resolve({exited:true,exitCode:event.code});};this.on('exit',done);timer=setTimeout(()=>{this.off('exit',done);resolve({exited:s.exited,exitCode:s.exitCode});},5000);try{s.pty.kill();}catch(error){clearTimeout(timer);this.off('exit',done);resolve({exited:s.exited,error:String(error.message)});}});
   return {ok:cleanup.exited===true,sessionId:id,closeRequested:true,cleanup};
@@ -116,5 +156,22 @@ export class ConptyTerminalManager extends EventEmitter {
   for(const session of this.sessions.values())this._closeArchive(session);
   if(results.some(result=>result.status==='rejected'||!result.value.ok))throw Error('TERMINAL_SHUTDOWN_INCOMPLETE');
  }
- async restart(id){if(this.restarting.has(id))throw Error('TERMINAL_SESSION_RESTART_IN_PROGRESS:'+id);const prior=this._session(id),profile={...prior.profile,sessionId:id,restartCount:prior.restartCount+1};this.restarting.add(id);try{const closed=await this.close(id);if(!closed.cleanup.exited)throw Error('TERMINAL_RESTART_OLD_SESSION_CLEANUP_FAILED');if(this.sessions.get(id)!==prior)throw Error('TERMINAL_RESTART_SESSION_OWNERSHIP_CHANGED');this.sessions.delete(id);return {...this.open(profile),restartedFrom:id,priorEpoch:prior.epoch,outputCursorReset:0,restartCount:profile.restartCount};}finally{this.restarting.delete(id);}}
+ async restart(id){
+  if(this.restarting.has(id))throw Error('TERMINAL_SESSION_RESTART_IN_PROGRESS:'+id);
+  const prior=this._session(id),profile={...prior.profile,...prior.lastResize,sessionId:id,restartCount:prior.restartCount+1};
+  this.restarting.add(id);
+  try{
+    const container=prior.containerBinding;
+    if(container)assertSameDockerTarget(container.target,await resolveDockerTarget(container.target));
+    const closed=await this.close(id);
+    if(!closed.cleanup.exited)throw Error('TERMINAL_RESTART_OLD_SESSION_CLEANUP_FAILED');
+    if(this.sessions.get(id)!==prior)throw Error('TERMINAL_RESTART_SESSION_OWNERSHIP_CHANGED');
+    this.sessions.delete(id);
+    try{
+      const transport=container?await openDockerExecTransport(container.target,profile):null;
+      return {...this.open(profile,container,transport),restartedFrom:id,priorEpoch:prior.epoch,outputCursorReset:0,restartCount:profile.restartCount};
+    }
+    catch(error){this.sessions.set(id,prior);throw error;}
+  }finally{this.restarting.delete(id);}
+ }
 }

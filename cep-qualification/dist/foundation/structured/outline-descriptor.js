@@ -3,6 +3,7 @@ import {STRUCTURED_TREE_KERNEL,STRUCTURED_BLOCK_TYPES,cloneStructuredValue as cl
 import {assertCanonicalStructuredNavigationTreeKernel,deriveStructuredReadInspectionDescriptor,structuredNavigationLabel,validateStructuredNavigationDocument,validateStructuredNavigationIdentity} from './read-inspection.js';
 
 const HEADING_RANKS=Object.freeze({h2:2,h3:3});
+const headingRankFor=block=>HEADING_RANKS[block?.type]?(block.headingLevel??HEADING_RANKS[block.type]):null;
 const SUPPORTED_HEADINGS=Object.freeze(Object.keys(HEADING_RANKS));
 const TYPE_LABELS=Object.freeze(Object.fromEntries(STRUCTURED_BLOCK_TYPES.map(item=>[item.type,item.label])));
 
@@ -146,13 +147,13 @@ export class StructuredNavigationDescriptorOwner{
   _label(block){return structuredNavigationLabel(block,{fallbackLabel:TYPE_LABELS[block?.type]||'Block'});}
   _outlineEligibility(block,policy){
     if(!HEADING_RANKS[block?.type]&&block?.type!=='toggle')return {eligible:false,isHeading:false,isToggle:false,headingRank:null,label:null};
-    const label=this._label(block),headingRank=HEADING_RANKS[block?.type]||null,isHeading=!!headingRank&&policy.headingTypes.includes(block.type),isToggle=block?.type==='toggle'&&policy.includeTogglesInOutline;
+    const label=this._label(block),headingRank=headingRankFor(block),isHeading=!!headingRank&&policy.headingTypes.includes(block.type),isToggle=block?.type==='toggle'&&policy.includeTogglesInOutline;
     const contentEligible=!policy.requireContentLabel||label.hasContentLabel;
     return {eligible:(isHeading||isToggle)&&contentEligible,isHeading,isToggle,headingRank,label};
   }
   _quickJumpEligibility(block,policy){
     if(!HEADING_RANKS[block?.type]&&block?.type!=='toggle')return {eligible:false,isHeading:false,isToggle:false,headingRank:null,label:null};
-    const label=this._label(block),headingRank=HEADING_RANKS[block?.type]||null,isHeading=!!headingRank&&policy.headingTypes.includes(block.type),isToggle=block?.type==='toggle'&&policy.includeTogglesInQuickJump;
+    const label=this._label(block),headingRank=headingRankFor(block),isHeading=!!headingRank&&policy.headingTypes.includes(block.type),isToggle=block?.type==='toggle'&&policy.includeTogglesInQuickJump;
     const contentEligible=!policy.requireContentLabel||label.hasContentLabel;
     return {eligible:(isHeading||isToggle)&&contentEligible,isHeading,isToggle,headingRank,label};
   }

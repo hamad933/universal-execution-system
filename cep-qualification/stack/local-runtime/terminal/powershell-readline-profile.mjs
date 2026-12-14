@@ -28,6 +28,13 @@ Set-PSReadLineKeyHandler -Chord Ctrl+c -Function CancelLine
 Set-PSReadLineKeyHandler -Chord Ctrl+w -Function BackwardKillWord
 Set-PSReadLineKeyHandler -Chord Ctrl+Delete -Function KillWord
 Set-PSReadLineOption -PromptText '> '
+if((Get-Command Set-PSReadLineOption).Parameters.ContainsKey('Colors')){
+ Set-PSReadLineOption -Colors @{
+  Default='Gray'; Command='Cyan'; Parameter='Magenta'; Variable='Yellow'; Type='Blue';
+  Member='Green'; Number='Magenta'; String='DarkYellow'; Comment='DarkGreen';
+  Keyword='Blue'; Operator='Cyan'
+ }
+}
 function global:Clear-Host {
  # Clear the native viewport and emit the exact logical-presentation boundary.
  # The process, PSReadLine command history and provider audit remain untouched.
@@ -35,11 +42,34 @@ function global:Clear-Host {
 }
 function global:prompt {
  $marker="$([char]27)]633;CEP;prompt$([char]7)"
- if($env:CEP_NODE_TERMINAL_DEVICE){ return $marker + 'ps:' + $env:CEP_NODE_TERMINAL_DEVICE + ' > ' }
+ if($env:CEP_NODE_TERMINAL_DEVICE){
+  $ready=if($global:CepModeKey){"$([char]27)]633;CEP;input-origin;$global:CepModeKey$([char]7)"}else{''}
+  $first=if($global:CepModeKey){"$([char]27)]633;CEP;new-prompt;$global:CepModeKey$([char]7)"}else{''}
+  return $first + $marker + 'ps:' + $env:CEP_NODE_TERMINAL_DEVICE + ' > ' + $ready
+ }
  return $marker + 'PS [REAL:LOCAL-WINDOWS]> '
 }
-if($env:CEP_NODE_TERMINAL_DEVICE){function global:sim { [Console]::Write("$([char]27)]633;CEP;simulation$([char]7)") }}
 `;
+
+function modeIntegration(key){
+ if(!/^[a-f0-9]{32}$/.test(key||''))return '';
+ return String.raw`
+$global:CepModeKey = '${key}'
+$global:CepModeSequence = 0
+Set-PSReadLineKeyHandler -Chord Alt+e -ScriptBlock {
+ param($key,$arg)
+ $line=''; $cursor=0
+ [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line,[ref]$cursor)
+ if($line -match '\A[ \t]*(:?sim|:?ps|:?powershell|:real[ \t]+powershell|:?container(?:[ \t]+[a-z0-9][a-z0-9_.-]{0,127})?)[ \t]*\z'){
+  $global:CepModeSequence++
+  $encoded=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($line))
+  [Console]::Write("$([char]27)]633;CEP;mode;$global:CepModeKey;$global:CepModeSequence;$encoded$([char]7)")
+  [Microsoft.PowerShell.PSConsoleReadLine]::RevertLine($key,$arg)
+ }
+ [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine($key,$arg)
+}
+`;
+}
 
 /** Reuse an installed compatible modern module without changing user profiles
  * or replacing Windows PowerShell's built-in installation. */
@@ -51,6 +81,7 @@ export function installedPowerShellReadLine(){
  for(const path of candidates)try{const version=readFileSync(path,'utf8').match(/ModuleVersion\s*=\s*['"](\d+\.\d+\.\d+)/i)?.[1];const shell=join(dirname(dirname(dirname(path))),'pwsh.exe');if(version&&Number(version.split('.')[0])===2&&Number(version.split('.')[1])>=3)modules.push({path,version,shellExecutable:existsSync(shell)?shell:null});}catch{}
  return modules.sort((a,b)=>b.version.localeCompare(a.version,undefined,{numeric:true}))[0]||null;
 }
-export function powerShellReadLineScript(moduleInfo=installedPowerShellReadLine()){
- return moduleInfo?POWERSHELL_READLINE_SCRIPT.replace('Import-Module PSReadLine -ErrorAction Stop',"Import-Module '"+moduleInfo.path.replace(/'/g,"''")+"' -ErrorAction Stop"):POWERSHELL_READLINE_SCRIPT;
+export function powerShellReadLineScript(moduleInfo=installedPowerShellReadLine(),modeKey=null){
+ const script=moduleInfo?POWERSHELL_READLINE_SCRIPT.replace('Import-Module PSReadLine -ErrorAction Stop',"Import-Module '"+moduleInfo.path.replace(/'/g,"''")+"' -ErrorAction Stop"):POWERSHELL_READLINE_SCRIPT;
+ return script+modeIntegration(modeKey);
 }

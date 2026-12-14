@@ -7,6 +7,7 @@ import {restoreSpatialCollections,applySpatialPlacement,captureSpatialPlacement,
 import {SpatialView} from '../../foundation/spatial.js';
 import {productText as liveText} from '../../foundation/global/preferences/language-policy.js';
 import {ENTERPRISE_OBJECT_TYPES} from '../../adapters/enterprise/domain.js';
+import {structuredKnowledgeReferenceButton} from '../../adapters/related-context-navigation.js';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const bdi=v=>`<bdi dir="ltr">${esc(v??'—')}</bdi>`;
@@ -385,8 +386,10 @@ export function renderEnterpriseSurface(root,composition,{dir='ltr',spatialView=
     if(!sel?.id)return `<div class="ent-context">${workspaceContext}<div class="ent-empty"><strong>${esc(t.noSelection)}</strong><p>${esc(t.noSelectionHint)}</p></div><div class="ent-ctx-sec"><h3>${icon('info')}${esc(t.sourceTruth)}</h3><dl class="ent-dl"><dt>${esc(t.lblClassification)}</dt><dd>${bdi(s.sourceTruth.classification)}</dd><dt>${esc(t.lblCanonical)}</dt><dd>${bdi(String(s.sourceTruth.canonicalProductTruth))}</dd><dt>${esc(t.lblPersistence)}</dt><dd>${bdi(s.persistence.status)}</dd></dl></div></div>`;
     const node=sel.kind==='DEVICE'?sel.object:null,relation=sel.kind==='LINK'?sel.relation:null,links=sel.kind==='DEVICE'?s.relations.filter(r=>r.source===sel.id||r.target===sel.id):[];
     const caps=node?.capabilities||[];
+    const knowledge=node&&composition.domain.relations.nodes.find(record=>record.id===sel.id)?.knowledgeRef;
     return `<div class="ent-context">${workspaceContext}
       <div class="ent-ctx-head"><strong>${esc(node?.name||(relation?`${relation.source} → ${relation.target}`:sel.id))}</strong><div class="ent-chips">${chip(sel.classification||sel.kind,sel.classification==='SIMULATION_LOCAL'?'error':'accent')}${chip(node?.type||sel.kind)}</div></div>
+      ${knowledge?`<div class="ent-ctx-sec">${structuredKnowledgeReferenceButton(knowledge,liveText('فتح المصدر','Open source'))}</div>`:''}
       <div class="ent-ctx-sec"><dl class="ent-dl"><dt>${esc(t.lblId)}</dt><dd>${bdi(sel.id)}</dd><dt>${esc(t.lblType)}</dt><dd>${esc(node?.type||sel.kind)}</dd><dt>${esc(t.lblSource)}</dt><dd>${esc(node?.source||'Canonical relation projection')}</dd><dt>${esc(t.lblRevision)}</dt><dd>${bdi(s.revisionId)}</dd><dt>${esc(t.lblLifecycle)}</dt><dd>${esc(node?.lifecycle||'—')}</dd></dl></div>
       ${relation?`<div class="ent-ctx-sec" data-enterprise-link-context><h3>${esc(t.secRelations)}</h3><dl class="ent-dl"><dt>ID</dt><dd>${bdi(relation.id)}</dd><dt>${esc(t.lblSource)}</dt><dd>${bdi(relation.source)}</dd><dt>${esc(t.lblType)}</dt><dd>${esc(relation.type)}</dd><dt>Target</dt><dd>${bdi(relation.target)}</dd></dl></div>`:''}
       ${caps.length?`<div class="ent-ctx-sec"><h3>${icon('list')}${esc(t.secCapabilities)}</h3><ul class="ent-bullets">${caps.map(c=>`<li>${esc(c)}</li>`).join('')}</ul></div>`:''}

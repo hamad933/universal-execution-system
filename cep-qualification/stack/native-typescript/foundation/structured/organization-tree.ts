@@ -4,6 +4,7 @@ import {renderStructuredOutlineNode,resolveStructuredOutlineKeyboardIntent} from
 import {defineContextDescriptorProvider} from '../global/context-descriptor-contract.js';
 import {productText as T} from '../global/preferences/language-policy.js';
 import {resolveOrganizationDrop} from './organization-drop.js';
+import {bindExistingChoiceList} from '../global/contextual-completion.js';
 
 const E=(v:any)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const semanticIcon=(key:string)=>{
@@ -35,6 +36,7 @@ export function organizationProjection(nodes:any[],{query='',documentIds=null,no
 /** Read-only target selection reuses the same outline renderer and keyboard owner. */
 export function mountOrganizationTargetPicker(host:HTMLElement,nodes:any[],{multiple=true,onChange=(_ids:any)=>{},selected=new Set<string>(),drop=null,initialCollapsed=new Set<string>()}:any={}){
  const folders=nodes.filter(n=>n.folder).map(n=>n.id),expanded=new Set(folders.filter(id=>!initialCollapsed.has(id))),filterCollapsed=new Set<string>();let query='',focused:string|null=null;
+ const choose=(id:string)=>{if(!nodes.some(row=>row.id===id))return;if(!multiple)selected.clear();if(multiple&&selected.has(id))selected.delete(id);else selected.add(id);focused=id;render();onChange(new Set(selected));};
  const render=()=>{
   const old=host.contains(document.activeElement)?(document.activeElement as HTMLElement).dataset.treeId:null,map=new Map(nodes.map(n=>[n.id,n])),matches=new Set<string>();
   for(const n of nodes)if(!query||n.label.toLocaleLowerCase().includes(query)){let id=n.id;while(id&&!matches.has(id)){matches.add(id);id=map.get(id)?.parentId;}}
@@ -55,7 +57,6 @@ export function mountOrganizationTargetPicker(host:HTMLElement,nodes:any[],{mult
   roots.forEach((n,i)=>fragment.append(renderStructuredOutlineNode(host.ownerDocument,n,{query,level:1,pos:i+1,setSize:roots.length,iconRenderer:semanticIcon})));
   host.replaceChildren(fragment);
   const rows=[...host.querySelectorAll<HTMLElement>('.treeitem')];if(!rows.some(r=>r.tabIndex===0)&&rows[0])rows[0].tabIndex=0;
-  const choose=(id:string)=>{if(!multiple)selected.clear();if(multiple&&selected.has(id))selected.delete(id);else selected.add(id);focused=id;render();onChange(new Set(selected));};
   const toggle=(id:string)=>{if(query)filterCollapsed.has(id)?filterCollapsed.delete(id):filterCollapsed.add(id);else expanded.has(id)?expanded.delete(id):expanded.add(id);focused=id;render();};
   for(const row of rows){const id=row.dataset.treeId;row.onclick=event=>{if((event.target as HTMLElement).closest('.treeexp')&&row.dataset.hasChildren==='true')toggle(id);else choose(id);};row.onkeydown=event=>{if([' ','Enter'].includes(event.key)){event.preventDefault();choose(id);return;}const rtl=document.documentElement.dir==='rtl',key=rtl?(event.key==='ArrowLeft'?'ArrowRight':event.key==='ArrowRight'?'ArrowLeft':event.key):event.key,intent:any=resolveStructuredOutlineKeyboardIntent({key,item:row,items:rows,hasChildren:row.dataset.hasChildren==='true',expanded:row.getAttribute('aria-expanded')==='true',parentId:map.get(id)?.parentId});if(!intent.handled)return;event.preventDefault();if(['expand','collapse'].includes(intent.action))toggle(id);else{const target=intent.target||rows.find(r=>r.dataset.treeId===intent.targetId);target?.focus();}};}
   if(old)rows.find(r=>r.dataset.treeId===old)?.focus({preventScroll:true});
@@ -87,14 +88,30 @@ export function mountOrganizationTargetPicker(host:HTMLElement,nodes:any[],{mult
   host.addEventListener('pointerup',event=>{if(!drag||drag.pointerId!==event.pointerId)return;if(drag.started)move(event,false);if(!drag)return;const visible=drag.valid&&drag.indicatorVisible&&indicator.refresh(),prior=drag;cancel();if(!prior.started)return;event.preventDefault();suppressClick=true;if(visible&&drop.token()===prior.token)Promise.resolve(drop.commit(nodes.find(n=>n.id===prior.id),nodes.find(n=>n.id===prior.target),prior.token,prior.slot)).catch(error=>drop.error?.(error));},{signal});
   for(const name of ['pointercancel','lostpointercapture'])host.addEventListener(name,cancel,{signal});window.addEventListener('blur',cancel,{signal});window.addEventListener('keydown',event=>{if(event.key==='Escape'&&drag?.started){event.preventDefault();event.stopImmediatePropagation();cancel();}},{capture:true,signal});
  }
- render();return {filter:(value:string)=>{cancel();query=value.toLocaleLowerCase();filterCollapsed.clear();render();},selection:selected,collapsedFolders:()=>new Set(folders.filter(id=>!expanded.has(id))),dragState:()=>drag?{...drag}:null,dispose:()=>{cancel();life.abort();}};
+ const filter=(value:string)=>{cancel();query=value.trim().toLocaleLowerCase();filterCollapsed.clear();render();};
+ const connectSearch=(input:HTMLInputElement)=>{
+  const rows=()=>[...host.querySelectorAll<HTMLElement>('.treeitem')].filter(row=>!row.closest('[hidden],[inert]'));
+  const sync=()=>filter(input.value);
+  input.addEventListener('input',sync,{signal:life.signal});
+  input.setAttribute('aria-controls',host.id||=(`organization-target-${crypto.randomUUID()}`));
+  bindExistingChoiceList(input,{items:rows,key:row=>row.dataset.treeId!,signal:life.signal,accept:row=>choose(row.dataset.treeId!),
+    show:row=>{
+      for(const previous of host.querySelectorAll('[data-completion-highlight]'))previous.removeAttribute('data-completion-highlight');
+      if(!row){input.removeAttribute('aria-activedescendant');return;}
+      row.id||=`organization-candidate-${crypto.randomUUID()}`;
+      row.dataset.completionHighlight='true';input.setAttribute('aria-activedescendant',row.id);row.scrollIntoView({block:'nearest'});
+    }});
+  sync();
+ };
+ render();return {filter,connectSearch,selection:selected,collapsedFolders:()=>new Set(folders.filter(id=>!expanded.has(id))),dragState:()=>drag?{...drag}:null,dispose:()=>{cancel();life.abort();}};
 }
 
 export function openCollectionTargetPicker(workspace:any,collections:any[],{value='',label=T('المجموعة','Collection'),allowUnfiled=true,emptyLabel=T('بلا مجموعة / المستوى الأعلى','Unfiled / Top level'),onSelect=(_id:any)=>{}}:any={}){
- return workspace.picker(label,`<input type="search" data-collection-tree-search aria-label="${T('بحث المجموعات','Search collections')}"><div data-collection-target-tree class="transfer-tree"></div>`,{onMount:(root:any)=>{
+ let tree:ReturnType<typeof mountOrganizationTargetPicker>|null=null;
+ return workspace.picker(label,`<input type="search" data-collection-tree-search aria-label="${T('بحث المجموعات','Search collections')}"><div data-collection-target-tree class="transfer-tree"></div>`,{onClose:()=>tree?.dispose(),onMount:(root:any)=>{
   const nodes=collections.map(c=>({id:c.collection_id,parentId:c.parent_id,label:c.name,kind:'collection',folder:true}));
   if(allowUnfiled)nodes.unshift({id:'__presentation_unfiled',parentId:null,label:emptyLabel,kind:'group',folder:false});
-  const tree=mountOrganizationTargetPicker(root.querySelector('[data-collection-target-tree]'),nodes,{multiple:false,selected:new Set(value?[value]:[]),onChange:ids=>{const id=[...ids][0];workspace.closeMenu();onSelect(id==='__presentation_unfiled'?'':id);}});root.querySelector('input').oninput=event=>tree.filter(event.target.value);
+  tree=mountOrganizationTargetPicker(root.querySelector('[data-collection-target-tree]'),nodes,{multiple:false,selected:new Set(value?[value]:[]),onChange:ids=>{const id=[...ids][0];workspace.closeMenu();onSelect(id==='__presentation_unfiled'?'':id);}});tree.connectSearch(root.querySelector('input'));
  }});
 }
 

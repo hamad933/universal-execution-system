@@ -165,7 +165,13 @@ export class Wave3GlobalAssembly{
     const contextKey=node=>node?`${node.dataset.contextProvider}:${node.dataset.contextDescriptor}:${node.dataset.contextLensActive}:${node.dataset.contextTabActive}`:'';
     const previousKey=contextKey(oldAside),groups=new Map                                     (Array.from(container.querySelectorAll                    ('[data-context-action-group]'),group=>[group.dataset.contextActionGroup,{open:group.open,prior:group.dataset.searchPriorOpen}]));
     const expandedFields=new Set([...container.querySelectorAll('[data-context-field] details[open]')].map(item=>item.closest('[data-context-field]').getAttribute('data-context-field')));
-    const oldNav=Object.fromEntries(['.context-lenses','.contextscope'].map(selector=>[selector,container.querySelector(selector)?.scrollTop||0]));
+    const navSelectors=['.context-lenses','.contextscope'];
+    // Scroll events carry the live offset without forcing layout while
+    // startup is still mounting the shared document and its tables.
+    const oldNav=Object.fromEntries(navSelectors.map(selector=>{
+      const node=container.querySelector             (selector);
+      return [selector,Number(node?.dataset.contextScrollTop)||0];
+    }));
     const oldQuery=container.querySelector                  ('[data-context-action-search]')?.value||'';
     const active=container.contains(this.document.activeElement)?this.document.activeElement               :null;
     const summaryGroup=active?.matches('summary')?active.parentElement?.dataset.contextActionGroup:null;
@@ -173,7 +179,15 @@ export class Wave3GlobalAssembly{
     const focusAttribute=active?attributes.find(name=>active.hasAttribute(name)):null,focusValue=focusAttribute?active.getAttribute(focusAttribute):null;
     this.contextContainer.hidden=false;if(!projectContextInspectorHTML(this.contextContainer,this.contextInspector.renderHTML({})))return true;
     const sameContext=previousKey===contextKey(container.querySelector             ('[data-context-provider]'));
-    for(const [selector,top] of Object.entries(oldNav)){const nav=container.querySelector(selector);if(nav)nav.scrollTop=top;}
+    for(const selector of navSelectors){
+      const nav=container.querySelector             (selector);
+      if(!nav)continue;
+      if(oldNav[selector]){
+        nav.dataset.contextScrollTop=String(oldNav[selector]);
+        requestAnimationFrame(()=>{if(nav.isConnected)nav.scrollTop=Number(nav.dataset.contextScrollTop)||0;});
+      }
+      nav.onscroll=()=>{nav.dataset.contextScrollTop=String(nav.scrollTop);};
+    }
     if(sameContext)container.querySelectorAll('[data-context-field] details').forEach(item=>{item.open=expandedFields.has(item.closest('[data-context-field]').getAttribute('data-context-field'));});
     container.querySelectorAll                    ('[data-context-action-group]').forEach(group=>{
       const previous=sameContext?groups.get(group.dataset.contextActionGroup):null;

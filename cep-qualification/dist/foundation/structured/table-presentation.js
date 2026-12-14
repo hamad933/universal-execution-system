@@ -6,7 +6,7 @@ import {productText as T} from '../global/preferences/language-policy.js';
 import {renderTableAnalysis,tableViewDensity} from './table-analysis.js';
 import {contentPaneTrigger,                    } from './content-pane.js';
 import {formatDelimitedTable,readDelimitedValues} from './table-clipboard.js';
-import {mountTableRowWindow,revealStructuredTablePath} from './table-row-window.js';
+import {findRenderedTableCell,mountTableRowWindow,revealStructuredTablePath} from './table-row-window.js';
 import {createPointerDropIndicator} from '../global/drop-indicator.js';
 import {downloadLocalFile} from '../global/local-file-download.js';
 import {resolveTableAppearance} from './table-values.js';
@@ -170,6 +170,8 @@ export function renderStructuredTable(doc         ,block                ,editabl
   table.append(colgroup);
   if(definition.caption){const caption=doc.createElement('caption');caption.textContent=definition.caption;table.prepend(caption);}
   const body=doc.createElement('tbody'),grid=createTableGrid(block),appearanceFor=resolveTableAppearance(block,doc);
+  const headerScope='table-header-'+crypto.randomUUID()+'-';
+  const headerId=(key       )=>headerScope+encodeURIComponent(key);
   const rowCount=definition.rows.length;
   const frozen=definition.freezeHeaders?definition.rows.findIndex(row=>definition.headerRows?.includes(row.id)):-1;
   const renderRow=(index       )=>{
@@ -177,10 +179,16 @@ export function renderStructuredTable(doc         ,block                ,editabl
     const tr=doc.createElement('tr');tr.dataset.tableRow=rowDefinition.id;
     if(rowDefinition.size!==undefined)tr.style.height=rowDefinition.size+'px';
     const renderCellAt=(cell                                     )=>{
-      const td=doc.createElement(header?'th':'td'),address=cell.primary.cell ;
+      const address=cell.primary.cell ,semantic=address.semantics;
+      const isHeader=semantic?.header===true||header;
+      const td=doc.createElement(isHeader?'th':'td');
       td.dataset.tableCell=cell.primary.id;td.dataset.tableRowAddress=address.rowId;td.dataset.tableColumnAddress=address.columnId;
       td.rowSpan=cell.rowSpan;td.colSpan=cell.columnSpan;td.tabIndex=-1;
-      td.setAttribute('role',header?'columnheader':'gridcell');
+      td.setAttribute('role',isHeader?semantic?.scope?.startsWith('row')?'rowheader':'columnheader':'gridcell');
+      if(semantic?.scope)td.setAttribute('scope',semantic.scope);
+      if(semantic?.key)td.id=headerId(semantic.key);
+      if(semantic?.headers?.length)td.setAttribute('headers',semantic.headers.map(headerId).join(' '));
+      if(semantic?.direction)td.dir=semantic.direction;
       td.setAttribute('aria-selected','false');
       const style=appearanceFor(cell.primary);
       if(style?.fill)td.style.backgroundColor=style.fill;
@@ -190,7 +198,11 @@ export function renderStructuredTable(doc         ,block                ,editabl
       if(style.padding!==undefined)td.style.padding=style.padding+'px';
       for(const [edge,border] of Object.entries(style.borders||{}))td.style.setProperty('border-'+edge,border.width+'px '+border.pattern+' '+border.color);
       if(index===frozen)td.dataset.tableFrozenHeader='';
-      for(const entry of cell.contents){
+      const filled=cell.contents.filter(hasTableCellContent);
+      const shown=filled.length?filled:editable?[cell.primary]:[];
+      const omitted=cell.contents.filter(entry=>!shown.includes(entry));
+      if(omitted.length)td.dataset.tableCoveredCells=omitted.map(entry=>encodeURIComponent(entry.id)).join(' ');
+      for(const entry of shown){
         const content=renderCell(entry);content.classList.add('structured-table-cell-scope');content.dataset.tableCellScope=entry.id;
         td.append(content);
       }
@@ -212,13 +224,25 @@ export function renderStructuredTable(doc         ,block                ,editabl
     return tr;
   };
   container.dataset.tableDensity=tableViewDensity(doc,documentId,block.id);
-  table.append(body);viewport.append(table);container.append(viewport);
+  viewport.append(table);container.append(viewport);
   if(rowCount>=120){
+    table.append(body);
     const rowSpans=definition.merges.filter(merge=>merge.rowIds.length>1).map(merge=>[rowIndex.get(merge.rowIds[0]) ,rowIndex.get(merge.rowIds.at(-1) ) ]         );
     mountTableRowWindow(viewport,body,{
       rowCount,columnCount:definition.columns.length,initialHeights:definition.rows.map(row=>row.size??44),renderRow,pinnedRows:frozen<0?[]:[frozen],rowSpans,rowIndex,onRowsChanged:()=>columnWindow?.syncRows()
     },projectionSeed);
-  }else{for(let index=0;index<rowCount;index++)body.append(renderRow(index));columnWindow?.syncRows();}
+  }else{
+    let previous='',section                        ;
+    for(let index=0;index<rowCount;index++){
+      const group=definition.rows[index].section,identity=group?group.kind+':'+group.ordinal:'body';
+      if(previous!==identity){
+        section=doc.createElement(group?.kind==='head'?'thead':group?.kind==='foot'?'tfoot':'tbody');
+        table.append(section);previous=identity;
+      }
+      section.append(renderRow(index));
+    }
+    columnWindow?.syncRows();
+  }
   return container;
 }
 
@@ -270,14 +294,14 @@ export function bindStructuredTables(root            ,{signal,lookup,path,reveal
   let transfer                                                                                                   =null;
   const cancelTransfer=()=>{transfer?.message.remove();transfer=null;};
   signal.addEventListener('abort',cancelTransfer,{once:true});
-  const domCell=(container            ,id       )=>{const own=element=>element?.closest('[data-structured-table]')===container;const direct=container.querySelector             ('td[data-table-cell="'+CSS.escape(id)+'"],th[data-table-cell="'+CSS.escape(id)+'"]');if(own(direct))return direct;const scoped=Array.from(container.querySelectorAll('[data-table-cell-scope="'+CSS.escape(id)+'"]')).find(own);return scoped?.closest             ('[data-table-cell]')||null;};
+  const domCell=findRenderedTableCell;
   const paint=(container            )=>{const id=container.dataset.structuredTable ,state=selections.get(id);
     container.dataset.tableMarking=String(marking.has(id));
     for(const element of container.querySelectorAll             ('[data-table-cell]')){
       if(element.closest('[data-structured-table]')!==container)continue;
       element.setAttribute('aria-selected',String(state?.ids.has(element.dataset.tableCell )===true));
       const active=state?.active;
-      const containsActive=!!active&&(element.dataset.tableCell===active||Array.from(element.querySelectorAll             (':scope > [data-table-cell-scope]')).some(scope=>scope.dataset.tableCellScope===active));
+      const containsActive=!!active&&(element.dataset.tableCell===active||element.dataset.tableCoveredCells?.split(' ').includes(encodeURIComponent(active))||Array.from(element.querySelectorAll             (':scope > [data-table-cell-scope]')).some(scope=>scope.dataset.tableCellScope===active));
       for(const handle of element.querySelectorAll                   (':scope > [data-table-resize]'))handle.tabIndex=containsActive?0:-1;
     }
   };

@@ -55,6 +55,7 @@ export interface StructuredBlock {
   id:string; type:string; html?:string; title?:string; titleHtml?:string; open?:boolean;
   align?:string; dir?:string; indent?:number; children?:StructuredBlock[]; codeText?:string;
   bg?:string; background?:string; language?:string; languageMode?:string; annotations?:unknown[]; listOrdinal?:number;
+  headingLevel?:number;
   table?:StructuredTable; cell?:TableCellAddress; image?:StructuredImage;
 }
 export interface StructuredDocument {id:string;revision:string;title:string;titleDirection?:'auto'|'rtl'|'ltr';blocks:StructuredBlock[]} // Type contract.
@@ -100,6 +101,8 @@ export interface StructuredCommandContext {
   transactionLabel?:string; allocateId?: (source:{sourceId:string;created:string[]})=>string; route?:unknown; before?:unknown; newBlock?:StructuredBlock; plainText?:string;
   convertEmptyList?:boolean; presentation?:unknown; offset?:number; language?:string;
   start?:number; end?:number; backward?:boolean; // Rendered text range, independent of structural depth.
+  headingLevel?:number; listOrdinal?:number; focusOffset?:number;
+  inline?:import('./structured/shorthand.js').InlineShorthand; expectedText?:string;
 }
 
 export const STRUCTURED_DOCUMENT_CONTRACT = Object.freeze({
@@ -492,9 +495,13 @@ export class StructuredMutationKernel {
       const availability=this.canConvert(next,intent.blockId,intent.to);if(!availability.ok)return this._reject(original,intent,availability.code,availability.reason);if(availability.changed===false)return this._noChange(original,intent,'NO_CHANGE',{operation:'convert'});
       const ref=this.treeKernel.findRef(next,intent.blockId),block=ref.block,from=block.type,to=intent.to,sourceHtml=String(intent.sourceHtml??(from==='toggle'?(block.titleHtml??block.title??''):(block.html??''))),sourceText=String(intent.sourceText??(from==='code'?(block.codeText??''):(block.title??''))),children=Array.isArray(block.children)?block.children:undefined,indent=Math.max(0,Number(block.indent)||0);
       block.type=to;block.indent=indent;
+      if((to==='h2'||to==='h3')&&Number.isInteger(intent.headingLevel))block.headingLevel=intent.headingLevel;
+      else delete block.headingLevel;
+      if(to==='number'&&Number.isSafeInteger(intent.listOrdinal))block.listOrdinal=intent.listOrdinal;
+      else delete block.listOrdinal;
       if(to==='toggle'){block.title=sourceText;block.titleHtml=from==='code'?escapeStructuredHTML(sourceText):sourceHtml;block.children=children||[];initializeCreated(block);block.open=true;delete block.html;if(block.dir==='ltr'&&from==='code')block.dir='auto'}
       else{if(to==='code'){block.codeText=sourceText;block.annotations=[];delete block.html;block.dir||='auto';block.languageMode='AUTO';block.language='text'}else{block.html=from==='code'?escapeStructuredHTML(sourceText):sourceHtml;if(from==='code')block.dir='auto'}if(from==='toggle'){delete block.title;delete block.titleHtml;delete block.open}if(this.treeKernel.canOwnChildren(to))block.children=children||[];else delete block.children}
-      return this._complete(original,next,intent,{operation:'convert',focusId:block.id,from,to,lossAccepted:!!intent.lossAccepted});
+      return this._complete(original,next,intent,{operation:'convert',focusId:block.id,focusOffset:intent.focusOffset,from,to,lossAccepted:!!intent.lossAccepted});
     }
     return this._reject(original,intent,'UNKNOWN_MUTATION_INTENT',`Unknown Structured mutation intent: ${type}`);
   }
@@ -513,6 +520,7 @@ export const STRUCTURED_SHARED_COMMANDS = Object.freeze([
   ['block.moveUp','Move up / تحريك لأعلى'],['block.moveDown','Move down / تحريك لأسفل'],['block.moveStart','Move to start / إلى البداية'],['block.moveEnd','Move to end / إلى النهاية'],['block.moveToGap','Move to structural target / نقل بنيوي'],
   ['block.indent','Indent / إدخال مستوى'],['block.outdent','Outdent / إخراج مستوى'],
   ['text.indent','Indent text at caret / إزاحة النص'],['text.outdent','Outdent text at caret / عكس إزاحة النص'],['text.softBreak','Soft line break / فاصل سطر مرن'],
+  ['text.inlineShorthand','Apply typed inline formatting / تطبيق التنسيق المكتوب'],
   ['block.split','Split block / تقسيم'],['block.mergeBackward','Merge backward / دمج للخلف'],['block.mergeForward','Merge forward / دمج للأمام'],
   ['block.convert','Convert block / تحويل'],['block.plainText','Convert to plain text / نص عادي'],
   ['block.align','Block alignment / محاذاة'],['block.direction','Block direction / اتجاه'],['block.background','Block background / خلفية'],['block.clearStyle','Clear block style / مسح التنسيق'],
@@ -931,6 +939,20 @@ export class StructuredDocumentDomainAdapter {
       else if(context.target?.kind==='replace-empty')result=this.mutateStructure({type:'replace',blockId:context.target.blockId||context.blockId,block:clone(context.block)},txOptions);
       else result=this.mutateStructure({type:'insert',target:clone(context.target),block:clone(context.block)},txOptions);
     }
+    else if(command==='text.inlineShorthand'){
+      const block=this.findBlockRef(context.blockId)?.block,dom=globalThis.document,inline=context.inline;
+      if(!dom?.createElement)return {ok:false,changed:false,code:'EDITOR_DOCUMENT_REQUIRED'};
+      if(!block||block.type==='code'||!inline)return {ok:false,changed:false,code:'INLINE_SHORTHAND_TARGET_UNAVAILABLE'};
+      const title=block.type==='toggle',field=title?'titleHtml':'html',source=title?toggleTitleMarkup(block):String(block.html??'');
+      if(this.richContentOwner.projectInlineSelection(source,{start:0,end:Number.MAX_SAFE_INTEGER},{document:dom}).text!==context.expectedText){
+        return {ok:false,changed:false,code:'INLINE_SHORTHAND_STALE_TEXT'};
+      }
+      const formatted=this.richContentOwner.completeInlineShorthand(source,inline,dom);
+      if(!formatted)return {ok:false,changed:false,code:'INLINE_SHORTHAND_LITERAL_CONTEXT'};
+      const patch=title?{titleHtml:formatted.html,title:formatted.text}:{[field]:formatted.html};
+      const document=this.updateBlock(block.id,patch);
+      result={ok:true,changed:true,document,meta:{focusId:block.id,focusOffset:formatted.offset},owner:this.transactionOwner.owner};
+    }
     else if(command.startsWith('text.')){
       const block=this.findBlockRef(context.blockId)?.block,code=block.type==='code',field=code?'codeText':block.type==='toggle'?'titleHtml':'html';
       const source=block.type==='toggle'?toggleTitleMarkup(block):String(block[field]??''),dom=globalThis.document;
@@ -956,7 +978,7 @@ export class StructuredDocumentDomainAdapter {
     else if(command==='block.split')result=context.convertEmptyList?this.mutateStructure({type:'convert',blockId:context.blockId,to:'paragraph',sourceHtml:'',sourceText:'',lossAccepted:false},txOptions):this.mutateStructure({type:'split',blockId:context.blockId,before:context.before,newBlock:clone(context.newBlock)},txOptions);
     else if(command==='block.mergeBackward')result=this.mutateStructure({type:'mergeBackward',blockId:context.blockId,plainText:context.plainText},txOptions);
     else if(command==='block.mergeForward')result=this.mutateStructure({type:'mergeForward',blockId:context.blockId},txOptions);
-    else if(command==='block.convert')result=this.mutateStructure({type:'convert',blockId:context.blockId,to:context.to||context.type,sourceHtml:context.sourceHtml,sourceText:context.sourceText,lossAccepted:!!context.lossAccepted},txOptions);
+    else if(command==='block.convert')result=this.mutateStructure({type:'convert',blockId:context.blockId,to:context.to||context.type,sourceHtml:context.sourceHtml,sourceText:context.sourceText,headingLevel:context.headingLevel,listOrdinal:context.listOrdinal,focusOffset:context.focusOffset,lossAccepted:!!context.lossAccepted},txOptions);
     else if(command==='block.plainText')result=this.mutateStructure({type:'convertPlainText',blockId:context.blockId,sourceText:context.sourceText,sourceHtml:context.sourceHtml},txOptions);
     else if(command==='block.align'||command==='block.direction'||command==='block.background'||command==='block.clearStyle'){
       const key=command==='block.align'?'align':command==='block.direction'?'dir':command==='block.background'?'bg':null,patch=command==='block.clearStyle'?{align:'start',dir:'auto',bg:'none'}:{[key]:context.value},document=this.updateBlock(context.blockId,patch);

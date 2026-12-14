@@ -11,6 +11,8 @@
  * receipt or the declared binding. Unknown fields are omitted rather than invented.
  */
 import {countText,esc,icon,kindColor,kindDescription,kindIcon,kindLabel,phaseNumber} from './util.js';
+import {structuredKnowledgeReferenceButton} from '../../adapters/related-context-navigation.js';
+import {productText as T} from '../../foundation/global/preferences/language-policy.js';
 
 
 
@@ -72,7 +74,7 @@ const recordList=(items      ,emptyText       ,t                      ,showKind=
     const label=typeof item==='string'?item:String(item.name||item.title||item.label||item.id||'');
     const meta=typeof item==='string'?'':[item.id?`<bdi dir="ltr">${esc(item.id)}</bdi>`:'',item.duty||item.channel||item.relation||item.revision?`<bdi dir="auto">${esc(item.duty||item.channel||item.relation||item.revision)}</bdi>`:''].filter(Boolean).join(' · ');
     const kind=showKind&&item?.kind?`<span>${esc(kindLabel(String(item.kind),t))}</span>`:'';
-    return `<li><strong>${esc(label)}</strong>${meta?`<span>${meta}</span>`:''}${kind}</li>`;
+    return `<li><strong>${esc(label)}</strong>${meta?`<span>${meta}</span>`:''}${kind}${structuredKnowledgeReferenceButton(item?.source,T('فتح المصدر','Open source'))}</li>`;
   }).join('')}</ul>`;
 };
 

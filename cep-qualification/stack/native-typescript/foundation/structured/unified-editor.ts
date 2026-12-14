@@ -11,7 +11,7 @@ import {CollectionMarqueeInteractionBridge,structuredBlockSideGutter} from '../c
 import {revealStructuredTablePath,resolveStructuredTablePath} from './table-row-window.js';
 import {setLegacyBlocks} from './legacy-document-projection.js';
 import {executeStructuredSelectionAction} from './action-surfaces/selection-action.js';
-import {inlineText,inlineOffset,inlinePoint,ensureInlineCaret} from './inline-position.js';
+import {inlineText,inlineOffset,inlinePoint,ensureInlineCaret,placePlainTypingCaret,clearPlainTypingCaret} from './inline-position.js';
 import {captureEditorViewport,captureEditorRenderViewport,editorViewportMoved,restoreEditorViewport,restoreEditorRenderViewport,settleEditorBlockPasteViewport,captureStructuredCutBoundary,commitStructuredCutBoundary,cancelStructuredCutBoundary,settleStructuredCutBoundary} from './viewport-anchor.js';
 import {disposeStructuredMeasuredPaint} from './presentation-bridge.js';
 import {toggleTitleMarkup} from './rich-content.js';
@@ -28,6 +28,8 @@ import {normalizeStructuredClipboardText,inspectStructuredClipboardIntent,retain
 import {losslessJson} from './json-text.js';
 import {productText as T,structuredBlockLabel} from '../global/preferences/language-policy.js';
 import {refreshPlatformInputDirection,PLATFORM_DIRECTION_CHANGED} from '../contracts/platform-input-direction-bridge.js';
+import {mountContextualCompletion} from '../global/contextual-completion.js';
+import {createLocalPersistenceClient} from '../../adapters/persistence/local-persistence-client.js';
 const clone=value=>structuredClone(value);
 const uiQuery=<T extends HTMLElement=HTMLElement>(selector:string,root:ParentNode=document):T|null=>root.querySelector<T>(selector);
 const uiQueryAll=<T extends HTMLElement=HTMLElement>(selector:string,root:ParentNode=document)=>root.querySelectorAll<T>(selector);
@@ -328,6 +330,7 @@ export class UnifiedEditor {
     if(block.type==='code')patch={codeText:readEditableCodeText(editable)};
     else{
       const box=editable.cloneNode(true) as HTMLElement;
+      clearPlainTypingCaret(box);
       box.querySelectorAll('[data-caret-sentinel]').forEach(node=>node.remove());
       patch={html:box.innerHTML};
       if(block.type==='toggle'){
@@ -353,11 +356,13 @@ export class UnifiedEditor {
     if(this.root?.contains(active)&&active.matches('[data-structured-editable],[data-editable-block]'))return this._commitEditable(active);
     return {ok:true,changed:false};
   }
-  _restoreClipboardCaret(blockId:string,offset:number,selectionRange:any=null,reveal=true){
+  _restoreClipboardCaret(blockId:string,offset:number,selectionRange:any=null,reveal=true,plainTyping=false){
     const editable=Array.from(this.root?.querySelectorAll<HTMLElement>(`[data-block-id="${CSS.escape(blockId)}"] [data-structured-editable], [data-block-id="${CSS.escape(blockId)}"] [data-editable-block]`)||[]).find(element=>element.closest('[data-block-id]')?.getAttribute('data-block-id')===blockId);
     if(!editable){const row=this.root?.querySelector('[data-structured-block-id="'+CSS.escape(blockId)+'"]');return row&&reveal?revealViewportTarget(row,{scope:this.root}):!reveal;}editable.focus({preventScroll:true});
     if(selectionRange&&Number.isInteger(selectionRange.anchorOffset)&&Number.isInteger(selectionRange.focusOffset)){const projected=this.adapter.selectionDOMBridge.projectInlineRange({blockId,anchorOffset:selectionRange.anchorOffset,focusOffset:selectionRange.focusOffset},{resolveEditable:()=>editable,surfaceRoot:this.root});if(projected){const selection=editable.ownerDocument.defaultView.getSelection(),backward=selectionRange.anchorOffset>selectionRange.focusOffset;selection.setBaseAndExtent(backward?projected.endContainer:projected.startContainer,backward?projected.endOffset:projected.startOffset,backward?projected.startContainer:projected.endContainer,backward?projected.startOffset:projected.endOffset);return !reveal||revealEditorCaret(this.root);}}
-    ensureInlineCaret(editable);const doc=editable.ownerDocument,point=inlinePoint(editable,offset),range=doc.createRange();range.setStart(point.node,point.offset);range.collapse(true);const selection=doc.defaultView?.getSelection();selection?.removeAllRanges();selection?.addRange(range);return !reveal||revealEditorCaret(this.root);
+    ensureInlineCaret(editable);
+    if(plainTyping){placePlainTypingCaret(editable,offset);return !reveal||revealEditorCaret(this.root);}
+    const doc=editable.ownerDocument,point=inlinePoint(editable,offset),range=doc.createRange();range.setStart(point.node,point.offset);range.collapse(true);const selection=doc.defaultView?.getSelection();selection?.removeAllRanges();selection?.addRange(range);return !reveal||revealEditorCaret(this.root);
   }
   _bindCanonicalContent(root:HTMLElement,host){
     const bindingIdentity=JSON.stringify([this.adapter.identity().id,this.adapter.transactionOwner.activeDocumentGeneration]);
@@ -453,7 +458,11 @@ export class UnifiedEditor {
       if(!cellLimit){structuralIds(top);return true;}return false;
     };
     registerRoot('structured-cell-advance',event=>{event.detail.handled=promoteSelection(event.detail.cellId);});
-    const boundSignal=this.contentListeners.signal,documentId=this.adapter.identity().id,scrollOwner=(()=>{for(let element=root;element;element=element.parentElement){if(/auto|scroll|overlay/.test(getComputedStyle(element).overflowY))return element;}return root;})();
+    const boundSignal=this.contentListeners.signal,documentId=this.adapter.identity().id;
+    const scrollOwner=root.id==='blockList'&&root.closest<HTMLElement>('#docScroll')||(()=>{
+      for(let element=root;element;element=element.parentElement){if(/auto|scroll|overlay/.test(getComputedStyle(element).overflowY))return element;}
+      return root;
+    })();
     let marqueeSelectionToken=null,marqueeClick=false;
     const editorActivation=this.adapter.transactionOwner.activeDocumentGeneration;
     const sameMountedEditor=(expectedActivation=editorActivation)=>!boundSignal.aborted&&root.isConnected&&this.boundRoot===root&&!root.closest('[hidden],[inert]')&&this.adapter.identity().id===documentId&&this.adapter.transactionOwner.activeDocumentGeneration===expectedActivation;
@@ -546,6 +555,7 @@ export class UnifiedEditor {
       const editable=targetElement(event.target)?.closest<HTMLElement>('[data-structured-editable],[data-editable-block]');
       root.dataset.structuredInputState=this.suppressContentCommit?'rendering':event.isComposing||editable?.dataset.composing==='true'?'composing':!editable||!root.contains(editable)?'outside':this.state.surface.mode!=='edit'?'read':'input';
       if(this.suppressContentCommit||event.isComposing||!editable||!root.contains(editable)||editable.dataset.composing==='true'||this.state.surface.mode!=='edit')return;
+      clearPlainTypingCaret(editable,{preserveSelection:true});
       this.pendingContentInputs.add(editable);editable.dataset.empty=String(!String(editable.textContent||'').replace(/\u200b/g,'').trim());const receipt=this._commitEditable(editable);if(receipt?.ok===false)return;const blockId=editable.closest<HTMLElement>('[data-block-id]')?.dataset.blockId,block=this._blockRef(blockId)?.block;scheduleEditableCodeDecoration(editable,()=>this._blockRef(blockId)?.block,()=>this.preferences?.()||{});const direction=this.adapter.richContentOwner.directionAdapter.resolveBlock(block,{fallbackDirection:document.documentElement.dir}).direction;editable.dir=direction;editable.style.direction=direction;const row=editable.closest<HTMLElement>('.block');row.style.setProperty('--structured-block-direction',direction);row.style.setProperty('direction','inherit','important');const gap=row.previousElementSibling;if(gap?.classList.contains('gap'))(gap as HTMLElement).style.setProperty('direction','inherit','important');const tail=row.nextElementSibling;if(tail?.classList.contains('gap')&&!tail.nextElementSibling)(tail as HTMLElement).style.setProperty('direction','inherit','important');
     };
     registerRoot('input',commitLiveInput,true);
@@ -650,7 +660,7 @@ export class UnifiedEditor {
           if(created){
             const current=()=>this.root===root&&root.isConnected&&!root.closest('[hidden],[inert]')&&this.state.surface.mode==='edit'&&!this.adapter.readOnly&&this.adapter.identity().id===identity&&this.adapter.transactionOwner.activeDocumentGeneration===activation&&this.adapter.workingRevision===revision&&viewportIntentEpoch(doc)===epoch;
             settleStructuredCreationCamera(root,this.adapter,created,{current,focusId:next,focusOffset:offset,immediate:true});
-          }else this._restoreClipboardCaret(next,offset,result.target);
+          }else this._restoreClipboardCaret(next,offset,result.target,true,result.command==='text.inlineShorthand');
         }finally{this.suppressContentCommit=false}event.stopPropagation();
       }
       if(result?.suppressed&&['Tab','Enter'].includes(event.key)){event.preventDefault();(window as any).CEPFoundation?.workspace?.status(result.availability?.reason||result.code,'info');}
@@ -1339,10 +1349,70 @@ export function createUnifiedEditorActions({preferences,transientOwner,getEditor
         if(mark==='link'&&requestedMark!=='unlink'){
           const field=current.type==='toggle'?'titleHtml':'html',state=host.adapter.richContentOwner.inlineMarkState(String(current[field]??''),descriptor,'link',{document:actionRoot.ownerDocument});
           if(!state.active||editLink){const workspace=(window as any).CEPFoundation?.workspace;if(!workspace?.inlineEdit)return;for(const editor of getEditors())editor.flushInput();const linkIdentity=host.adapter.identity(),linkSource=selectionTextToken(readBlock(host.adapter,current.id));
-            workspace.inlineEdit({title:T('رابط النص المحدد','Selected text link'),value:linkHref||'https://',anchor:()=>uiQuery(`[data-block-id="${CSS.escape(current.id)}"] [data-structured-editable]`,actionRoot)||anchorInvoker,commit:url=>{
+            let completion:ReturnType<typeof mountContextualCompletion>|null=null;
+            let reference:{id:string;revision:string;surface:'learn'|'library';blockId?:string;url:string}|null=null;
+            const client=createLocalPersistenceClient();
+            const editor=workspace.inlineEdit({title:T('رابط النص المحدد','Selected text link'),value:linkHref||'https://',anchor:()=>uiQuery(`[data-block-id="${CSS.escape(current.id)}"] [data-structured-editable]`,actionRoot)||anchorInvoker,commit:async url=>{
               const identity=host.adapter.identity();if(identity.id!==linkIdentity.id||selectionTextToken(readBlock(host.adapter,current.id))!==linkSource)return {ok:false,code:'SELECTION_CHANGED_REOPEN_LINK'};
+              if(reference?.url===url){
+                const selected=reference;
+                const actual=selected.blockId
+                  ?await client.request('GET','/v1/persistence/reference-target?'+new URLSearchParams({documentId:selected.id,surface:selected.surface,blockId:selected.blockId}))
+                  :await client.readDocument(selected.id);
+                if(reference!==selected||!actual.ok||actual.revisionId!==selected.revision||selected.blockId&&
+                  (actual.documentId!==selected.id||actual.surface!==selected.surface||actual.blockId!==selected.blockId)||
+                  host.adapter.identity().id!==linkIdentity.id||selectionTextToken(readBlock(host.adapter,current.id))!==linkSource){
+                  return {ok:false,code:'REFERENCE_SELECTION_OR_REVISION_CHANGED'};
+                }
+              }
               const result=execute(url);if(result.ok===false)return result;renderEditors(host.adapter);return result;
-            },onCommitted:()=>restoreInlineSelection(descriptor)});return;
+            },onClose:()=>completion?.dispose(),onCommitted:()=>restoreInlineSelection(descriptor)});
+            const doc=actionRoot.ownerDocument,search=doc.createElement('input'),label=doc.createElement('label'),trigger=doc.createElement('button');
+            trigger.type='button';trigger.className='btn';trigger.textContent=T('بحث في مصادر CEP','Find a CEP source');
+            label.append(doc.createTextNode(T('اسم المستند أو القسم','Document or section name')),search);label.hidden=true;
+            search.type='search';search.maxLength=240;search.dir='auto';search.autocomplete='off';
+            editor.input.after(trigger,label);
+            type Target={id:string;revision:string;surface:'learn'|'library';title:string;blockId?:string};
+            let target:Target|null=null,blocks:Target[]=[];
+            const linkTo=(item:Target)=>{
+              const route='/?'+new URLSearchParams({surface:item.surface,sourceDocumentId:item.id})+(item.blockId?'#block-'+encodeURIComponent(item.blockId):'');
+              reference={...item,url:route};editor.input.value=route;
+            };
+            trigger.onclick=()=>{
+              label.hidden=!label.hidden;trigger.setAttribute('aria-expanded',String(!label.hidden));
+              if(label.hidden){completion?.hide();editor.input.focus();return;}
+              if(!completion)completion=mountContextualCompletion(search,{inline:true,tabCycle:true,delay:90,
+                candidates:async(query,signal)=>{
+                  if(target){
+                    const needle=query.toLocaleLowerCase();
+                    return blocks.filter(row=>row.title.toLocaleLowerCase().includes(needle)||row.blockId.includes(needle)).slice(0,45)
+                      .map(row=>({id:row.blockId,label:row.title,detail:row.blockId,record:row}));
+                  }
+                  const pages=await Promise.all((['library','learn'] as const).map(async surface=>({
+                    surface,...await client.request('GET','/v1/persistence/document-choices?'+new URLSearchParams({kind:surface,q:query,limit:'20'}))
+                  })));
+                  if(signal.aborted||!label.isConnected)return [];
+                  return pages.flatMap(page=>page.rows.map(row=>({id:row.id,label:row.title||row.id,detail:page.surface+' · '+row.id,
+                    record:{...row,surface:page.surface}})));
+                },
+                select:async ({record})=>{
+                  const selected=record as Target;linkTo(selected);
+                  if(selected.blockId){completion.hide();editor.input.focus({preventScroll:true});return;}
+                  target=selected;blocks=[];search.value='';search.placeholder=T('صفِّ الأقسام والكتل','Filter sections and blocks');
+                  const fetched=await client.readDocument(selected.id);
+                  if(!label.isConnected||target!==selected)return;
+                  if(!fetched.ok||fetched.revisionId!==selected.revision)throw Error('REFERENCE_TARGET_REVISION_CHANGED');
+                  host.adapter.treeKernel.walk(fetched.document.blocks,block=>{
+                    const title=String(block.title||block.html||block.codeText||'').replace(/<[^>]+>/g,' ').trim().slice(0,160);
+                    if(title||block.cell)blocks.push({...selected,blockId:block.id,title:title||block.id});
+                  });
+                  completion.refresh();
+                },
+                error:error=>{const output=editor.host.querySelector('output');if(output)output.textContent=String(error instanceof Error?error.message:error);}
+              });
+              target=null;blocks=[];search.value='';search.placeholder='';search.focus();completion.refresh();
+            };
+            return;
           }
         }
         const result=execute();if(result?.ok===false){(window as any).CEPFoundation?.workspace?.status(result.code,'error');return;}

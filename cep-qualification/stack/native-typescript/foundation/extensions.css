@@ -589,6 +589,9 @@ body[data-focus-mode="true"] .foundation-shell,body[data-focus-mode="true"] #top
  * Never add a second estimated intrinsic size to a mounted cell, its table,
  * or a containing block: a structural remount must not shrink a long source
  * to a placeholder when focus moves to its new sibling. */
+/* The initial DOM can be large before the workspace has settled its pane
+   geometry. The hydration marker releases the complete document for layout. */
+body:not([data-cep-hydrated="true"]) #blockList[data-structured-bootstrap-paint]{content-visibility:hidden}
 [data-structured-viewport-paint="auto"] .block[data-structured-block-id][data-structured-intrinsic-size="measured"]:not([data-type="table"],.structured-table-cell-scope *,:has(.structured-table-viewport),:has(.block[data-structured-block-id])){content-visibility:auto;contain-intrinsic-block-size:auto var(--structured-intrinsic-block-size)}
 [data-structured-viewport-paint="auto"] .block[data-structured-block-id]:focus-within{content-visibility:visible}
 /* The donor's medium-width right-collapse rule restores the left track even
@@ -882,3 +885,12 @@ body:not([data-focus-mode=true]) .foundation-focus-return{display:none!important
 /* Selection and keyboard focus remain on the actual blocks or insertion target, never a whole-document frame. */
 .structured-surface:focus{outline:none;box-shadow:none}
 .structured-surface:focus-visible:not(:has([data-selected="true"])) > [data-structured-insertion-trigger]:first-child{outline:1px solid var(--focus);outline-offset:-1px}
+.contextual-completion{display:grid;gap:2px;max-block-size:min(38vh,18rem);overflow:auto;padding:4px;border:1px solid var(--border,#778399);border-radius:8px;background:var(--surface,#182032);color:var(--text,#f0f4ff)}
+.contextual-completion[hidden]{display:none}
+.contextual-completion-anchored{position:fixed;z-index:10010;max-inline-size:min(34rem,calc(100vw - 20px));box-shadow:0 8px 24px #0004}
+.contextual-completion [role=option]{padding:6px 8px;border-radius:4px;cursor:pointer;overflow-wrap:anywhere}
+.contextual-completion [role=option]:hover,.contextual-completion [aria-selected=true]{outline:1px solid currentColor;outline-offset:-1px}
+.contextual-completion [aria-disabled=true]{opacity:.6;cursor:default}
+.contextual-completion small{display:block;margin-block-start:2px}
+.contextual-completion bdi{unicode-bidi:isolate}
+[data-completion-highlight=true]{outline:1px solid var(--accent,currentColor);outline-offset:-1px}
