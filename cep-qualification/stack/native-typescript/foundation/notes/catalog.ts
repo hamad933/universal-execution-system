@@ -272,7 +272,7 @@ export class NoteManagementPresentation{
   // a saved note, steal its focus, or lift the entire catalog over its editor.
   bindQuickCloseReachability(root){
     const doc=root.ownerDocument,win=doc.defaultView,ctl=new AbortController();
-    let frame=0,observedSticky=null,disposed=false;
+    let frame=0,observedSticky=null,disposed=false,closePointer=null;
     const observe=()=>{if(disposed||frame)return;frame=win.requestAnimationFrame(project);};
     const geometry=new ResizeObserver(observe);
     const position=new MutationObserver(observe);
@@ -281,7 +281,10 @@ export class NoteManagementPresentation{
       const focused=doc.activeElement?.closest?.('#stickyNoteHost .stickynote')||null;
       if(focused!==observedSticky){geometry.disconnect();position.disconnect();geometry.observe(root);position.observe(root,{attributes:true,attributeFilter:['style']});observedSticky=focused;if(focused){geometry.observe(focused);position.observe(focused,{attributes:true,attributeFilter:['style','hidden']});}}
       const header=root.querySelector(':scope>header'),button=header?.querySelector('[data-quick-close]');
-      if(!header||!button||!focused){delete root.dataset.quickCloseSide;return;}
+      if(!header||!button)return;
+      // Preserve the hit target throughout a real press and while keyboard focus owns it.
+      if(closePointer!==null||button.contains(doc.activeElement))return;
+      if(!focused){delete root.dataset.quickCloseSide;return;}
       const box=header.getBoundingClientRect(),rect=button.getBoundingClientRect(),style=win.getComputedStyle(header);
       const left=box.left+parseFloat(style.paddingLeft)+rect.width/2,right=box.right-parseFloat(style.paddingRight)-rect.width/2,y=(rect.top+rect.bottom)/2;
       const normal=style.direction==='rtl'?left:right,alternate=style.direction==='rtl'?right:left;
@@ -289,7 +292,9 @@ export class NoteManagementPresentation{
       if(!reachable(normal)&&reachable(alternate))root.dataset.quickCloseSide='opposite';else delete root.dataset.quickCloseSide;
     };
     geometry.observe(root);position.observe(root,{attributes:true,attributeFilter:['style']});
-    for(const type of ['focusin','focusout','pointerup'])doc.addEventListener(type,observe,{capture:true,signal:ctl.signal});
+    doc.addEventListener('pointerdown',event=>{if(root.contains(event.target)&&event.target.closest?.('[data-quick-close]'))closePointer=event.pointerId;},{capture:true,signal:ctl.signal});
+    for(const type of ['pointerup','pointercancel'])doc.addEventListener(type,event=>{if(event.pointerId===closePointer)closePointer=null;observe();},{capture:true,signal:ctl.signal});
+    for(const type of ['focusin','focusout'])doc.addEventListener(type,observe,{capture:true,signal:ctl.signal});
     win.addEventListener('resize',observe,{signal:ctl.signal});observe();
     return {refresh:observe,dispose:()=>{disposed=true;ctl.abort();geometry.disconnect();position.disconnect();if(frame)win.cancelAnimationFrame(frame);}};
   }

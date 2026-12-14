@@ -1,6 +1,6 @@
 {
-  "commit": "5d1a4888d99fad31ba72bac806685bf10d0dfcb7",
-  "tree": "c7cd64574ed60292e432e9f327e957dbdc381cc0",
+  "commit": "cb3cbd2f88212fd78ca3a4e4a6fad2b12c5029bf",
+  "tree": "2043ff0a7c64dd2ee0e0363303bb826fed5a17d2",
   "files": [
     {
       "path": ".gitattributes",
@@ -739,8 +739,8 @@
     },
     {
       "path": "dist/foundation/notes/catalog.js",
-      "blob": "41da2327c46085909942f71c41c75a57afb5cabf",
-      "size": 113528
+      "blob": "fc2de72adbc502a1cfef18852e9513f3a841e231",
+      "size": 114089
     },
     {
       "path": "dist/foundation/notes/note-binding.js",
@@ -3164,8 +3164,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/notes/catalog.ts",
-      "blob": "f5d1c3b9827f27a4fe4acd9c92bc92a04e3139de",
-      "size": 113528
+      "blob": "756d0a163f45225065d1d8037e8756d1db6b861a",
+      "size": 114089
     },
     {
       "path": "stack/native-typescript/foundation/notes/note-binding.ts",
