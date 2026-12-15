@@ -1,6 +1,6 @@
 {
-  "commit": "cad8341e785fc83c2e6f02fafc151daec4b6d9a5",
-  "tree": "eedb3f57531a5b82e8a6ec7d6bfb36fbe0c259bd",
+  "commit": "5ddfc284b52068e2d2bacabf7acb55c251d649a8",
+  "tree": "d0e3de560f4eb0586f3f5233c1a1d61b8a0b497f",
   "files": [
     {
       "path": ".gitattributes",
@@ -804,8 +804,8 @@
     },
     {
       "path": "dist/foundation/operational/guest-display.js",
-      "blob": "22dd4ddeeeebc929a0ee211ce0080f11f83975f0",
-      "size": 11030
+      "blob": "3e82d676e91919e59a6cb948d47d5c29006d184c",
+      "size": 10937
     },
     {
       "path": "dist/foundation/operational/native-device-window.js",
