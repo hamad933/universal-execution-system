@@ -33,12 +33,43 @@ def sdk():
             # EnsureDispatch loads the actual installed enums; do not hard-code
             # values which differ between VirtualBox major versions.
             from win32com.client import gencache, constants
+            class NativeInterface:
+                """Map SDK lower-camel members to installed COM typelib names."""
+                def __init__(self, interface):
+                    self.interface = interface
+                @staticmethod
+                def wrap(value):
+                    if getattr(value, "_oleobj_", None) is not None:
+                        return NativeInterface(value)
+                    return value
+                def __getattr__(self, name):
+                    interface = self.interface
+                    names = set(dir(interface))
+                    names.update(getattr(interface, "_prop_map_get_", {}))
+                    names.update(getattr(interface, "_prop_map_put_", {}))
+                    matches = [actual for actual in names if actual.casefold() == name.casefold()]
+                    if name in matches:
+                        actual = name
+                    elif len(matches) == 1:
+                        actual = matches[0]
+                    else:
+                        raise AttributeError("VBOX_COM_MEMBER_UNAVAILABLE:" + name)
+                    value = getattr(interface, actual)
+                    if getattr(value, "_oleobj_", None) is not None:
+                        return NativeInterface(value)
+                    if callable(value):
+                        def invoke(*args):
+                            return NativeInterface.wrap(value(*[
+                                arg.interface if isinstance(arg, NativeInterface) else arg for arg in args
+                            ]))
+                        return invoke
+                    return value
             class NativeCOM:
                 def __init__(self):
-                    self.vbox = gencache.EnsureDispatch("VirtualBox.VirtualBox")
+                    self.vbox = NativeInterface(gencache.EnsureDispatch("VirtualBox.VirtualBox"))
                     self.constants = constants
                 def getSessionObject(self, _vbox):
-                    return gencache.EnsureDispatch("VirtualBox.Session")
+                    return NativeInterface(gencache.EnsureDispatch("VirtualBox.Session"))
                 def deinit(self):
                     self.vbox = None
             return NativeCOM()

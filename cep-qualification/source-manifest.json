@@ -1,6 +1,6 @@
 {
-  "commit": "e483bb39e1a6cdf65413a23e37af082ecdffb503",
-  "tree": "f901f97f881a1b42ad7f4517aa7aa900dd34c608",
+  "commit": "36f451aa6831a8d196ba3e87e63e4c5e15d71281",
+  "tree": "94195747aa49d70265da52eeb6385e9882fc0bb9",
   "files": [
     {
       "path": ".gitattributes",
@@ -2124,8 +2124,8 @@
     },
     {
       "path": "stack/local-runtime/appliances/vbox-source-control.py",
-      "blob": "088c0b058d51cf5b3a6e09106c3dc5ab46786c22",
-      "size": 10873
+      "blob": "bbbf3f23036cd68a88aa6739587cef5ab1fce807",
+      "size": 12538
     },
     {
       "path": "stack/local-runtime/audit/audit-event-provider.mjs",

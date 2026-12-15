@@ -107,7 +107,7 @@ try{
  assert.equal(await sha(saved),savedBefore);assert.equal(await sha(disk),diskBefore);
  assert.deepEqual(db.connection.prepare('PRAGMA foreign_key_check').all(),[]);
  assert.equal(await gitblob(seed),'95535136945c735593c446c2ec05d398018e3672');
- console.log('PASS_ACTUAL_VBOX_DISCARD_PROVIDER_AND_SQLITE',JSON.stringify({source:'e483bb39e1a6cdf65413a23e37af082ecdffb503',actualVendorMethod:true,providerWriteLock:true,opaqueAdoptedReferenceOnly:true,staleTokenRejected:true,wrongStateIdentityRejected:true,providerPoweredOff:true,detachedReference:true,retainedStateBytes:true,diskBytesPreserved:true,mediaGraphPreserved:true,actualSqlite:true,replay:true,lostAckReadback:true,validGuestRAM:false,liveResumeShutdownNotRun:true}));
+ console.log('PASS_ACTUAL_VBOX_DISCARD_PROVIDER_AND_SQLITE',JSON.stringify({source:'36f451aa6831a8d196ba3e87e63e4c5e15d71281',actualVendorMethod:true,providerWriteLock:true,opaqueAdoptedReferenceOnly:true,staleTokenRejected:true,wrongStateIdentityRejected:true,providerPoweredOff:true,detachedReference:true,retainedStateBytes:true,diskBytesPreserved:true,mediaGraphPreserved:true,actualSqlite:true,replay:true,lostAckReadback:true,validGuestRAM:false,liveResumeShutdownNotRun:true}));
 }catch(error){console.error('PRIMARY_SOURCE_SESSION_FAILURE',error.stack||String(error));throw error;}finally{
  if(holder){holder.stdin.end();await once(holder,'exit').catch(()=>{});}
  if(native)await native.shutdown().catch(()=>{});if(terminal)await terminal.shutdown().catch(()=>{});if(db)db.close();
