@@ -1,6 +1,6 @@
 {
-  "commit": "5ddfc284b52068e2d2bacabf7acb55c251d649a8",
-  "tree": "d0e3de560f4eb0586f3f5233c1a1d61b8a0b497f",
+  "commit": "737b45a2a16c0428469724823ab0366783d096f9",
+  "tree": "d8e22af9d0c3ad76ab5a23241dedbccfde8858d5",
   "files": [
     {
       "path": ".gitattributes",
@@ -2104,8 +2104,8 @@
     },
     {
       "path": "stack/local-runtime/appliances/ethernet-fabric.mjs",
-      "blob": "c24e21df643ca88ce1f32fff8b47ff27fa0e646b",
-      "size": 9330
+      "blob": "3b15a18a0be0a89c12fda987dd9ff26cc126c970",
+      "size": 10337
     },
     {
       "path": "stack/local-runtime/appliances/import-descriptor.py",
@@ -2119,13 +2119,18 @@
     },
     {
       "path": "stack/local-runtime/appliances/native-engine.mjs",
-      "blob": "4614dd60820dc13814dfdf15be7584542157df05",
-      "size": 20873
+      "blob": "d29478cc373942d40c836068b1a1de0d22d491ad",
+      "size": 25564
     },
     {
       "path": "stack/local-runtime/appliances/portable-native-lab.mjs",
       "blob": "6a77746e7023847937ecd43d2087dc41b6b83883",
       "size": 11111
+    },
+    {
+      "path": "stack/local-runtime/appliances/qemu-process-custody.mjs",
+      "blob": "d1a02b8984ce11783083ac730ed36bf1718729aa",
+      "size": 9893
     },
     {
       "path": "stack/local-runtime/appliances/source-access-win.py",
@@ -2214,8 +2219,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/native-appliance-provider.mjs",
-      "blob": "1eb6a9742a75b6c9b259d30be44d77bea84a91e8",
-      "size": 92808
+      "blob": "e80775743abb9c4ae3a5eafec33dd5f0d75f6cbc",
+      "size": 99285
     },
     {
       "path": "stack/local-runtime/persistence/native-knowledge-admission.mjs",
