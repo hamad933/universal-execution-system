@@ -23,6 +23,7 @@ export class GuestDisplay {
   previous = '';
   attachment = crypto.randomUUID();
   queue = Promise.resolve();
+  releaseAcknowledged:Promise<boolean>|null = null;
   canvas:HTMLCanvasElement;
   output:HTMLOutputElement;
   captureButton:HTMLButtonElement;
@@ -101,18 +102,24 @@ export class GuestDisplay {
   positionFrame = 0;
 
   send(intent:object) {
-    this.queue = this.queue.then(async () => {
-      await applianceRequest('display-input',{...this.binding,attachment:this.attachment,...intent});
-    }).catch(error => {
+    const dispatch=this.queue.then(() =>
+      applianceRequest<{released?:boolean}>('display-input',{...this.binding,attachment:this.attachment,...intent}));
+    this.queue = dispatch.then(() => {},error => {
       this.output.textContent = String(error.message || error);
     });
+    return dispatch;
   }
 
   release() {
     if (!this.captured) return;
     this.captured = false;
     this.captureButton.setAttribute('aria-pressed','false');
-    this.send({kind:'release'});
+    this.releaseAcknowledged=this.send({kind:'release'}).then(receipt=>receipt.released===true,()=>false);
+  }
+
+  async confirmReleased() {
+    await this.queue;
+    if(this.releaseAcknowledged&&!(await this.releaseAcknowledged))throw Error('APPLIANCE_DISPLAY_RELEASE_UNCONFIRMED');
   }
 
   setActive(active:boolean) {

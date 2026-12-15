@@ -5,13 +5,13 @@ export type DeviceChannel = {runId:string; instanceId:string; epoch:string};
 export type DeviceInstance = {
   id:string; name:string; runId:string; nodeId:string; profileId:string; revision:number; engine:string;
   state:string; runtime:{epoch:string;sessionId:string;container?:{daemonId:string;containerId:string;imageId:string;startedAt:string}}|null;
-  ports:{id:string;label:string}[]; capabilities:{serial?:boolean;display?:boolean;pause?:boolean;container?:boolean;diskCopy?:boolean;startupConfig?:boolean};
+  ports:{id:string;label:string}[]; capabilities:{serial?:boolean;display?:boolean;pause?:boolean;shutdown?:boolean;pendingShutdown?:string;container?:boolean;diskCopy?:boolean;diskSetClone?:boolean;startupConfig?:boolean};
 };
 export type ApplianceProfile = {
   id:string; engine:string; revision:string; specification:{name:string;variant:string|null;limitations:string[];
     descriptor?:{projectId?:string;sourceNodeId?:string;sourceRevision?:string}|null;
     platform?:string;ports?:{id:string;adapter:number;port:number}[];dockerImage?:{relayImageId?:string}};
-  assets:{id:string;format:string}[]; availability:string;
+  assets:{id:string;format:string;externalPath?:string}[]; availability:string;
 };
 
 export function applianceEndpoint(route:string):string {

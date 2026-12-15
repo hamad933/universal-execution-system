@@ -13,6 +13,7 @@ import {productText as T} from '../global/preferences/language-policy.js';
 import {mountAuthoredSpatialActions,selectedAuthoredNode} from '../spatial/authored-actions.js';
 import {compileAuthoredRunInput,authoredNodeTerminalEligible,enterpriseBaselineReady} from '../../adapters/runs/authored-input.js';
 import {AuthoredNodeRuns} from '../../adapters/runs/authored-node-runs.js';
+import {nativeDeviceWindowRoute} from './native-device-window.js';
 /** Authored-node routing across independently persisted Runs. Runs retains runtime and lifecycle authority. */
 export function resolveNodeRunBinding({surface,node,definition,baseline,runState,version}:any):any{
  const denied=(code,reason)=>({enabled:false,code,reason,availabilityOwner:'W03RunDomain'});
@@ -39,9 +40,9 @@ export function resolveNodeSessionRoute(input:any):any{
  if(input.runState.connected!==true)return denied('RUN_PROVIDER_DISCONNECTED',T('موفر التشغيل غير متصل.','The runtime provider is disconnected.'));
  return binding;
 }
-export function mountNodeSessionRoute({surface,domain,workspace,registry,openBaselineComposer}:any){
+export function mountNodeSessionRoute({surface,domain,workspace,registry,openBaselineComposer,platformWindowBridge=null}:any){
  let state:any=null,error=false,opening=false,runtime:any=null,runDomain:any=null,terminal:any=null;
- const owner=new OperationalSessionOwner({viewport:()=>({width:innerWidth,height:innerHeight})});owner.setGeometry({...owner.snapshot().chrome.geometry,height:300});
+ const owner=new OperationalSessionOwner({platformWindowBridge,viewport:()=>({width:innerWidth,height:innerHeight})});owner.setGeometry({...owner.snapshot().chrome.geometry,height:300});
  const runs=new AuthoredNodeRuns(owner);let selectedEntry:any=null,sessionRouter:any=null;
  let pane:HTMLElement|null=null;
  const mountPane=()=>{if(pane)return pane;pane=document.createElement('section');pane.dataset.nodeTerminal=surface;pane.id='contextualNodeTerminal';document.querySelector('#centerPane').append(pane);let resizing=false;pane.addEventListener('pointerdown',event=>{resizing=event.target===pane&&event.clientY>pane.getBoundingClientRect().bottom-20;});pane.addEventListener('pointerup',()=>{if(resizing){resizing=false;owner.setGeometry({...owner.snapshot().chrome.geometry,height:pane.getBoundingClientRect().height});}});return pane;};
@@ -104,9 +105,20 @@ export function mountNodeSessionRoute({surface,domain,workspace,registry,openBas
      const routed=await sessionRouter?.command(input);if(routed?.handled)return routed;
      await runs.refresh(entry);inputPending=true;entry.inputPending=true;try{const check=sessionAvailability(tab);if(!check.enabled)throw Error(check.code);const result=entry.domain.input({deviceId:tab.deviceId,command:input.rawInput,invocationId:input.invocationId});await entry.runtime.flushWorkingPersistence();return result;}finally{inputPending=false;entry.inputPending=false;}},
     routeRestart:async(input)=>{const tab=owner.tab(input.presentationId)||owner.activeTab();const current=sessionAvailability(tab);if(!current.enabled)throw Error(current.code);if(owner.providerDescriptor(tab.providerId)?.rawTerminal)return owner.providerRuntime(tab.providerId).restart(tab.runtimeSessionId);const entry=runs.byTab(tab);if(!entry)throw Error('NODE_SESSION_BINDING_CHANGED');const result=entry.domain.reconnect({deviceId:tab.deviceId});await entry.runtime.flushWorkingPersistence();return result;},
-    onGeometryRequest:()=>workspace.picker(T('حجم الطرفية','Terminal size'),'<label>Height <input data-terminal-height type="range" min="180" max="500" value="300"></label>',{onMount:host=>{host.querySelector('input').oninput=event=>{owner.setGeometry({...owner.snapshot().chrome.geometry,height:Number(event.target.value)});root.style.setProperty('--operational-dock-height',event.target.value+'px');};}}),
+    onGeometryRequest:()=>{
+      const min=200,max=Math.max(min,Math.floor(parseFloat(getComputedStyle(root).maxHeight)||window.innerHeight));
+      const height=Math.min(max,Math.max(min,Math.round(root.getBoundingClientRect().height)));
+      workspace.picker(T('حجم الطرفية','Terminal size'),`<label>${T('الارتفاع','Height')} <input data-terminal-height type="range" min="${min}" max="${max}" value="${height}"></label>`,{
+        onMount:host=>{host.querySelector('input').oninput=event=>{
+          owner.setGeometry({height:Number(event.target.value)});
+          root.style.setProperty('--operational-dock-height',owner.preferredGeometry.height+'px');
+        };},
+      });
+    },
     onActionsRequest:anchor=>{const box=anchor.getBoundingClientRect();workspace.menu([...['pause','resume','stop'].map(action=>surface+'.nodeRun.'+action),surface+'.prepareNodeRun',surface+'.prepareEnvironmentRun',surface+'.startNativeDevice',surface+'.devicePorts',surface+'.wirePorts'],box.left,box.bottom,{contextProvider:()=>({presentationId:owner.activeTab()?.presentationId})});},
     sessionRouter:()=>sessionRouter,
+    onDetachRequest:tab=>nativeWindow.detach(tab),
+    isNativeWindowDetached:tab=>nativeWindow.isDetached(tab),
     onError:error=>workspace.status(String(error.message||error),'error')
   });
   terminal.groupPrefs=workspace.preferences;
@@ -175,6 +187,23 @@ export function mountNodeSessionRoute({surface,domain,workspace,registry,openBas
  };
  const present=(id,options={focus:true})=>{ensureTerminal();owner.selectTab(id);terminal.render(options.focus===false?{}:{focusInput:id});return terminal.mounting;};
  sessionRouter=new TerminalSessionRouter(owner,workspace,openNative,present,containerSessionActions(owner,sourceFor),applianceSessionActions(owner,sourceFor,present));
+ const nativeWindow=nativeDeviceWindowRoute({owner,bridge:platformWindowBridge,sourceFor,
+  hold:(id,hold,pauseFrames)=>terminal?.holdWindowInput(id,hold,pauseFrames),
+  attach:(instance,view)=>sessionRouter.deviceActions.attach(instance,view),
+  admit:async(authored)=>{
+   const entry=await runs.read(authored.runSlot),state=entry.runtime.workingState();
+   const nodes=surface==='enterprise'?domain.relations?.nodes||[]:surface==='labs'?domain.definition?.tasks||[]:
+    (domain.definition?.phases||[]).flatMap(phase=>phase.elements||[]);
+   const node=nodes.find(node=>node.id===authored.deviceId);
+   const current=resolveNodeSessionRoute({surface,node,definition:domain.definition,baseline:domain.baseline,runState:state,version:domain.version});
+   if(!current.enabled||current.provider!=='NativeApplianceProvider'||current.runId!==authored.runId)
+    throw Error('NATIVE_VIEW_RUN_NOT_CURRENT');
+   ensureTerminal();
+  },
+  mount:async(id,display)=>{await present(id);if(display)await terminal.waitForWindowDisplay(id);},
+ });
+ if(new URLSearchParams(location.search).get('terminal')==='native-device')
+  void nativeWindow.restore(surface).catch(failure=>workspace.status(String(failure.message||failure),'error'));
  registry.register(surface+'.devicePorts','NativeApplianceProvider',T('منافذ التشغيل','Run ports'),payload=>{
   const presentationId=payload?.presentationId||owner.activePresentationId;
   const current=sourceFor(sessionRouter.contextRootFor(presentationId)||presentationId);

@@ -32,6 +32,7 @@ import {containerSessionActions} from './foundation/operational/container-sessio
 import {applianceSessionActions,openApplianceCatalog} from './foundation/operational/appliance-actions.js';
 import {createLocalRuntimePlatformInputDirectionBridge} from './foundation/contracts/platform-input-direction-bridge.js';
 import {LocalRuntimePlatformWindowBridge,stageBrokerDetachedContext,consumeBrokerDetachedContext} from './foundation/contracts/platform-window-capability.js';
+import {nativeDeviceWindowRoute} from './foundation/operational/native-device-window.js';
 import {WindowsTerminalRuntimeAdapter} from './adapters/windows-terminal-runtime.js';
 import {W03V34RunsAdapter} from './adapters/w03-runs.js';
 import {createEnterpriseAdapter} from './adapters/w03-enterprise.js';
@@ -531,6 +532,19 @@ if(consumer==='runs'&&simulation&&wave4Assembly?.operationalSession){
   owner.selectTab(id);operational.render(options.focus===false?{}:{focusInput:id});return operational.mounting;
  };
  const router=new TerminalSessionRouter(owner,workspace,openReal,present,containerSessionActions(owner,sourceFor),applianceSessionActions(owner,sourceFor,present));
+ const nativeWindow=nativeDeviceWindowRoute({owner,bridge:platformWindowBridge,sourceFor,
+  hold:(id,hold,pauseFrames)=>operational?.holdWindowInput(id,hold,pauseFrames),
+  attach:(instance,view)=>router.deviceActions.attach(instance,view),
+  admit:async(authored)=>{
+   const source=simulation.sourceLatest;
+   if(authored.runSlot!=='current'||authored.runId!==simulation.runId||source?.mode!=='NATIVE_DEVICE'||
+      !simulation.connected||simulation.run.lifecycle!=='RUNNING'||simulation.run.pending||
+      !source.nativeBindings?.[authored.deviceId]||source.definitionId!==authored.definitionId||
+      source.definitionRevision!==authored.definitionRevision||source.environmentDigest!==authored.environmentDigest)
+    throw Error('NATIVE_VIEW_RUN_NOT_CURRENT');
+  },
+  mount:async(id,display)=>{await present(id);if(display)await operational.waitForWindowDisplay(id);},
+ });
  operational=new OperationalTerminalHost(stage.querySelector('#operationalHost'),owner,{
   sessionRouter:()=>router,
   routeInput:async input=>{
@@ -549,10 +563,14 @@ if(consumer==='runs'&&simulation&&wave4Assembly?.operationalSession){
    const session=simulation.reconnect(tab.runtimeSessionId);return {id:session.id,restarted:true,providerId:tab.providerId};
   },
   onGeometryRequest:()=>api.Commands.execute('session.geometry',{route:'operational-terminal-host'}),
-  onDetachRequest:()=>owner.detachWindow({url:null})
+  onDetachRequest:tab=>nativeWindow.detach(tab),
+  isNativeWindowDetached:tab=>nativeWindow.isDetached(tab)
  });
  operational.groupPrefs=preferences;
  const params=new URLSearchParams(location.search);
+ if(params.get('terminal')==='native-device'){
+  try{await nativeWindow.restore('runs');}catch(error){workspace.status(String(error?.message||error),'error');}
+ }
  if(params.get('terminal')==='container'&&params.get('terminalProviderId')==='DockerExecRuntimeAdapter'){
   try{
    const receipt=await consumeBrokerDetachedContext(params.get('detachedContextToken'),{expectedKind:'CONTAINER_TERMINAL_CONTEXT'}),context=receipt.payload;
@@ -737,7 +755,7 @@ cepRuntimeWindow.CEPFoundation={consumer,family,api,commandBus,registry,capabili
 if(['visualize','enterprise','labs','scenarios'].includes(consumer)){if(relationUI)relationUI.selectionPresentationDelegated=true;const {mountSpatialContextualTools}=await import('./foundation/spatial/contextual-tools.js');mountSpatialContextualTools(cepRuntimeWindow.CEPFoundation);}
 if(['enterprise','labs','scenarios'].includes(consumer)){
  const {mountNodeSessionRoute}=await import('./foundation/operational/node-session-route.js');
- (cepRuntimeWindow.CEPFoundation as any).nodeSessionRoute=mountNodeSessionRoute({surface:consumer,domain:(m0Composition as any)?.domain,workspace,registry,openBaselineComposer:(m0Composition as any)?.presentation?.openBaselineComposer});
+ (cepRuntimeWindow.CEPFoundation as any).nodeSessionRoute=mountNodeSessionRoute({surface:consumer,domain:(m0Composition as any)?.domain,workspace,registry,platformWindowBridge,openBaselineComposer:(m0Composition as any)?.presentation?.openBaselineComposer});
 }
 if(consumer==='runs'){
  const {consumeNodeSessionRoute}=await import('./foundation/operational/node-session-route.js');

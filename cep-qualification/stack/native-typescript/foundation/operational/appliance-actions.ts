@@ -3,10 +3,23 @@ import {applianceAction,applianceEndpoint,applianceRequest,NativeApplianceDispla
 import {productText as T} from '../global/preferences/language-policy.js';
 import {DockerTerminalRuntimeAdapter} from '../../adapters/windows-terminal-runtime.js';
 
+type SourceProcess = {pid:number;creationIdentity?:string;application?:string;identity?:string;executable?:string};
+type SourceObservation = {
+  provider:string;runtime:string;rawProviderState?:string;providerStatus:string;reason?:string;sessionReason?:string;
+  savedState?:{status:string;reference?:string};sourceActions?:string[];sourceToken:string;shutdownUnavailable?:string;
+  pendingShutdown?:{operationId:string;sourceToken:string};
+  providerSession?:{sessionState:string;sessionPID?:number;sessionName?:string;processObservation?:SourceProcess};
+};
+type SourceAccessDiagnosis = {
+  dependencyScope:string;unresolved:{locator:string;reason:string}[];
+  resources:{path:string;access:{state:string};advisoryMarker?:object;resourceUsers?:{processes:SourceProcess[]}}[];
+};
+
 export function applianceSessionActions(owner,resolvedSource:(id:string)=>any,present:(id:string)=>unknown) {
   const serial = new NativeApplianceRuntimeAdapter();
   const display = new NativeApplianceDisplayAdapter();
   const container = new DockerTerminalRuntimeAdapter();
+  const shutdownOperations=new Map<string,string>();
   const sourceFor = id => {
     const source = resolvedSource(id);
     if (!source) throw Error('APPLIANCE_RUN_DEVICE_REQUIRED');
@@ -110,7 +123,8 @@ export function applianceSessionActions(owner,resolvedSource:(id:string)=>any,pr
             workspace.closeMenu();
           };
           if (existing.state === 'STOPPED') button(T('تشغيل الجهاز','Start device'),() => lifecycle('start'));
-          if (existing.capabilities.diskCopy) button(T('نسخ الأقراص وتصديرها','Clone and export disks'),async()=>{
+          if (existing.capabilities.diskCopy||existing.capabilities.diskSetClone) button(existing.capabilities.diskSetClone
+            ?T('نسخ مجموعة الأقراص','Clone disk set'):T('نسخ الأقراص وتصديرها','Clone and export disks'),async()=>{
             await openApplianceDisks(workspace,invoker,existing.runId,existing.id);
           });
           if(existing.capabilities.startupConfig)button(T('إعداد بدء تشغيل IOS','Stage IOS startup configuration'),async()=>{
@@ -143,7 +157,21 @@ export function applianceSessionActions(owner,resolvedSource:(id:string)=>any,pr
             workspace.closeMenu();
             await present(tab.presentationId);
           });
-          if (existing.capabilities.serial||existing.capabilities.container) button(T('إيقاف','Stop device'),() => lifecycle('stop'));
+          if(existing.capabilities.pause&&existing.state==='RUNNING')button(T('إيقاف مؤقت','Pause device'),()=>lifecycle('pause'));
+          if(existing.capabilities.pause&&existing.state==='PAUSED')button(T('متابعة التشغيل','Resume device'),()=>lifecycle('resume'));
+          if(existing.capabilities.shutdown)button(existing.capabilities.pendingShutdown?
+            T('تحقق من إغلاق الضيف','Check guest shutdown'):T('إغلاق نظام الضيف','Shut down guest'),async()=>{
+            const key=JSON.stringify([existing.id,existing.runtime?.epoch,existing.revision]);
+            const operationId=existing.capabilities.pendingShutdown||shutdownOperations.get(key)||crypto.randomUUID();
+            shutdownOperations.set(key,operationId);
+            feedback.textContent=T('بانتظار إغلاق نظام الضيف…','Waiting for the guest to shut down…');
+            await applianceAction('shutdown',{runId:existing.runId,instanceId:existing.id,
+              expectedRevision:existing.revision,epoch:existing.runtime?.epoch},operationId);
+            shutdownOperations.delete(key);
+            workspace.closeMenu();
+          });
+          if (existing.capabilities.serial||existing.capabilities.container) button(
+            existing.engine==='qemu'?T('إيقاف الطاقة','Power off'):T('إيقاف الجهاز','Stop device'),() => lifecycle('stop'));
         },
       });
     },
@@ -160,6 +188,10 @@ export function openApplianceCatalog(workspace,invoker) {
     <label data-appliance-firmware hidden>${T('برنامج الإقلاع','Firmware')} <select name="firmware">
       <option value="">${T('من المصدر','From source')}</option><option value="bios">BIOS</option><option value="uefi">UEFI</option>
     </select></label>
+    <label data-appliance-hardware hidden>${T('توافق العتاد','Hardware compatibility')} <select name="hardwarePreset">
+      <option value="">${T('العتاد الافتراضي','Default hardware')}</option>
+      <option value="pc-nehalem-virtio-nohpet">${T('QEMU قديم: Nehalem وVirtIO بدون HPET','Legacy QEMU: Nehalem and VirtIO, HPET off')}</option>
+    </select></label>
     <div data-appliance-variant></div>
     <details data-appliance-engines><summary>${T('محركات التشغيل المحلية','Local engines')}</summary><ul></ul></details>
     <details class="cep-appliance-docker"><summary>${T('صورة Docker محلية','Local Docker image')}</summary>
@@ -173,9 +205,13 @@ export function openApplianceCatalog(workspace,invoker) {
       const path = form.elements.namedItem('path') as HTMLInputElement;
       const firmware = form.elements.namedItem('firmware') as HTMLSelectElement;
       const firmwareLabel = form.querySelector<HTMLElement>('[data-appliance-firmware]');
+      const hardware = form.elements.namedItem('hardwarePreset') as HTMLSelectElement;
+      const hardwareLabel = form.querySelector<HTMLElement>('[data-appliance-hardware]');
+      const selectedHardware=()=>({...(firmware.value?{firmware:firmware.value}:{}),
+        ...(hardware.value?{hardwarePreset:hardware.value,cpus:2,memMiB:1536}:{})});
       const commit:HTMLButtonElement = form.querySelector('[data-appliance-commit]');
       const output = form.querySelector('output');
-      const sourcePanel = form.querySelector('[data-appliance-source]');
+      const sourcePanel = form.querySelector<HTMLElement>('[data-appliance-source]');
       const list = form.querySelector('[data-appliance-profiles]');
       const variants = form.querySelector('[data-appliance-variant]');
       const engineDetails:HTMLDetailsElement=form.querySelector('[data-appliance-engines]');
@@ -275,6 +311,34 @@ export function openApplianceCatalog(workspace,invoker) {
           const item = document.createElement('li');
           item.textContent = [profile.specification.name,profile.specification.variant,profile.engine,profile.availability]
             .filter(Boolean).join(' · ');
+          for(const asset of profile.assets.filter(item=>item.externalPath)){
+            const recovery=document.createElement('details'),title=document.createElement('summary');
+            title.textContent=T('إعادة ربط الوسيط المفقود','Relink missing media');
+            const original=document.createElement('div');original.dir='ltr';original.textContent=asset.externalPath;
+            const label=document.createElement('label'),replacement=document.createElement('input');
+            label.textContent=T('مسار الملف المنقول','Relocated file path');
+            replacement.dir='ltr';label.append(replacement);
+            const relink=document.createElement('button');relink.type='button';relink.className='btn';
+            relink.textContent=T('تحقق وأعد الربط','Verify and relink');
+            relink.onclick=async()=>{
+              const replacementPath=replacement.value.trim();
+              if(!replacementPath){
+                output.textContent=T('أدخل مسار الملف المنقول','Enter the relocated file path');
+                replacement.focus();return;
+              }
+              relink.disabled=true;
+              const intent={assetId:asset.id,expectedLocator:asset.externalPath,path:replacementPath};
+              const key=JSON.stringify(intent),operationId=importOperations.get(key)||crypto.randomUUID();
+              importOperations.set(key,operationId);
+              try{
+                await applianceAction('relink-external-asset',intent,operationId);
+                output.textContent=T('تم ربط الوسيط بالمسار الجديد','Media relinked to the new path');
+                await show();
+              }catch(error){report(error);}
+              finally{relink.disabled=false;}
+            };
+            recovery.append(title,original,label,relink);item.append(recovery);
+          }
           return item;
         }));
       };
@@ -317,7 +381,7 @@ export function openApplianceCatalog(workspace,invoker) {
             button.disabled=true;
             details.textContent=T('جارٍ فحص الموارد المحددة…','Checking selected resources…');
             try{
-              const {diagnosis}=await applianceRequest('source-access',{path:requested});
+              const {diagnosis}=await applianceRequest<{diagnosis:SourceAccessDiagnosis}>('source-access',{path:requested});
               if(!current())return;
               const states={
                 SHARING_CONFLICT:T('تعارض مشاركة الملف','File sharing conflict'),
@@ -352,7 +416,7 @@ export function openApplianceCatalog(workspace,invoker) {
           sourcePanel.append(button,details);
         };
         try{
-          const {source}=await applianceRequest('source-inspect',{path:requested});
+          const {source}=await applianceRequest<{source:SourceObservation}>('source-inspect',{path:requested});
           if(!current())return;
           const states={
             poweroff:T('متوقف','Powered off'),saved:T('حالة محفوظة','Saved execution state'),
@@ -374,7 +438,12 @@ export function openApplianceCatalog(workspace,invoker) {
           line.textContent=[source.provider==='virtualbox'?'VirtualBox':'VMware',states[source.runtime]||source.rawProviderState||source.runtime,
             saved[source.savedState?.status],source.savedState?.reference,
             T('اتساق إغلاق الضيف وملكية الأقفال غير مثبتين','Guest shutdown consistency and lock ownership not established'),
-            source.providerStatus==='UNAVAILABLE'?source.reason:null].filter(Boolean).join(' · ');
+            source.providerStatus==='UNAVAILABLE'?source.reason:source.sessionReason,
+            source.shutdownUnavailable==='APPLIANCE_SOURCE_ATOMIC_SAVED_RESUME_UNAVAILABLE'
+              ?T('الاستئناف المضمون من الذاكرة المحفوظة غير متاح','Guaranteed resume from saved memory is unavailable')
+              :source.shutdownUnavailable==='APPLIANCE_SOURCE_ACPI_UNAVAILABLE'
+                ?T('إغلاق الضيف عبر ACPI غير متاح','Guest shutdown through ACPI is unavailable'):source.shutdownUnavailable
+          ].filter(Boolean).join(' · ');
           sourcePanel.replaceChildren(line);
           if(source.providerSession){
             const sessionLine=document.createElement('small');
@@ -387,31 +456,50 @@ export function openApplianceCatalog(workspace,invoker) {
               T('ليست إثباتًا لمالك قفل ملف القرص','Not proof of a disk-file lock holder')].filter(Boolean).join(' · ');
             sourcePanel.append(document.createElement('br'),sessionLine);
           }
-          for(const kind of source.sourceActions||[]){
+          const sourceActions=source.pendingShutdown?['source-resume-shutdown']:source.sourceActions||[];
+          for(const kind of sourceActions){
+            if(kind!=='source-discard-state'&&kind!=='source-resume-shutdown')continue;
             const discard=kind==='source-discard-state';
-            if(!discard&&kind!=='source-resume-shutdown')continue;
             const button=document.createElement('button');
             button.type='button';
             button.className='btn';
-            button.textContent=discard?T('التخلص من الحالة المحفوظة','Discard Suspended State'):T('الاستئناف والإغلاق السليم','Resume and Clean Shutdown');
-            button.title=discard?T('يفصل الذاكرة المحفوظة عن الجهاز الأصلي ويُبقي الملف للاستعادة الممكنة؛ لا يضمن اتساق القرص','Detach saved memory from the original machine, retaining the file for possible recovery; disk consistency is not guaranteed'):T('يستأنف الجهاز المتوقف مؤقتًا ويطلب الإغلاق من الضيف، دون إيقاف قسري','Resume the live-paused original and request guest shutdown, without forced power off');
-            const intent={path:requested,sourceToken:source.sourceToken};
+            button.textContent=source.pendingShutdown?T('تحقق من إغلاق المصدر','Check source shutdown'):
+              discard?T('التخلص من الحالة المحفوظة','Discard Suspended State'):
+              source.runtime==='paused'?T('استئناف المصدر الأصلي وإغلاقه','Resume and shut down original source'):
+                T('إغلاق المصدر الأصلي','Shut down original source');
+            button.title=discard
+              ?T('يفصل الذاكرة المحفوظة عن الجهاز الأصلي ويُبقي الملف للاستعادة الممكنة','Detach saved memory from the original machine and retain the file for possible recovery')
+              :T('يرسل طلب إغلاق إلى الضيف في الجهاز الأصلي','Request guest shutdown on the original machine');
+            const intent={path:requested,sourceToken:source.pendingShutdown?.sourceToken||source.sourceToken};
             const key=JSON.stringify([kind,intent]);
             button.onclick=async()=>{
               if(!current()||button.disabled)return;
-              button.disabled=true;commit.hidden=true;catalogPreviewEpoch++;previewPath=null;descriptorDigest=undefined;
-              const operationId=importOperations.get(key)||crypto.randomUUID();
+              const actionButtons=Array.from(sourcePanel.querySelectorAll('button'));
+              actionButtons.forEach(control=>{control.disabled=true;});
+              commit.hidden=true;catalogPreviewEpoch++;previewPath=null;descriptorDigest=undefined;
+              const operationId=source.pendingShutdown?.operationId||importOperations.get(key)||crypto.randomUUID();
               importOperations.set(key,operationId);
               output.textContent=T('جارٍ تنفيذ إجراء المصدر الأصلي…','Original source operation in progress…');
-              try{
-                const result=await applianceAction(kind,intent,operationId);
+              const cancel=document.createElement('button');
+              cancel.type='button';cancel.className='btn';
+              cancel.textContent=T('إلغاء الانتظار','Cancel wait');
+              cancel.onclick=async()=>{
                 if(!current())return;
-                output.textContent=discard?T('أُزيل ارتباط الحالة المحفوظة وبقي ملفها','Saved state detached; its file was retained'):T('المزوّد يؤكد توقف الجهاز؛ اتساق إغلاق الضيف غير مثبت','Provider reports powered off; guest shutdown consistency not established');
+                cancel.disabled=true;
+                try{await applianceRequest('cancel',{operationId});}
+                catch(error){if(current())output.textContent=String(error.message||error);}
+              };
+              sourcePanel.append(cancel);
+              try{
+                await applianceAction(kind,intent,operationId);
+                if(!current())return;
+                output.textContent=discard?T('أُزيل ارتباط الحالة المحفوظة وبقي ملفها','Saved state detached; its file was retained'):
+                  T('أكد المزوّد توقف المصدر الأصلي','The provider confirmed the original source powered off');
                 previewPath=null;descriptorDigest=undefined;
                 await observeSource(requested);
               }catch(error){
-                if(current()){output.textContent=String(error.message||error);button.disabled=false;}
-              }
+                if(current()){output.textContent=String(error.message||error);actionButtons.forEach(control=>{control.disabled=false;});}
+              }finally{cancel.remove();}
             };
             sourcePanel.append(button);
           }
@@ -419,25 +507,29 @@ export function openApplianceCatalog(workspace,invoker) {
         }catch(error){if(current()){sourcePanel.textContent=String(error.message||error);addAccessDiagnosis();}}
       };
       const invalidatePreview=()=>{catalogPreviewEpoch++;previewPath=null;descriptorDigest=undefined;projectPreview=null;portablePreview=null;commit.hidden=true;renderVariants({});clearSourceObservation();};
-      path.oninput=()=>{firmware.value='';firmwareLabel.hidden=true;invalidatePreview();};
-      firmware.onchange=()=>{invalidatePreview();form.requestSubmit();};
+      path.oninput=()=>{firmware.value='';firmwareLabel.hidden=true;hardware.value='';hardwareLabel.hidden=true;invalidatePreview();};
+      const refreshHardwarePreview=()=>{invalidatePreview();form.requestSubmit();};
+      firmware.onchange=()=>{if(firmware.value==='uefi')hardware.value='';refreshHardwarePreview();};
+      hardware.onchange=refreshHardwarePreview;
       form.onsubmit = async event => {
         event.preventDefault();
         const requested = path.value;
-        const requestedFirmware=firmware.value,previewEpoch=++catalogPreviewEpoch;
+        const options=selectedHardware(),previewEpoch=++catalogPreviewEpoch;
+        const current=()=>previewEpoch===catalogPreviewEpoch&&requested===path.value&&form.isConnected;
         commit.hidden = true;
         void observeSource(requested);
         try {
-          const {preview}=await applianceRequest<{preview:any}>('preview',{path:requested,...(requestedFirmware?{options:{firmware:requestedFirmware}}:{})});
-          if(previewEpoch!==catalogPreviewEpoch||requested!==path.value||requestedFirmware!==firmware.value||!form.isConnected)return;
+          const {preview}=await applianceRequest<{preview:any}>('preview',{path:requested,options});
+          if(!current())return;
           previewPath = requested;
           descriptorDigest = preview.descriptorDigest;
           projectPreview = preview.project ? preview : null;
           portablePreview = preview.format==='cep-native-lab' ? preview : null;
           renderVariants(preview);
           if(preview.project)await renderProject(preview,requested);
-          if(previewEpoch!==catalogPreviewEpoch||requested!==path.value||requestedFirmware!==firmware.value||!form.isConnected)return;
+          if(!current())return;
           firmwareLabel.hidden=preview.engine!=='qemu'||Boolean(preview.variants);
+          hardwareLabel.hidden=!['qcow2','raw'].includes(preview.format)||preview.engine!=='qemu'||preview.profile?.firmware==='uefi';
           (form.elements.namedItem('managed') as HTMLInputElement).disabled=preview.requiresManaged===true;
           output.textContent = portablePreview ? preview.bundle.title+' · '+preview.bundle.devices.map(device=>device.name).join(' · ') :
             preview.project ? preview.project.name + ' · ' + preview.project.nodes.length + ' nodes' :
@@ -448,7 +540,7 @@ export function openApplianceCatalog(workspace,invoker) {
           else if (state?.reference) output.textContent = T('استيراد نسخة مستقلة من الأقراص · تبقى الجلسة المحفوظة في المصدر',
             'Import an independent disk copy · Saved session stays with the source') + ' · ' + state.reference;
           commit.hidden = locked;
-        } catch (error) { if(previewEpoch===catalogPreviewEpoch&&requested===path.value&&requestedFirmware===firmware.value&&form.isConnected)report(error); }
+        } catch (error) { if(current())report(error); }
       };
       commit.onclick = async () => {
         if (previewPath !== path.value) return;
@@ -482,7 +574,7 @@ export function openApplianceCatalog(workspace,invoker) {
           } else {
             const managedField=form.elements.namedItem('managed') as HTMLInputElement;
             const intent={path:chosen,managed:managedField.disabled||managedField.checked,
-              ...(firmwareLabel.hidden||!firmware.value?{}:{options:{firmware:firmware.value}}),
+              ...(Object.keys(selectedHardware()).length?{options:selectedHardware()}:{}),
               ...(descriptorDigest ? {descriptorDigest} : {}),
               ...(selectedVariant?{variant:selectedVariant,media:Object.fromEntries([...imageSlots].map(([slot,field])=>[slot,field.value]))}:{})};
             const key=JSON.stringify(intent), operationId=importOperations.get(key)||crypto.randomUUID();
@@ -563,15 +655,22 @@ export function openApplianceCapture(workspace,invoker,runId:string,operationId:
 export async function openApplianceDisks(workspace,invoker,runId:string,instanceId?:string) {
   const query='?'+new URLSearchParams({runId});
   const {instances}=await applianceRequest<{instances:DeviceInstance[]}>('devices'+query);
-  const eligible=instances.filter(item=>item.capabilities.diskCopy&&(!instanceId||instanceId===item.id));
-  workspace.picker(T('أقراص الأجهزة المتوقفة','Stopped device disks'),'<div data-appliance-disks><output role="status"></output></div>',{
+  const eligible=instances.filter(item=>(item.capabilities.diskCopy||item.capabilities.diskSetClone)&&(!instanceId||instanceId===item.id));
+  workspace.picker(T('أقراص الأجهزة المتوقفة','Stopped device disks'),
+    '<div data-appliance-disks><output role="status"></output><div data-disk-details></div></div>',{
     invoker,onMount:root=>{
       const panel=root.querySelector('[data-appliance-disks]'),output=panel.querySelector('output');
+      const diskDetails=panel.querySelector('[data-disk-details]');
       if(!eligible.length){output.textContent=T('لا يوجد قرص متوقف مدعوم في هذا التشغيل.','This Run has no supported stopped disk.');return;}
       for(const device of eligible){
         const row=document.createElement('section'),label=document.createElement('label'),name=document.createElement('input');
+        row.style.cssText='display:grid;gap:.4rem;min-inline-size:0;padding-block:.35rem';
+        label.style.cssText='display:grid;gap:.25rem;min-inline-size:0';
         label.textContent=device.name;name.type='text';name.maxLength=180;name.value=device.name+T(' نسخة',' copy');
         name.setAttribute('aria-label',T('اسم ملف الجهاز الجديد','New appliance profile name'));label.append(name);row.append(label);
+        const actions=document.createElement('div');
+        actions.style.cssText='display:flex;flex-wrap:wrap;gap:.25rem';
+        row.append(actions);
         const command={runId,instanceId:device.id,expectedRevision:device.revision};
         const add=(label:string,work:()=>Promise<void>)=>{
           const button=document.createElement('button');button.type='button';button.className='btn';button.textContent=label;
@@ -579,13 +678,33 @@ export async function openApplianceDisks(workspace,invoker,runId:string,instance
             const controls=[...row.querySelectorAll('button')];controls.forEach(item=>{item.disabled=true;});
             try{await work();}catch(error){output.textContent=String(error.message||error);}
             finally{controls.forEach(item=>{item.disabled=false;});}
-          };row.append(button);
+          };actions.append(button);
         };
-        add(T('إنشاء ملف من نسخة قرص مستقلة','Create profile from full disk copy'),async()=>{
-          const receipt=await applianceAction<{profile:{id:string}}>('clone-disk',{...command,name:name.value});
+        const cloneOperations=new Map<string,string>();
+        add(T('فحص الأقراص','Inspect disks'),async()=>{
+          const receipt=await applianceAction<{disks:{slot:number;format:string;virtualBytes:number;allocatedBytes:number;dirty:boolean}[];
+            storage:{availableBytes:string}}>('inspect-disks',command);
+          const details=document.createElement('ul');
+          const size=(bytes:number)=>new Intl.NumberFormat(undefined,{maximumFractionDigits:1,style:'unit',unit:'megabyte'}).format(bytes/1e6);
+          for(const disk of receipt.disks){
+            const item=document.createElement('li');
+            item.textContent=T('القرص ','Disk ')+(disk.slot+1)+' · '+disk.format+' · '+size(disk.virtualBytes)+' · '+
+              T('المساحة المخصصة ','Allocated ')+size(disk.allocatedBytes)+(disk.dirty?' · '+T('يتطلب مراجعة','Needs review'):'');
+            details.append(item);
+          }
+          const free=document.createElement('p');
+          free.textContent=T('المساحة المتاحة ','Available storage ')+size(Number(receipt.storage.availableBytes));
+          diskDetails.replaceChildren(details,free);
+          output.textContent=T('اكتمل فحص الأقراص','Disk inspection completed');
+        });
+        add(device.capabilities.diskSetClone?T('إنشاء ملف من نسخة مستقلة لمجموعة الأقراص','Create profile from an independent disk set'):
+          T('إنشاء ملف من نسخة قرص مستقلة','Create profile from full disk copy'),async()=>{
+          const intent=name.value.trim(),operationId=cloneOperations.get(intent)||crypto.randomUUID();
+          cloneOperations.set(intent,operationId);
+          const receipt=await applianceAction<{profile:{id:string}}>('clone-disk',{...command,name:intent},operationId);
           output.textContent=T('أُنشئ ملف الجهاز','Appliance profile created')+' · '+receipt.profile.id;
         });
-        add(T('تجهيز تنزيل QCOW2','Prepare QCOW2 download'),async()=>{
+        if(device.capabilities.diskCopy)add(T('تجهيز تنزيل QCOW2','Prepare QCOW2 download'),async()=>{
           const receipt=await applianceAction<{operationId:string;disk:{digest:string}}>('export-disk',command);
           const download=document.createElement('a');
           download.href=applianceEndpoint('disk-file?'+new URLSearchParams({runId,operationId:receipt.operationId}));
@@ -593,28 +712,51 @@ export async function openApplianceDisks(workspace,invoker,runId:string,instance
           output.replaceChildren(download);
         });
         panel.insertBefore(row,output);
+        if(!device.capabilities.diskCopy)continue;
         const checkpointQuery=new URLSearchParams({runId,instanceId:device.id});
-        void applianceRequest<{snapshots:{id:string;operationId:string;createdAt:string}[]}>('snapshots?'+checkpointQuery)
-          .then(({snapshots})=>{
-            if(!row.isConnected||!snapshots.length)return;
-            const select=document.createElement('select'),checkpointLabel=document.createElement('label');
-            checkpointLabel.textContent=T('نقطة حفظ القرص','Disk checkpoint');
-            select.append(new Option(T('اختر نقطة حفظ','Choose checkpoint'),''));
-            for(const snapshot of snapshots)select.append(new Option(snapshot.createdAt+' · '+snapshot.id,snapshot.operationId));
-            checkpointLabel.append(select);row.append(checkpointLabel);
-            const operations=new Map<string,string>();
-            add(T('نسخة مرتبطة بنقطة الحفظ','Create linked checkpoint clone'),async()=>{
-              if(!select.value)throw Error('APPLIANCE_DISK_SNAPSHOT_REQUIRED');
-              const intent=JSON.stringify([select.value,name.value.trim()]);
-              const operationId=operations.get(intent)||crypto.randomUUID();
-              operations.set(intent,operationId);
-              const receipt=await applianceAction<{profile:{id:string}}>('clone-snapshot',
-                {...command,name:name.value.trim(),snapshotOperationId:select.value},operationId);
-              output.textContent=T('أُنشئ ملف الجهاز','Appliance profile created')+' · '+receipt.profile.id;
-            });
-          }).catch(error=>{
-            if(row.isConnected&&error.status!==404)output.textContent=String(error.message||error);
-          });
+        const select=document.createElement('select'),checkpointLabel=document.createElement('label');
+        checkpointLabel.style.cssText='display:grid;gap:.25rem;min-inline-size:0';
+        select.style.maxInlineSize='100%';
+        checkpointLabel.textContent=T('نقطة حفظ القرص','Disk checkpoint');
+        checkpointLabel.append(select);row.insertBefore(checkpointLabel,actions);
+        const refreshCheckpoints=async(preferred=select.value)=>{
+          const {snapshots}=await applianceRequest<{snapshots:{id:string;operationId:string;createdAt:string}[]}>('snapshots?'+checkpointQuery);
+          select.replaceChildren(new Option(T('اختر نقطة حفظ','Choose checkpoint'),''));
+          for(const snapshot of snapshots)select.append(new Option(snapshot.createdAt+' · '+snapshot.id.slice(-8),snapshot.operationId));
+          if(snapshots.some(snapshot=>snapshot.operationId===preferred))select.value=preferred;
+        };
+        const operations=new Map<string,string>();
+        const operationFor=(kind:string,...intent:unknown[])=>{
+          const key=JSON.stringify([kind,command.expectedRevision,...intent]);
+          const id=operations.get(key)||crypto.randomUUID();
+          operations.set(key,id);
+          return id;
+        };
+        add(T('إنشاء نقطة حفظ للقرص','Create disk checkpoint'),async()=>{
+          const id=operationFor('snapshot');
+          const receipt=await applianceAction<{instance:DeviceInstance;snapshot:{id:string}}>('snapshot',command,id);
+          command.expectedRevision=receipt.instance.revision;
+          await refreshCheckpoints(id);
+          output.textContent=T('حُفظت نقطة القرص','Disk checkpoint saved')+' · '+receipt.snapshot.id;
+        });
+        add(T('استعادة نقطة القرص','Restore disk checkpoint'),async()=>{
+          if(!select.value)throw Error('APPLIANCE_DISK_SNAPSHOT_REQUIRED');
+          const id=operationFor('restore-snapshot',select.value);
+          const receipt=await applianceAction<{instance:DeviceInstance;recoverySnapshot:string}>('restore-snapshot',
+            {...command,snapshotOperationId:select.value},id);
+          command.expectedRevision=receipt.instance.revision;
+          output.textContent=T('استُعيد القرص. نقطة الاسترداد السابقة','Disk restored. Previous state recovery point')+' · '+receipt.recoverySnapshot;
+        });
+        add(T('نسخة مرتبطة بنقطة الحفظ','Create linked checkpoint clone'),async()=>{
+          if(!select.value)throw Error('APPLIANCE_DISK_SNAPSHOT_REQUIRED');
+          const id=operationFor('clone-snapshot',select.value,name.value.trim());
+          const receipt=await applianceAction<{profile:{id:string}}>('clone-snapshot',
+            {...command,name:name.value.trim(),snapshotOperationId:select.value},id);
+          output.textContent=T('أُنشئ ملف الجهاز','Appliance profile created')+' · '+receipt.profile.id;
+        });
+        void refreshCheckpoints().catch(error=>{
+          if(row.isConnected&&error.status!==404)output.textContent=String(error.message||error);
+        });
       }
     },
   });

@@ -69,6 +69,7 @@ export class OperationalTerminalHost {
   onError = null;
   onGeometryRequest = null;
   onDetachRequest = null;
+  isNativeWindowDetached = null;
   onActionsRequest = null;
   renderer = new XtermOperationalTerminalRenderer();
   clipboardCommandIds:string[]=[];
@@ -80,10 +81,11 @@ export class OperationalTerminalHost {
   motion = null;
   motionListeners = null;
   retainedPanels = new Map<string,HTMLElement>();
-  constructor(root,owner,{routeInput=null,inputAvailability=null,routeResize=null,routeRestart=null,onError=null,onGeometryRequest=null,onDetachRequest=null,onActionsRequest=null,sessionRouter=null,renderer=null}={}){
+  constructor(root,owner,{routeInput=null,inputAvailability=null,routeResize=null,routeRestart=null,onError=null,onGeometryRequest=null,onDetachRequest=null,isNativeWindowDetached=null,onActionsRequest=null,sessionRouter=null,renderer=null}={}){
     if(!root||typeof root!=='object')throw Error('TERMINAL_HOST_ROOT_REQUIRED');
     if(!owner||owner.owner!=='OperationalSessionOwner')throw Error('TERMINAL_HOST_OWNER_REQUIRED');
     this.root=root;this.owner=owner;this.sessionRouter=sessionRouter;this.inputAvailability=inputAvailability;this.routeInput=typeof routeInput==='function'?routeInput:null;this.routeResize=typeof routeResize==='function'?routeResize:null;this.routeRestart=typeof routeRestart==='function'?routeRestart:null;this.onError=typeof onError==='function'?onError:()=>{};this.onGeometryRequest=typeof onGeometryRequest==='function'?onGeometryRequest:null;this.onDetachRequest=typeof onDetachRequest==='function'?onDetachRequest:null;this.onActionsRequest=typeof onActionsRequest==='function'?onActionsRequest:null;
+    this.isNativeWindowDetached=isNativeWindowDetached;
     this.renderer=renderer||new XtermOperationalTerminalRenderer();if(typeof this.renderer.render!=='function')throw Error('TERMINAL_RENDERER_PORT_REQUIRED');
     const rendererKind=this.renderer.descriptor?.().kind||this.renderer.kind;
     if(rendererKind!=='XTERM_JS'&&!String(rendererKind||'').startsWith('TEST_'))throw Error('TERMINAL_PRODUCT_RENDERER_MUST_BE_XTERM');
@@ -136,12 +138,31 @@ export class OperationalTerminalHost {
   logicalActive(){return this.sessionRouter?.()?.logicalId(this.owner.activePresentationId)||this.owner.activePresentationId;}
   async copySelection(plainOnly=false,payload:any={}){try{const copied=await this.renderer.copySelection?.(payload.logicalPresentationId||this.logicalActive(),{plainOnly,token:payload.terminalSelectionToken??null});return {ok:!!copied?.plain,...copied};}catch(error){this.onError(error);return {ok:false,code:error.message};}}
   guestDisplays=new Map<string, GuestDisplay>();
+  windowInputHolds=new Map<string,boolean>();
+  async holdWindowInput(presentationId:string,hold:boolean,pauseFrames=false){
+    if(hold)this.windowInputHolds.set(presentationId,pauseFrames);
+    else this.windowInputHolds.delete(presentationId);
+    const logical=this.sessionRouter?.()?.logicalId(presentationId)||presentationId;
+    const display=this.guestDisplays.get(logical);
+    if(hold)display?.setInputAllowed(false);
+    if(this.owner.tab(presentationId))this.render();
+    if(hold)await display?.confirmReleased();
+  }
+  async waitForWindowDisplay(presentationId:string){
+    const logical=this.sessionRouter?.()?.logicalId(presentationId)||presentationId;
+    const deadline=performance.now()+5000;
+    while(performance.now()<deadline&&this.owner.tab(presentationId)){
+      if(this.guestDisplays.get(logical)?.previous)return;
+      await new Promise(resolve=>setTimeout(resolve,75));
+    }
+    throw Error('NATIVE_VIEW_FRAME_UNCONFIRMED');
+  }
   dispose(){this.root.__operationalMotionDispose?.();this.renderer.dispose?.();for(const display of this.guestDisplays.values())display.dispose();this.guestDisplays.clear();}
   rendererDescriptor(){return this.renderer.descriptor?.()||{id:this.renderer.id||'TerminalRenderer',kind:this.renderer.kind||'CUSTOM',contract:TERMINAL_RENDERER_PORT_CONTRACT};}
   captureReturnFocus(target=globalThis.document?.activeElement){if(target&&target!==globalThis.document?.body)this.returnFocus=target;return this.returnFocus;}
   _restoreFocus(){const target=this.returnFocus;if(target?.isConnected)queueMicrotask(()=>target.focus());}
   setReadOnly(readOnly,{render=true,reason=null}:{render?:boolean;reason?:string}={}){this.readOnly=!!readOnly;if(reason)this.readOnlyReason=reason;if(render)this.render();return this.readOnly;}
-  _inputState(tab){if(this.readOnly)return {enabled:false,reason:this.readOnlyReason};const value=this.inputAvailability?.(tab);return value&&typeof value==='object'?value:{enabled:value!==false,reason:''};}
+  _inputState(tab){if(this.readOnly)return {enabled:false,reason:this.readOnlyReason};if(this.windowInputHolds.has(tab?.presentationId))return {enabled:false,reason:T('الإدخال محفوظ لنافذة الجهاز المنفصلة','Input is reserved for the separate device window')};const value=this.inputAvailability?.(tab);return value&&typeof value==='object'?value:{enabled:value!==false,reason:''};}
   _sessionPanel(tab){
     let session,unavailable='';
     try{session=this.owner.readRuntimeSession(tab.presentationId)}catch(error){unavailable=String(error?.message||error)}
@@ -521,13 +542,13 @@ export class OperationalTerminalHost {
       root.querySelector('.operational-head')?.append(search);
     }
     if(active&&this.owner.providerDescriptor(active.providerId)?.display){
-      for(const button of root.querySelectorAll<HTMLButtonElement>('[data-terminal-copy],[data-terminal-copy-plain]')){
+      for(const button of root.querySelectorAll('[data-terminal-copy],[data-terminal-copy-plain]') as NodeListOf<HTMLButtonElement>){
         button.disabled=true;
         button.title=T('لا يدعم عرض الإطار نسخ نص الطرفية','Text copy requires a console channel');
       }
     }
     if(this.readOnly){
-      const detach=root.querySelector<HTMLButtonElement>('[data-detach-window]');
+      const detach=root.querySelector('[data-detach-window]') as HTMLButtonElement|null;
       if(detach)detach.disabled=true;
     }
     root.querySelectorAll('[data-close-tab]').forEach(button=>button.onclick=()=>{if(router)router.closeLogical(button.dataset.closeTab);else this.owner.closeTab(button.dataset.closeTab);const next=this.owner.activeTab()?.presentationId||null;this.render({focusTab:next});if(!next)this._restoreFocus()});
@@ -551,15 +572,32 @@ export class OperationalTerminalHost {
     root.querySelectorAll('[data-terminal-font]').forEach(button=>button.onclick=()=>this.renderer.setFontSize?.(this.renderer.fontSize+Number(button.dataset.terminalFont)));
     root.querySelector('[data-geometry]')?.addEventListener('click',()=>{if(group&&group.geometry){this.editGroupGeometry(root,group);return;}this.onGeometryRequest?.(this.owner.snapshot().chrome.geometry);});
     root.querySelector('[data-pin]')?.addEventListener('click',()=>{this.owner.setPinned(!this.owner.snapshot().chrome.pinned);this.render({focusTab:this.owner.activeTab()?.presentationId||null})});
-    root.querySelector('[data-detach-window]')?.addEventListener('click',async()=>{try{const result=await (this.onDetachRequest?this.onDetachRequest(this.owner.activeTab()):this.owner.detachWindow());if(result?.ok===false)this.onError(Error(result.code||'DETACH_UNAVAILABLE'));this.render({focusTab:this.owner.activeTab()?.presentationId||null})}catch(error){this.onError(error)}});
+    const windowButton=root.querySelector('[data-detach-window]') as HTMLButtonElement|null;
+    if(windowButton){
+      const separate=this.isNativeWindowDetached?.(active);
+      if(typeof separate==='boolean')windowButton.dataset.nativeDeviceWindow='true';
+      const label=separate?T('إعادة الإرساء','Re-dock'):T('فتح الجلسة في نافذة منفصلة','Open session in a separate window');
+      if(separate)windowButton.textContent=label;
+      windowButton.setAttribute('aria-label',label);
+      windowButton.addEventListener('click',async()=>{
+        try{
+          if(!active||!this.owner.tab(active.presentationId))throw Error('OPERATIONAL_DETACH_REQUIRES_TAB');
+          if(this.owner.activePresentationId!==active.presentationId)this.owner.selectTab(active.presentationId);
+          const result=await (this.onDetachRequest?this.onDetachRequest(active):this.owner.detachWindow());
+          if(result?.ok===false)this.onError(Error(result.code||'DETACH_UNAVAILABLE'));
+          this.render({focusTab:this.owner.activeTab()?.presentationId||null});
+        }catch(error){this.onError(error);}
+      });
+    }
     root.querySelectorAll('[data-terminal-restart]').forEach(button=>button.onclick=async()=>{const presentationId=button.dataset.terminalRestart,tab=this.owner.tab(presentationId);try{if(!this.routeRestart)throw Error('TERMINAL_RESTART_ROUTE_UNAVAILABLE');await this.routeRestart({presentationId,runtimeSessionId:tab?.runtimeSessionId,providerId:tab?.providerId});this.lastError='';this.render({focusTab:presentationId})}catch(error){this.lastError=String(error?.message||error);this.onError(error);this.render({focusTab:presentationId})}});
     root.querySelectorAll('form[data-terminal-form]').forEach(form=>form.onsubmit=async event=>{event.preventDefault();const input=form.elements.command,raw=String(input.value??''),tab=this.owner.tab(form.dataset.terminalForm);if(!raw.trim()||form.dataset.sending==='true')return;form.dataset.sending='true';try{if(!this.routeInput)throw Error('TERMINAL_INPUT_ROUTE_UNAVAILABLE');const receipt=await this.routeInput({presentationId:form.dataset.terminalForm,runtimeSessionId:tab?.runtimeSessionId,runtimeIdentity:tab?.runtimeIdentity,rawInput:raw,invocationId:mintOperationalInputInvocationId('operational-ui')});if(receipt?.ok!==true)throw Error(receipt?.code||'INPUT_ACKNOWLEDGMENT_REQUIRED');this.lastError='';if(input.value===raw)input.value='';}catch(error){this.lastError=String(error?.message||error);this.onError(error);}finally{form.dataset.sending='false';input.focus({preventScroll:true});}});
     root.querySelectorAll('[data-operational-resize]').forEach(handle=>handle.addEventListener('keydown',event=>{if(this._keyboardResize(handle.dataset.operationalResize,event.key)){event.preventDefault();event.stopPropagation()}}));
-    for(const [id,display] of this.guestDisplays)if(!group||group.tabs.includes(id))display.setActive(!minimized&&!root.hidden&&visibleIds.has(id));
+    for(const [id,display] of this.guestDisplays)
+      if((!group||group.tabs.includes(id))&&(minimized||root.hidden||!visibleIds.has(id)))display.setActive(false);
     const mounts=[];for(const tab of visible){let session=null;try{session=this.owner.readRuntimeSession(tab.presentationId)}catch{}const provider=this.owner.providerDescriptor(tab.providerId)||{};if(session&&provider.display){const id=logicalId(tab.presentationId),panel=this.retainedPanels.get(id);
       if(panel&&!this.guestDisplays.has(id))this.guestDisplays.set(id,new GuestDisplay(panel,session.deviceBinding));
-      this.guestDisplays.get(id)?.setInputAllowed(!this.readOnly);
-      this.guestDisplays.get(id)?.setActive(!minimized&&!root.hidden);continue;}
+      this.guestDisplays.get(id)?.setInputAllowed(this._inputState(tab).enabled);
+      this.guestDisplays.get(id)?.setActive(!minimized&&!root.hidden&&!this.windowInputHolds.get(tab.presentationId));continue;}
       if(session&&typeof this.renderer.mount==='function')mounts.push(this.renderer.mount({root:root,session,provider,prompt:this.owner.runtimePrompt(tab.presentationId),focus:!!focusInput&&logicalId(focusInput)===logicalId(tab.presentationId),providerRuntime:this.owner.providerRuntime?.(tab.providerId)||null,presentationId:tab.presentationId,logicalPresentationId:logicalId(tab.presentationId),readOnly:!this._inputState(tab).enabled,onModeCommand:input=>this.sessionRouter?.()?.nativeCommand(input),onCompleteCommand:(id,draft,accept)=>this.sessionRouter?.()?.completeCommand(id,draft,accept),routeInput:input=>{if(!this._inputState(this.owner.tab(input.presentationId)).enabled)return {ok:false,code:'READ_ONLY_PRESENTATION'};const t=this.owner.tab(input.presentationId);if(group)this.owner.selectTab(input.presentationId);return this.routeInput?.({...input,runtimeSessionId:t?.runtimeSessionId,runtimeIdentity:t?.runtimeIdentity,invocationId:input.invocationId||mintOperationalInputInvocationId('operational-xterm')})},routeResize:size=>{const t=this.owner.tab(size.presentationId);return this.routeResize?.({...size,runtimeSessionId:t?.runtimeSessionId})}}).catch(error=>{this.lastError=String(error?.message||error);this.onError(error)}))}
     this.bindGroup(root,group,active?.presentationId);
     const mounting=Promise.all(mounts);
