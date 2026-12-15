@@ -1168,6 +1168,7 @@ export class NativeApplianceProvider {
     const {root,rootId} = profile.engine === 'docker' ? {} : await this.storage();
     const assets = await Promise.all(this.assets(profile.id).map(async asset => ({
       format:asset.format,path:await readAssetLocation(asset,root,rootId),managed:asset.root_id!==null,
+      virtual:asset.virtual_length,root,rootId:asset.root_id,locator:asset.locator,digest:parse(asset.source_json)?.digest,
     })));
     const firmwareSeed=profile.specification.portableFirmware?await readManagedFirmwareSeed(root,rootId,profile.specification.portableFirmware):null;
     const reservation = ['qemu','dynamips'].includes(profile.engine) ? profile.specification.memMiB * 1024 ** 2 : 0;

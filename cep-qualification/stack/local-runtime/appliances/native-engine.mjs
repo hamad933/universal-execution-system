@@ -11,6 +11,7 @@ import {freemem, totalmem} from 'node:os';
 import {legacyQemuPcProfile,ovmfFirmware,tool,runTool} from './engine-tools.mjs';
 import {startDynamipsConsole} from './dynamips-console.mjs';
 import {assertPortableFirmwarePair,firmwarePin} from './portable-native-lab.mjs';
+import {ensureQemuOverlayBinding} from './catalog-import.mjs';
 
 async function privateListener() {
   let accept;
@@ -136,6 +137,7 @@ async function prepareDisks(cwd, assets) {
       const backing=asset.managed?relative(cwd,asset.path).replaceAll('\\','/'):asset.path;
       await runTool(img, ['create','-f','qcow2','-F',asset.format,'-b',backing,path]);
     }
+    await ensureQemuOverlayBinding({overlay:path,asset,executable:img});
     disks.push({path, cd:false});
   }
   if (disks.length && disks.every(disk => disk.cd)) {
@@ -143,6 +145,7 @@ async function prepareDisks(cwd, assets) {
     let exists = false;
     try { await access(path); exists = true; } catch (error) { if (error.code !== 'ENOENT') throw error; }
     if (!exists) await runTool(img, ['create','-f','qcow2',path,'24G']);
+    await ensureQemuOverlayBinding({overlay:path,asset:null,executable:img});
     disks.unshift({path, cd:false});
   }
   return disks;
@@ -388,6 +391,7 @@ export async function startEngine({instance, engine, specification, root, assets
   if (specification.limitations?.length) throw Error(specification.limitations[0]);
   const cwd = join(root, 'instances', instance.id);
   await mkdir(cwd, {recursive:true});
+  if(await realpath(cwd)!==cwd)throw Error('APPLIANCE_INSTANCE_STORAGE_PATH_CHANGED');
   const binding = {instanceId:instance.id, runId:instance.run_id, nodeId:instance.node_id, epoch,
     sessionId:'device-' + epoch, channel:'serial', engine};
   const ports = [];

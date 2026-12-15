@@ -1,7 +1,7 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
-import {createReadStream} from 'node:fs';
-import {access, link, mkdir, open, readFile, readdir, realpath, rename, rm, stat, statfs, unlink, writeFile} from 'node:fs/promises';
+import {constants as fsConstants,createReadStream} from 'node:fs';
+import {access, copyFile, link, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, statfs, unlink, writeFile} from 'node:fs/promises';
 import {once} from 'node:events';
 import {basename, dirname, extname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -571,6 +571,89 @@ async function qemuOverlayInfo(overlay,base,virtual,executable,signal){
   if(report.encrypted||report['virtual-size']!==virtual||
       !backing||await realpath(resolve(dirname(overlay),backing))!==base)throw Error('APPLIANCE_CLONE_BACKING_IDENTITY_CHANGED');
   return report;
+}
+
+// A retained instance overlay is not authority for selecting another base image.
+// Ordinary starts use metadata-only identity checks. Legacy managed absolute
+// paths are normalized only with exact provider asset and old-root custody.
+// All metadata mutation is performed on a same-directory staged copy, so an
+// interrupted repair cannot publish a partly rebased original overlay.
+export async function ensureQemuOverlayBinding({overlay,asset,executable,signal}) {
+  const fail=code=>Object.assign(Error(code),{code});
+  const stamp=async path=>{
+    const x=await lstat(path,{bigint:true});
+    if(!x.isFile()||await realpath(path)!==path)throw fail('APPLIANCE_QEMU_OVERLAY_PATH_CHANGED');
+    return [x.dev,x.ino,x.size,x.mtimeNs,x.ctimeNs];
+  };
+  const equal=(a,b)=>a.every((value,index)=>value===b[index]);
+  const info=async path=>JSON.parse((await runTool(executable,['info','--output=json','-f','qcow2',path],{signal})).stdout);
+  const valid=(report)=>report.format==='qcow2'&&!report.encrypted&&!report['format-specific']?.data?.['data-file']&&
+    report['format-specific']?.data?.corrupt!==true&&
+    (asset?.virtual==null||report['virtual-size']===asset.virtual);
+  const original=await stamp(overlay),report=await info(overlay);
+  if(!valid(report))throw fail('APPLIANCE_QEMU_OVERLAY_GEOMETRY_OR_FORMAT_CHANGED');
+  const locator=report['backing-filename'];
+  if(!asset){
+    if(locator)throw fail('APPLIANCE_QEMU_INSTALLER_TARGET_BACKING_CHANGED');
+    return {validated:true,standalone:true};
+  }
+  if(typeof locator!=='string'||!locator||report['backing-filename-format']!==asset.format)
+    throw fail('APPLIANCE_QEMU_OVERLAY_BACKING_FORMAT_CHANGED');
+  const previousPath=resolve(dirname(overlay),locator);
+  const observed=await realpath(previousPath).catch(cause=>{
+    if(['ENOENT','ENOTDIR'].includes(cause.code))return null;throw cause;
+  });
+  const sameBase=observed===asset.path;
+  if(sameBase&&(!asset.managed||!isAbsolute(locator)))return {validated:true};
+  // A legacy managed absolute reference may be repaired from an old location
+  // that is still available and bears the SAME storage marker. An unavailable
+  // old base has no byte proof: never guess a replacement from the filename.
+  if(!asset.managed||!isAbsolute(locator))throw fail('APPLIANCE_QEMU_OVERLAY_BACKING_IDENTITY_CHANGED');
+  if(!asset.rootId||typeof asset.root!=='string'||typeof asset.locator!=='string'||isAbsolute(asset.locator)||
+      !/^[a-f0-9]{64}$/.test(asset.digest||'')||join(asset.root,asset.locator)!==asset.path){
+    if(sameBase)return {validated:true,legacyAbsolute:true};
+    throw fail('APPLIANCE_QEMU_LEGACY_BACKING_RELOCATION_PROOF_REQUIRED');
+  }
+  if(!observed||observed!==previousPath)throw fail('APPLIANCE_QEMU_LEGACY_BACKING_RELOCATION_PROOF_REQUIRED');
+  let previousRoot=observed;
+  for(const part of asset.locator.split(sep))previousRoot=dirname(previousRoot);
+  if(join(previousRoot,asset.locator)!==observed)throw fail('APPLIANCE_QEMU_OVERLAY_BACKING_IDENTITY_CHANGED');
+  const marker=join(previousRoot,'.cep-appliance-storage');
+  const markerPath=await realpath(marker).catch(cause=>{if(['ENOENT','ENOTDIR'].includes(cause.code))return null;throw cause;});
+  if(markerPath!==marker||!(await lstat(marker)).isFile()||(await readFile(marker,'utf8')).trim()!==asset.rootId)
+    throw fail('APPLIANCE_QEMU_LEGACY_BACKING_ROOT_IDENTITY_CHANGED');
+  if(report['dirty-flag'])throw fail('APPLIANCE_QEMU_LEGACY_BACKING_DIRTY');
+  const nextLocator=relative(dirname(overlay),asset.path).replaceAll('\\','/');
+  if(isAbsolute(nextLocator)||!nextLocator)throw fail('APPLIANCE_QEMU_LEGACY_BACKING_RELOCATION_PROOF_REQUIRED');
+  const staged=join(dirname(overlay),'.cep-backing-'+randomUUID()+'.qcow2');
+  let owned=false;
+  try{
+    const proof=await withReadCustody([overlay,observed,asset.path],async()=>{
+      const originalNow=await stamp(overlay),oldBase=await stamp(observed),newBase=await stamp(asset.path);
+      if(!equal(original,originalNow))throw fail('APPLIANCE_QEMU_OVERLAY_CHANGED_DURING_RELOCATION');
+      if(await fingerprint(asset.path,signal)!==asset.digest||
+          (!sameBase&&await fingerprint(observed,signal)!==asset.digest))
+        throw fail('APPLIANCE_QEMU_LEGACY_BACKING_CONTENT_CHANGED');
+      const file=await open(staged,'wx');owned=true;await file.close();
+      // COPYFILE_FICLONE uses cheap copy-on-write on supporting filesystems;
+      // otherwise this bounded one-time repair copies the stopped overlay.
+      await copyFile(overlay,staged,fsConstants.COPYFILE_FICLONE);
+      await runTool(executable,['rebase','-u','-f','qcow2','-F',asset.format,'-b',nextLocator,staged],{signal,timeout:120000});
+      const next=await info(staged);
+      if(!valid(next)||next['backing-filename']!==nextLocator||next['backing-filename-format']!==asset.format||
+          JSON.stringify(next.snapshots??[])!==JSON.stringify(report.snapshots??[]))
+        throw fail('APPLIANCE_QEMU_LEGACY_BACKING_REPAIR_READBACK_CHANGED');
+      await runTool(executable,['check','-f','qcow2',staged],{signal,timeout:3600000});
+      await runTool(executable,['compare','-f','qcow2','-F','qcow2',overlay,staged],{signal,timeout:3600000});
+      const handle=await open(staged,'r+');try{await handle.sync();}finally{await handle.close();}
+      return {originalNow,oldBase,newBase};
+    });
+    signal?.throwIfAborted();
+    if(!equal(proof.originalNow,await stamp(overlay))||!equal(proof.oldBase,await stamp(observed))||
+        !equal(proof.newBase,await stamp(asset.path)))throw fail('APPLIANCE_QEMU_OVERLAY_CHANGED_DURING_RELOCATION');
+    await rename(staged,overlay);owned=false;
+    return {validated:true,legacyAbsoluteNormalized:true};
+  }finally{if(owned)await unlink(staged).catch(cause=>{if(cause.code!=='ENOENT')throw cause;});}
 }
 
 export async function inspectQemuOverlay({overlay,base,virtual,signal}){
