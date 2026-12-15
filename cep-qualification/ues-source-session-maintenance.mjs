@@ -45,8 +45,8 @@ try{
  assert.deepEqual(first.sourceActions,[]);
  assert.equal(first.lockOwnership,'NOT_ESTABLISHED');
  const holderScript=join(root,'hold.py');
- await writeFile(holderScript,'import sys,os,json,importlib.util\nspec=importlib.util.spec_from_file_location("cep_vbox",sys.argv[2])\nmod=importlib.util.module_from_spec(spec)\nspec.loader.exec_module(mod)\nm=mod.sdk()\nv=m.vbox\ns=m.getSessionObject(v)\nvm=v.findMachine(sys.argv[1])\nvm.lockMachine(s,m.constants.LockType_Write)\ntry:\n print(json.dumps({"pid":os.getpid()}),flush=True)\n sys.stdin.readline()\nfinally:\n s.unlockMachine()\n m.deinit()\n');
- holder=spawn(python,[holderScript,uuid,resolve('stack/local-runtime/appliances/vbox-source-control.py')],{stdio:['pipe','pipe','pipe']});
+ await writeFile(holderScript,'import sys,os,json,importlib.util\nspec=importlib.util.spec_from_file_location("cep_vbox",sys.argv[2])\nmod=importlib.util.module_from_spec(spec)\nspec.loader.exec_module(mod)\nsys.path.insert(0,os.path.dirname(sys.argv[2]))\nm=mod.sdk(sys.argv[3])\nv=m.vbox\ns=m.getSessionObject(v)\nvm=v.findMachine(sys.argv[1])\nvm.lockMachine(s,m.constants.LockType_Write)\ntry:\n print(json.dumps({"pid":os.getpid()}),flush=True)\n sys.stdin.readline()\nfinally:\n s.unlockMachine()\n m.deinit()\n');
+ holder=spawn(python,[holderScript,uuid,resolve('stack/local-runtime/appliances/vbox-source-control.py'),cli],{stdio:['pipe','pipe','pipe']});
  let stderr='';holder.stderr.on('data',b=>stderr+=b.toString());
  const line=await Promise.race([once(holder.stdout,'data').then(([b])=>b.toString()),once(holder,'exit').then(()=>{throw Error('SDK_HOLDER_EXIT:'+stderr)}),wait(15000).then(()=>{throw Error('SDK_HOLDER_TIMEOUT')})]);
  const pid=JSON.parse(line).pid;
