@@ -1,70 +1,81 @@
-name: CEP Event243 actual SQLite writer custody crash boundaries
+name: CEP Event243 affected actual provider crash recovery
 on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
-  linux-lock:
+  linux-provider-recovery:
     if: github.actor == github.repository_owner
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 14
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-          path: candidate
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: 1d43897a0ade9b051c002ba638630e527671f2d7
-          path: baseline
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Actual prior and candidate writer lease crash boundaries
+      - uses: actions/download-artifact@v4
+        with:
+          name: cep-event240-network-fixture
+          path: cep-qualification
+          run-id: 49637952594
+          github-token: ${{ github.token }}
+      - name: Actual isolated official provider crash and guest traffic recovery
+        working-directory: cep-qualification
         run: |
-          cd baseline/cep-qualification
           export CEP_APPLIANCE_PYTHON="$(command -v python3)"
           node verify-source-session-maintenance.mjs
-          cp ../../candidate/cep-qualification/ues-event243-writer-custody.mjs .
-          node ues-event243-writer-custody.mjs baseline
-          cd ../../candidate/cep-qualification
-          node verify-source-session-maintenance.mjs
-          node ues-event243-writer-custody.mjs candidate
-  windows-lock:
+          npm ci --ignore-scripts --no-audit --no-fund
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils
+          export CEP_QEMU_SYSTEM="$(command -v qemu-system-x86_64)"
+          export CEP_QEMU_IMG="$(command -v qemu-img)"
+          node ues-event240-guest-network.mjs
+  windows-provider-recovery:
     if: github.actor == github.repository_owner
     runs-on: windows-2025
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - shell: pwsh
         run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-          path: candidate
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: 1d43897a0ade9b051c002ba638630e527671f2d7
-          path: baseline
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Actual native Windows prior and candidate writer lease crash boundaries
+      - uses: actions/download-artifact@v4
+        with:
+          name: cep-event240-network-fixture
+          path: cep-qualification
+          run-id: 49637952594
+          github-token: ${{ github.token }}
+      - name: Actual Windows official provider crash and guest traffic recovery
         shell: pwsh
+        working-directory: cep-qualification
         run: |
           $env:CEP_APPLIANCE_PYTHON=(Get-Command python).Source
-          Set-Location baseline/cep-qualification
           node verify-source-session-maintenance.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item ../../candidate/cep-qualification/ues-event243-writer-custody.mjs .
-          node ues-event243-writer-custody.mjs baseline
+          npm ci --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Set-Location ../../candidate/cep-qualification
-          node verify-source-session-maintenance.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node ues-event243-writer-custody.mjs candidate
+          $paths=@("$env:ProgramFiles\qemu\qemu-img.exe","$env:ProgramFiles\QEMU\qemu-img.exe")
+          $q=Get-Command qemu-img.exe -ErrorAction SilentlyContinue
+          $path=if ($q) {$q.Source} else {$paths | Where-Object {Test-Path $_} | Select-Object -First 1}
+          if (-not $path) {
+            choco install qemu -y --no-progress --limit-output
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $path=$paths | Where-Object {Test-Path $_} | Select-Object -First 1
+          }
+          if (-not $path) { throw 'QEMU_IMG_PREREQUISITE_MISSING' }
+          $system=Join-Path (Split-Path $path) 'qemu-system-x86_64.exe'
+          if (-not (Test-Path $system)) { throw 'QEMU_SYSTEM_PREREQUISITE_MISSING' }
+          $env:CEP_QEMU_IMG=$path
+          $env:CEP_QEMU_SYSTEM=$system
+          node ues-event240-guest-network.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
