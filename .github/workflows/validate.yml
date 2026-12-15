@@ -30,6 +30,7 @@ jobs:
           export CEP_APPLIANCE_PYTHON="$(command -v python3)"
           node verify-source-session-maintenance.mjs
           npm ci --ignore-scripts --no-audit --no-fund
+          npm install --no-save --ignore-scripts --package-lock=false --no-audit --no-fund playwright-core@1.56.1
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils
           echo "CEP_QEMU_SYSTEM=$(command -v qemu-system-x86_64)" >> "$GITHUB_ENV"
