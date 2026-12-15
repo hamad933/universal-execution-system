@@ -1,6 +1,6 @@
 import fs from 'node:fs';import crypto from 'node:crypto';import assert from 'node:assert/strict';import {stripTypeScriptTypes} from 'node:module';import {spawnSync} from 'node:child_process';
 const m=JSON.parse(fs.readFileSync('source-manifest.json','utf8'));
-assert.equal(m.commit,'6e8ecf8b953ea583ceb4ab1a07ce1ed8fe0868dc');assert.equal(m.tree,'7c349b0ce13d2209a7d111bbd4024d2da096ec25');assert.equal(m.files.length,896);
+assert.equal(m.commit,'7410cfa083903ff4f02f5ca634d50733e155d361');assert.equal(m.tree,'48db127f0cbb5c5141a1aca47dc5c2a0f2396291');assert.equal(m.files.length,896);
 assert.equal(new Set(m.files.map(x=>x.path)).size,896);
 for(const x of m.files){const b=fs.readFileSync(x.path);assert.equal(b.length,x.size,x.path);assert.equal(crypto.createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex'),x.blob,x.path);}
 assert(!fs.existsSync('database/cep.sqlite'),'PRIVATE_DB_NOT_ALLOWED_IN_UES');
