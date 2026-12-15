@@ -7,7 +7,7 @@ jobs:
   actual-windows-source-access:
     if: github.actor == github.repository_owner
     runs-on: windows-2025
-    timeout-minutes: 6
+    timeout-minutes: 8
     steps:
       - shell: pwsh
         run: git config --global core.autocrlf false
@@ -30,10 +30,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m py_compile stack/local-runtime/appliances/source-access-win.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Real Windows file handles and Restart Manager process identity
+      - name: Headed Chrome catalog and actual Windows access provider
         shell: pwsh
         working-directory: cep-qualification
         run: |
           $env:CEP_APPLIANCE_PYTHON=(Get-Command python).Source
-          node ues-windows-source-access.mjs
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright-core
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node ues-windows-source-access-dom.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
