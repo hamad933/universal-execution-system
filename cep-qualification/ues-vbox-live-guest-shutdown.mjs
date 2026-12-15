@@ -92,10 +92,10 @@ try{
   console.log('VBOX_LIVE_DISK_READBACK',JSON.stringify({runtime,containerBefore:diskBefore,containerAfter,containerBytesEqual:containerAfter===diskBefore,logicalBefore,logicalAfter,logicalBytesEqual:logicalAfter===logicalBefore}));
   assert.equal(logicalAfter,logicalBefore,'GUEST_VISIBLE_DISK_PAYLOAD_CHANGED');assert.equal(await sha(iso),isoBefore);
   await page.close();
-  console.log('PASS_ACTUAL_VBOX_LIVE_GUEST_ACPI_SHUTDOWN',JSON.stringify({source:'b9a4596268b063884cf975b14d2b4ee4b37edcad',runtime,locale:lang,viewport:width,bootIdentity:boot,guestAcpiEvent:true,guestSyncAndPoweroffMarker:true,noColdBoot:true,actualProvider:true,actualIsolatedSqlite:true,actualHeadedChrome:true,wrongSessionRejected:true,replay:true,mediaGraphPreserved:true,logicalDiskPreserved:true,containerBytesEqual:containerAfter===diskBefore,guestScope:'minimal Linux initramfs; product receipt does not claim guest consistency'}));
+  console.log('PASS_ACTUAL_VBOX_LIVE_GUEST_ACPI_SHUTDOWN',JSON.stringify({source:'f45a2f56b74083ee2d8550b1a572d4aa6ebff06b',runtime,locale:lang,viewport:width,bootIdentity:boot,guestAcpiEvent:true,guestSyncAndPoweroffMarker:true,noColdBoot:true,actualProvider:true,actualIsolatedSqlite:true,actualHeadedChrome:true,wrongSessionRejected:true,replay:true,mediaGraphPreserved:true,logicalDiskPreserved:true,containerBytesEqual:containerAfter===diskBefore,guestScope:'minimal Linux initramfs; product receipt does not claim guest consistency'}));
  }
  assert.equal(intents.length,2);assert.equal(unexpected,0);assert.deepEqual(errors,[]);assert.deepEqual(db.connection.prepare('PRAGMA foreign_key_check').all(),[]);
- console.log('PASS_ACTUAL_VBOX_RUNNING_AND_PAUSED_GUEST_SHUTDOWN',JSON.stringify({source:'b9a4596268b063884cf975b14d2b4ee4b37edcad',cases:2,providerStateReadback:true,guestIndependentEvidence:true,noSavedStateResumeClaim:true}));
+ console.log('PASS_ACTUAL_VBOX_RUNNING_AND_PAUSED_GUEST_SHUTDOWN',JSON.stringify({source:'f45a2f56b74083ee2d8550b1a572d4aa6ebff06b',cases:2,providerStateReadback:true,guestIndependentEvidence:true,noSavedStateResumeClaim:true}));
 }catch(e){console.error('PRIMARY_GUEST_FAILURE',e.stack||String(e));throw e;}finally{
  if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));
  if(native)await native.shutdown().catch(()=>{});if(terminal)await terminal.shutdown().catch(()=>{});if(db)db.close();
