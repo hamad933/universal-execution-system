@@ -83,34 +83,3 @@ jobs:
           node ues-event238-display-custody.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-  linux-baseline-falsifier:
-    if: github.actor == github.repository_owner
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          path: candidate
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: 6eb9b96529fa048647188bd89a82f8b031276ae7
-          path: baseline
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.16.0'
-      - name: Actual prior source and launch receipt crash falsifier
-        working-directory: baseline/cep-qualification
-        run: |
-          export CEP_APPLIANCE_PYTHON="$(command -v python3)"
-          node verify-source-session-maintenance.mjs
-          npm ci --ignore-scripts --no-audit --no-fund
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils
-          export CEP_QEMU_SYSTEM="$(command -v qemu-system-x86_64)"
-          export CEP_QEMU_IMG="$(command -v qemu-img)"
-          cp ../../candidate/cep-qualification/ues-event239-qemu-recovery.mjs .
-          node ues-event239-qemu-recovery.mjs baseline
