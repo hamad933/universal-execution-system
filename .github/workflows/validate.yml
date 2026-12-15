@@ -1,10 +1,10 @@
-name: CEP Event238 actual display custody lifetime
+name: CEP Event239 actual native QEMU recovery
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  linux-display:
+  linux-recovery:
     if: github.actor == github.repository_owner
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -28,10 +28,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils
           echo "CEP_QEMU_SYSTEM=$(command -v qemu-system-x86_64)" >> "$GITHUB_ENV"
           echo "CEP_QEMU_IMG=$(command -v qemu-img)" >> "$GITHUB_ENV"
-      - name: Actual renderer crash, held input and independent display custody
+      - name: Actual process crash, same-engine reattachment and affected regression
         working-directory: cep-qualification
-        run: node ues-event238-display-custody.mjs
-  windows-display:
+        run: |
+          node ues-event239-qemu-recovery.mjs
+          node ues-event238-storage-relocation.mjs
+          node ues-event238-display-custody.mjs
+  windows-recovery:
     if: github.actor == github.repository_owner
     runs-on: windows-2025
     timeout-minutes: 15
@@ -69,17 +72,21 @@ jobs:
           if (-not (Test-Path $system)) { throw 'QEMU_SYSTEM_PREREQUISITE_MISSING' }
           "CEP_QEMU_IMG=$path" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
           "CEP_QEMU_SYSTEM=$system" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Actual renderer crash, held input and independent display custody
+      - name: Actual process crash, same-engine reattachment and affected regression
         shell: pwsh
         working-directory: cep-qualification
         run: |
+          node ues-event239-qemu-recovery.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node ues-event238-storage-relocation.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node ues-event238-display-custody.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   linux-baseline-falsifier:
     if: github.actor == github.repository_owner
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 8
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
@@ -89,22 +96,21 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 280bb080e0b3f93171bf34050726844fd66cfacf
+          ref: 6eb9b96529fa048647188bd89a82f8b031276ae7
           path: baseline
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Exact prior source and actual crash falsifier
+      - name: Actual prior source and launch receipt crash falsifier
         working-directory: baseline/cep-qualification
         run: |
           export CEP_APPLIANCE_PYTHON="$(command -v python3)"
           node verify-source-session-maintenance.mjs
           npm ci --ignore-scripts --no-audit --no-fund
-          npm install --no-save --ignore-scripts --package-lock=false --no-audit --no-fund playwright-core@1.56.1
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils
           export CEP_QEMU_SYSTEM="$(command -v qemu-system-x86_64)"
           export CEP_QEMU_IMG="$(command -v qemu-img)"
-          cp ../../candidate/cep-qualification/ues-event238-display-custody.mjs .
-          node ues-event238-display-custody.mjs baseline
+          cp ../../candidate/cep-qualification/ues-event239-qemu-recovery.mjs .
+          node ues-event239-qemu-recovery.mjs baseline
