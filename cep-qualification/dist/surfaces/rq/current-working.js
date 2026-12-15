@@ -7,17 +7,17 @@ const exactRef=(source    )=>source&&({sourceId:String(source.sourceId||''),revi
  * It deliberately owns no page/renderer. Persistence is a capability of the workbench,
  * never a switch that replaces rq.source-claim-reconciliation.
  */
-export function createRqWorkingAnalysisBridge({adapter,registry,workspace,refresh}    ){
+export function createRqWorkingAnalysisBridge({adapter,registry,workspace,refresh,onState}    ){
   const state    ={id:null,persistenceState:adapter?.persistence?'LOADING':'UNAVAILABLE',lastStatus:'',lastDiagnostic:'',initialized:false,dirty:false,editRevision:0};
   const requested=()=>{try{return new URLSearchParams(location.search).get('analysis')||'rq-rich-working-analysis'}catch{return 'rq-rich-working-analysis'}};
   const projection=()=>state.id&&adapter?.sessions?.has?.(state.id)?adapter.analysisWorkingProjection(state.id):null;
   const copy=(en       ,ar       )=>{try{return String(document?.documentElement?.lang||'').toLowerCase().startsWith('ar')?ar:en}catch{return en}};
-  const setStatus=(status       ,message='',diagnostic='')=>{state.persistenceState=status;state.lastStatus=message;state.lastDiagnostic=diagnostic||status;try{if(message&&['ERROR','STALE'].includes(status))workspace?.status?.(message,status==='ERROR'?'error':'info')}catch{};return status;};
+  const setStatus=(status       ,message='',diagnostic='')=>{const changed=state.persistenceState!==status||state.lastStatus!==message||state.lastDiagnostic!==(diagnostic||status);state.persistenceState=status;state.lastStatus=message;state.lastDiagnostic=diagnostic||status;try{if(changed&&message&&['ERROR','STALE'].includes(status))workspace?.status?.(message,status==='ERROR'?'error':'info')}catch{};try{onState?.()}catch{};return status;};
   adapter.onWorkingPersistenceReceipt=(id,receipt)=>{
     if(id!==state.id)return;
     if(receipt.operation==='AUTOSAVE_COMMIT'&&receipt.persisted===true&&receipt.readback===true){state.dirty=adapter.ensureWorkingBinding(id)?.hasUncommittedChanges()===true;setStatus(state.dirty?'WORKING':'SAVED',state.dirty?'':copy('Working analysis saved.','تم حفظ تحليل العمل.'));}
     else if(receipt.ok===false)setStatus('ERROR',copy('Working analysis could not be saved.','تعذر حفظ تحليل العمل.'),receipt.code);
-    const root=document.querySelector('[data-rq-working-state]');if(root)root.setAttribute('data-rq-working-state',state.persistenceState);
+
   };
   const initialize=async()=>{
     if(state.initialized)return projection();state.initialized=true;state.id=requested();
@@ -25,10 +25,10 @@ export function createRqWorkingAnalysisBridge({adapter,registry,workspace,refres
     try{
       const receipt=await adapter.restoreAnalysisSession(state.id);
       if(receipt?.payload){setStatus(receipt.status==='PINNED_SOURCE_UNRESOLVED'?'STALE':'SAVED',receipt.status==='PINNED_SOURCE_UNRESOLVED'?copy('Analysis restored; a pinned source needs attention.','تمت استعادة التحليل؛ أحد المصادر المثبتة يحتاج إلى مراجعة.'):copy('Analysis restored.','تمت استعادة التحليل.'),receipt.status||'SAVED');return projection();}
-      setStatus('IDLE',copy('Ready to start a working analysis.','جاهز لبدء تحليل عمل.'));return null;
+      if(receipt?.ok===true&&receipt.state==='EMPTY'&&receipt.revision===0){setStatus('IDLE',copy('Ready to start a working analysis.','جاهز لبدء تحليل عمل.'));return null;}
+      throw Error(receipt?.code||receipt?.status||'RQ_WORKING_READBACK_UNCONFIRMED');
     }catch(error    ){
       const code=String(error?.message||error);
-      if(/NOT_FOUND|UNKNOWN|MISSING|ANALYSIS/i.test(code)){setStatus('IDLE',copy('Ready to start a working analysis.','جاهز لبدء تحليل عمل.'));return null;}
       setStatus('ERROR',copy('Working analysis could not be restored.','تعذر استعادة تحليل العمل.'),code);return null;
     }
   };
@@ -40,7 +40,7 @@ export function createRqWorkingAnalysisBridge({adapter,registry,workspace,refres
     return current;
   };
   const update=(patch    )=>{if(!ensureSession())return null;const value=adapter.updateAnalysisWorking(state.id,patch);state.dirty=true;state.editRevision++;setStatus('WORKING',copy('Unsaved working changes.','تغييرات تحليل العمل غير محفوظة.'));return value;};
-  const save=async()=>{if(!projection())return {ok:false,status:'ANALYSIS_SESSION_UNKNOWN'};try{const receipt=await adapter.saveAnalysisSession(state.id);if(receipt?.ok!==true||receipt?.persisted!==true||receipt?.readback!==true||receipt?.persistedCapturedState!==true)throw Error(receipt?.code||receipt?.status||'ANALYSIS_SAVE_READBACK_UNCONFIRMED');state.dirty=false;setStatus('SAVED',copy('Working analysis saved.','تم حفظ تحليل العمل.'));return receipt}catch(error    ){setStatus('ERROR',copy('Working analysis could not be saved.','تعذر حفظ تحليل العمل.'),String(error?.message||error));return {ok:false,status:'ERROR',reason:String(error?.message||error)}}};
+  const save=async()=>{if(!projection())return {ok:false,status:'ANALYSIS_SESSION_UNKNOWN'};try{const receipt=await adapter.saveAnalysisSession(state.id);const earlier=receipt?.persisted===false&&receipt?.saveState==='EARLIER_SNAPSHOT_SAVED_NEWER_EDITS_PENDING';if(receipt?.ok!==true||(!earlier&&receipt?.persisted!==true)||receipt?.readback!==true||receipt?.persistedCapturedState!==true)throw Error(receipt?.code||receipt?.status||'ANALYSIS_SAVE_READBACK_UNCONFIRMED');const binding=adapter.ensureWorkingBinding(state.id);state.dirty=binding?binding.hasUncommittedChanges()===true:earlier;setStatus(state.dirty?'WORKING':'SAVED',state.dirty?copy('Newer working changes are pending.','توجد تغييرات عمل أحدث قيد الحفظ.'):copy('Working analysis saved.','تم حفظ تحليل العمل.'),state.dirty&&earlier?receipt.saveState:'');return receipt}catch(error    ){setStatus('ERROR',copy('Working analysis could not be saved.','تعذر حفظ تحليل العمل.'),String(error?.message||error));return {ok:false,status:'ERROR',reason:String(error?.message||error)}}};
   const restore=async()=>{if(!state.id)return {ok:false,status:'ANALYSIS_SESSION_UNKNOWN'};if(state.persistenceState==='LOADING'||state.dirty===true)return {ok:false,status:state.dirty===true?'RQ_UNSAVED_WORKING_CHANGES_RESTORE_DENIED':'RQ_WORKING_INITIALIZATION_PENDING',workingStatePreserved:true};try{const editRevision=state.editRevision;const receipt=await adapter.restoreAnalysisSession(state.id,{canApply:()=>state.editRevision===editRevision&&state.dirty!==true});if(receipt?.status==='RQ_RESTORE_LOCAL_EDIT_RACE')return receipt;if(!receipt?.payload)throw Error(receipt?.status||receipt?.code||'ANALYSIS_NOT_FOUND');setStatus(receipt.status==='PINNED_SOURCE_UNRESOLVED'?'STALE':'SAVED',receipt.status==='PINNED_SOURCE_UNRESOLVED'?copy('Analysis restored; a pinned source needs attention.','تمت استعادة التحليل؛ أحد المصادر المثبتة يحتاج إلى مراجعة.'):copy('Analysis restored.','تمت استعادة التحليل.'),receipt.status||'RESTORED');state.dirty=false;return receipt}catch(error    ){setStatus('ERROR',copy('Working analysis could not be restored.','تعذرت استعادة تحليل العمل.'),String(error?.message||error));return {ok:false,status:'ERROR',reason:String(error?.message||error)}}};
   const compare=(left    ,right    )=>{if(state.persistenceState==='LOADING')return {ok:false,status:'RQ_WORKING_INITIALIZATION_PENDING'};if(!ensureSession())return {ok:false,status:'ANALYSIS_SESSION_UNKNOWN'};const result=adapter.compare({workingAnalysisId:state.id,scope:['rq-rich-workbench'],left:exactRef(left),right:exactRef(right)});if(result?.ok){state.dirty=true;setStatus('WORKING',copy('Exact source revision comparison opened.','تم فتح مقارنة دقيقة لإصداري المصدر.'));}else setStatus(result?.status?.includes('UNRESOLVED')?'STALE':'ERROR',copy('The selected source revisions could not be compared.','تعذر مقارنة إصداري المصدر المحددين.'),result?.reason||result?.status||'COMPARE_FAILED');return result;};
   const discard=async()=>{

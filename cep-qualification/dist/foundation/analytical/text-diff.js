@@ -46,12 +46,17 @@ export function smartDynamicTextDiff(leftText,rightText,{granularity='word',refi
     if(refine&&span.kind==='REPLACED'&&span.left.length+span.right.length<=4096){
       const detail=smartDynamicTextDiff(span.left,span.right,{granularity:'grapheme',refine:false});
       boundedFallback ||= detail.boundedFallback;precise.push(...detail.spans.map(value=>({...value})));
-    }else precise.push(span);
+    }else {
+      // A long changed phrase skips grapheme refinement; it is a coarse
+      // presentation even when the word-level LCS stayed within its budget.
+      if(refine&&span.kind==='REPLACED')boundedFallback=true;
+      precise.push(span);
+    }
   }
   let leftOffset=0,rightOffset=0;
   for(const span of precise){Object.assign(span,{leftStart:leftOffset,rightStart:rightOffset});leftOffset+=span.left.length;rightOffset+=span.right.length;Object.freeze(span);}
   if(precise.map(s=>s.left).join('')!==leftText||precise.map(s=>s.right).join('')!==rightText)throw Error('TEXT_DIFF_SOURCE_RECONSTRUCTION_FAILED');
-  return Object.freeze({version:'cep.smart-text-diff.v2',precision:granularity==='word'?'word+grapheme':'grapheme',boundedFallback,identical:leftText===rightText,spans:Object.freeze(precise),sourceBytesUnchanged:true});
+  return Object.freeze({version:'cep.smart-text-diff.v2',precision:boundedFallback?'bounded':granularity==='word'?(refine?'word+grapheme':'word'):'grapheme',boundedFallback,identical:leftText===rightText,spans:Object.freeze(precise),sourceBytesUnchanged:true});
 }
 
 export function renderTextDiffSide(doc,projection,side){

@@ -243,6 +243,14 @@ export class NativeApplianceProvider {
     return digest([contentId,'custody',rootId,externalPath]);
   }
 
+  admittedAssetReceipt(id) {
+    const row=this.connection.prepare('SELECT root_id,locator,format,byte_length,virtual_length,source_json FROM native_appliance_assets WHERE id=?').get(id);
+    if(!row)return null;
+    const source=parse(row.source_json);
+    return {rootId:row.root_id,locator:row.locator,format:row.format,bytes:row.byte_length,virtual:row.virtual_length,
+      sourceDigest:source?.sourceDigest,digest:source?.digest};
+  }
+
   async import(input, signal) {
     let plan = await inspectImport(input.path,input.options,signal);
     if (input.descriptorDigest && input.descriptorDigest !== plan.descriptorDigest) throw error('APPLIANCE_SOURCE_DESCRIPTOR_CHANGED',409);
@@ -261,7 +269,7 @@ export class NativeApplianceProvider {
     const managed = input.managed !== false;
     const storage = managed ? await this.storage() : {};
     const assets = await stageImport(plan,{...storage,managed,signal,operationId:input.operationId,
-      assetIdentity:(id,custody)=>this.assetIdentity(id,custody)});
+      assetIdentity:(id,custody)=>this.assetIdentity(id,custody),assetReceipt:id=>this.admittedAssetReceipt(id)});
     signal.throwIfAborted();
     return this.connection.transaction(() => ({profiles:[this.keepProfile(plan,assets)]}));
   }
@@ -774,7 +782,7 @@ export class NativeApplianceProvider {
         revision:reviewed.manifestDigest,profile:device.specification,native:{kind:portableLabSchema,source:reviewed.bundle.source,nodeId:device.id},
         diskFiles:device.disks.map(disk=>join(dirname(reviewed.file),disk.file)),expectedAssets:device.disks.map(disk=>disk.digest)};
       const assets=await stageImport(plan,{root,rootId,managed:true,signal,operationId:digest([input.operationId,index]),
-        assetIdentity:(id,custody)=>this.assetIdentity(id,custody)});
+        assetIdentity:(id,custody)=>this.assetIdentity(id,custody),assetReceipt:id=>this.admittedAssetReceipt(id)});
       if(assets.some((asset,slot)=>asset.virtual!==device.disks[slot].virtual))throw error('APPLIANCE_PORTABLE_LAB_VIRTUAL_DISK_CHANGED');
       records.push({plan,assets,device});
     }

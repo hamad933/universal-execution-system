@@ -1,6 +1,6 @@
 {
-  "commit": "b8faeea3d95194c2ec75e5913017a209fecfea94",
-  "tree": "a605bb16ac421fe23882067e3ac84de9f12d9e54",
+  "commit": "bfa706e2c29c1c40cd594c6997c9d44e148f17b3",
+  "tree": "571703da3fc87ef369d505b547086cd37d1a08ce",
   "files": [
     {
       "path": ".gitattributes",
@@ -439,8 +439,8 @@
     },
     {
       "path": "dist/foundation/analytical/compare-host.js",
-      "blob": "ac7a5234c632d6bbc0d7fd1308b34cc98ff09270",
-      "size": 22148
+      "blob": "be7fea57a3dcceaa363bebe099bd7be5c642fb82",
+      "size": 22429
     },
     {
       "path": "dist/foundation/analytical/compare.js",
@@ -449,8 +449,8 @@
     },
     {
       "path": "dist/foundation/analytical/text-diff.js",
-      "blob": "9937667cf4b82ae077762698d4be41386b3cde99",
-      "size": 5798
+      "blob": "7b6f0960291c7fef9e46de3011c63531a9d208c9",
+      "size": 6071
     },
     {
       "path": "dist/foundation/audit/provenance-host.js",
@@ -1669,13 +1669,13 @@
     },
     {
       "path": "dist/surfaces/rq/composition.js",
-      "blob": "fc999a32e3ea52e57e9406f47841c7cd74d5528a",
-      "size": 100693
+      "blob": "cca3aa73006576bd8d7ed13b911096231acf041b",
+      "size": 101460
     },
     {
       "path": "dist/surfaces/rq/current-working.js",
-      "blob": "1da51ccc6ea963422c0b87859a6458fcf8229a40",
-      "size": 8017
+      "blob": "0c9c3148d2f38194f979026c57b3cc2227acde0a",
+      "size": 8424
     },
     {
       "path": "dist/surfaces/rq/surface.js",
@@ -2069,8 +2069,8 @@
     },
     {
       "path": "stack/local-runtime/appliances/catalog-import.mjs",
-      "blob": "fdb52b2b9c88b8dd8548ff0a6ad8cd35fce558c6",
-      "size": 41131
+      "blob": "91aee59df2c835e28d84c00266889f8bc10b0110",
+      "size": 42387
     },
     {
       "path": "stack/local-runtime/appliances/docker-fabric.mjs",
@@ -2179,8 +2179,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/native-appliance-provider.mjs",
-      "blob": "f98b6e0b21ce3a4e861912124e3f73f998a1e100",
-      "size": 66688
+      "blob": "f7e4998da97c63150750620185e760e643d3da4e",
+      "size": 67224
     },
     {
       "path": "stack/local-runtime/persistence/native-knowledge-admission.mjs",
@@ -2974,8 +2974,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/analytical/compare-host.ts",
-      "blob": "fdcbc2bd7fd3c38a2c13b5d488e35a31fc51e7fd",
-      "size": 22280
+      "blob": "69e57cb0e2761a7a6c45ee49ea87efb4a7febf26",
+      "size": 22561
     },
     {
       "path": "stack/native-typescript/foundation/analytical/compare.ts",
@@ -2984,8 +2984,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/analytical/text-diff.ts",
-      "blob": "805bc02ed9da1bcce2f13a0a7e633057b566e424",
-      "size": 5798
+      "blob": "d8ee2ab98739f65a2a9c1aab4e8a6020dbf995db",
+      "size": 6071
     },
     {
       "path": "stack/native-typescript/foundation/audit/provenance-host.ts",
@@ -4209,13 +4209,13 @@
     },
     {
       "path": "stack/native-typescript/surfaces/rq/composition.ts",
-      "blob": "67243b4e612158b746095f448d8a8b195410dfe4",
-      "size": 101130
+      "blob": "727005c9620144ad88ca3ddabf1b88321c41de3f",
+      "size": 101897
     },
     {
       "path": "stack/native-typescript/surfaces/rq/current-working.ts",
-      "blob": "57168b810ff462fd0b291ab8623b2fb729fc034c",
-      "size": 8017
+      "blob": "733902738c41f6aa613180616f61f6680061d738",
+      "size": 8424
     },
     {
       "path": "stack/native-typescript/surfaces/rq/surface.ts",

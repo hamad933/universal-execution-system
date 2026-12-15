@@ -1,4 +1,4 @@
-name: CEP custody and input receipts changed-owner qualification
+name: CEP cumulative owner-contract changed-owner qualification
 on:
   workflow_dispatch:
 permissions:
@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        phase: [paths, terminal, qemu]
+        phase: [build, rq, browser, qemu]
     runs-on: windows-2025
     timeout-minutes: 12
     steps:
@@ -27,29 +27,24 @@ jobs:
         shell: pwsh
         working-directory: cep-qualification
         run: |
-          node verify-custody-receipts-source.mjs
+          node verify-cumulative-source.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm ci --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Syntax of changed runtime owners
-        if: matrix.phase == 'paths'
+      - name: Deterministic build and changed runtime syntax
+        if: matrix.phase == 'build'
         shell: pwsh
         working-directory: cep-qualification
         run: |
-          $paths = @('stack/local-runtime/appliances/local-path-custody.mjs','stack/local-runtime/appliances/portable-native-lab.mjs','stack/local-runtime/appliances/catalog-import.mjs','stack/local-runtime/appliances/engine-tools.mjs','stack/local-runtime/persistence/native-appliance-provider.mjs','stack/local-runtime/terminal/conpty-terminal-manager.mjs')
-          foreach ($path in $paths) {
-            node --check $path
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-      - name: Actual Windows alias custody and terminal input regressions
-        if: matrix.phase != 'qemu'
-        shell: pwsh
-        working-directory: cep-qualification
-        timeout-minutes: 4
-        run: |
-          node ues-custody-receipts-proof.mjs ${{ matrix.phase }}
+          node tools/build-runtime.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Install QEMU only for actual synthetic serial proof
+          node verify-cumulative-source.mjs
+          if ($LASTEXITCODE -ne 0) { git diff --name-only; exit $LASTEXITCODE }
+          node --check stack/local-runtime/appliances/catalog-import.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check stack/local-runtime/persistence/native-appliance-provider.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install QEMU for actual managed-disk equivalence
         if: matrix.phase == 'qemu'
         shell: pwsh
         timeout-minutes: 7
@@ -62,15 +57,12 @@ jobs:
           }
           $path = if ($q) { $q.Source } else { $paths | Where-Object { Test-Path $_ } | Select-Object -First 1 }
           if (-not $path) { throw 'QEMU_IMG_PREREQUISITE_MISSING' }
-          $system = Join-Path (Split-Path $path) 'qemu-system-x86_64.exe'
-          if (-not (Test-Path $system)) { throw 'QEMU_SYSTEM_PREREQUISITE_MISSING' }
           "CEP_QEMU_IMG=$path" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-          "CEP_QEMU_SYSTEM=$system" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Actual QEMU raw input and alias-managed disk
-        if: matrix.phase == 'qemu'
+      - name: Changed owner positive and negative proof
+        if: matrix.phase != 'build'
         shell: pwsh
         working-directory: cep-qualification
         timeout-minutes: 4
         run: |
-          node ues-custody-receipts-proof.mjs qemu
+          node ues-cumulative-owner-proof.mjs ${{ matrix.phase }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

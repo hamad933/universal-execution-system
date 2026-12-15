@@ -581,7 +581,7 @@ async function importStageReceipt(stage, slot, identity, signal) {
   return {temporary, file, digest:valid ? saved.digest : null};
 }
 
-export async function stageImport(plan, {root, rootId, managed, signal,operationId=randomUUID(),assetIdentity=id=>id}) {
+export async function stageImport(plan, {root, rootId, managed, signal,operationId=randomUUID(),assetIdentity=id=>id,assetReceipt=id=>null}) {
   if (plan.project || plan.variants) throw Error('APPLIANCE_DISK_IMPORT_REQUIRED');
   if (plan.requiresManaged && !managed) throw Error('APPLIANCE_IMPORT_MANAGED_CONVERSION_REQUIRED');
   if(managed)root=await selectedLocalPath(root,'APPLIANCE_IMPORT_STAGE_ROOT_CHANGED');
@@ -666,6 +666,22 @@ export async function stageImport(plan, {root, rootId, managed, signal,operation
           const digest = published ? prepared.digest : await fingerprint(target,signal);
           if ((prepared.digest && prepared.digest !== digest) || (targetFormat !== 'qcow2' && digest !== sourceDigest)) {
             throw Error('APPLIANCE_ASSET_CONTENT_CHANGED');
+          }
+          // An existing destination named by the source digest is not itself
+          // evidence that its logical disk contents equal that source. A valid
+          // operation receipt or exact previously admitted provider record can
+          // discharge this check; an unrecorded orphan must be compared once.
+          if(targetFormat==='qcow2'&&!published&&!prepared.digest){
+            const prior=assetReceipt(id);
+            if(prior&&(prior.rootId!==rootId||prior.locator!==locator||prior.format!==targetFormat||
+                prior.bytes!==status.size||prior.virtual!==info.virtual||prior.digest!==digest||
+                prior.sourceDigest!=null&&prior.sourceDigest!==sourceDigest))throw Error('APPLIANCE_ASSET_CONTENT_CHANGED');
+            if(!prior||prior.sourceDigest==null){
+              const existing=await diskInfo(target,imageTool,signal);
+              if(existing.virtual!==info.virtual)throw Error('APPLIANCE_ASSET_CONTENT_CHANGED');
+              try{await runTool(imageTool,['compare','-f',info.format,'-F','qcow2',source,target],{signal,timeout:3600000});}
+              catch(cause){if(signal?.aborted)throw cause;throw Error('APPLIANCE_ASSET_CONTENT_CHANGED',{cause});}
+            }
           }
           results.push({id, format:targetFormat, bytes:status.size, virtual:info.virtual, rootId, locator,
             source:{path:plan.file, sourceDigest, digest, modified:status.mtimeMs,

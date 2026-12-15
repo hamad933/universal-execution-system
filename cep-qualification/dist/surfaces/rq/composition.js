@@ -505,7 +505,23 @@ function workingStateCopy(state       ,locale         )       {const map    ={LO
 function providerCopy(provider    ,locale         )       {if(provider?.providerClassification==='ACCEPTANCE_SEED_NON_PRODUCTION')return rqText({en:'Educational sample data',ar:'بيانات تعليمية تجريبية'},locale);if(provider?.epistemicState==='AVAILABLE')return rqText({en:'Sources available',ar:'المصادر متاحة'},locale);if(provider?.epistemicState==='EMPTY')return rqText({en:'No source data',ar:'لا توجد بيانات مصادر'},locale);return rqText({en:'Source provider unavailable',ar:'مزود المصادر غير متاح'},locale)}
 function workingAnalysisHtml()       {
   const locale=currentLocale(),working=rqWorking?.projection?.(),metadata=working?.metadata||{},state=String(rqWorking?.state?.persistenceState||'UNAVAILABLE'),pair=providerPair(),comparing=!!working?.context?.left&&!!working?.context?.right,provider=rqRuntime?.descriptor?.()||{};
-  return `<section class="rq-block rq-working" data-rq-working-state="${esc(state)}" data-rq-provider-classification="${esc(String(provider.providerClassification||''))}"><div class="rq-block-head"><h2><span class="rq-idx">00</span>${esc(rqText({ar:'تحليل العمل المحفوظ',en:'Durable working analysis'},locale))}</h2><span class="rq-block-note">${esc(workingStateCopy(state,locale))} · ${esc(providerCopy(provider,locale))}</span></div><div class="rq-panel"><details class="rq-analysis-metadata" ${comparing?'':'open'}><summary>${esc(rqText({ar:'بيانات التحليل وملاحظاته',en:'Analysis details and notes'},locale))}</summary><div class="rq-working-grid"><label>${esc(rqText({ar:'العنوان',en:'Title'},locale))}<input data-rq-working-field="title" dir="auto" value="${esc(metadata.title||'')}"></label><label>${esc(rqText({ar:'استعلام البحث',en:'Research query'},locale))}<input data-rq-working-field="query" dir="auto" value="${esc(metadata.query||'')}"></label><label class="rq-working-notes">${esc(rqText({ar:'ملاحظات التحليل',en:'Analysis notes'},locale))}<textarea data-rq-working-field="notes" dir="auto">${esc(metadata.notes||'')}</textarea></label></div></details><div class="rq-pair-choices">${pairSourceSelector('A')}${pairSourceSelector('B')}</div><div class="rq-actions"><button type="button" class="rq-chip" data-rq-working-action="save" ${working&&rqRuntime?.persistence?'':'disabled'}>${esc(rqText({ar:'حفظ',en:'Save'},locale))}</button><button type="button" class="rq-chip" data-rq-working-action="restore" ${working&&rqRuntime?.persistence?'':'disabled'}>${esc(rqText({ar:'استعادة',en:'Restore'},locale))}</button><button type="button" class="rq-chip" data-rq-working-action="discard" ${working&&rqWorking?.state?.dirty?'':'disabled'}>${esc(rqText({ar:'تجاهل التغييرات',en:'Discard changes'},locale))}</button><button type="button" class="rq-chip" data-rq-working-action="compare" ${pair.length===2&&state!=='LOADING'?'':'disabled'}>${esc(rqText({ar:'مقارنة زوج متاح',en:'Compare available pair'},locale))}</button><button type="button" class="rq-chip" data-rq-working-action="swap-compare" ${working&&pair.length===2&&state!=='LOADING'?'':'disabled'}>${esc(rqText({ar:'عكس الاتجاه',en:'Swap direction'},locale))}</button></div><div data-rq-shared-compare></div></div></section>`;
+  return `<section class="rq-block rq-working" data-rq-working-state="${esc(state)}" data-rq-provider-classification="${esc(String(provider.providerClassification||''))}"><div class="rq-block-head"><h2><span class="rq-idx">00</span>${esc(rqText({ar:'تحليل العمل المحفوظ',en:'Durable working analysis'},locale))}</h2><span class="rq-block-note" data-rq-working-summary>${esc(workingStateCopy(state,locale))} · ${esc(providerCopy(provider,locale))}</span></div><div class="rq-panel"><details class="rq-analysis-metadata" ${comparing?'':'open'}><summary>${esc(rqText({ar:'بيانات التحليل وملاحظاته',en:'Analysis details and notes'},locale))}</summary><div class="rq-working-grid"><label>${esc(rqText({ar:'العنوان',en:'Title'},locale))}<input data-rq-working-field="title" dir="auto" value="${esc(metadata.title||'')}"></label><label>${esc(rqText({ar:'استعلام البحث',en:'Research query'},locale))}<input data-rq-working-field="query" dir="auto" value="${esc(metadata.query||'')}"></label><label class="rq-working-notes">${esc(rqText({ar:'ملاحظات التحليل',en:'Analysis notes'},locale))}<textarea data-rq-working-field="notes" dir="auto">${esc(metadata.notes||'')}</textarea></label></div></details><div class="rq-pair-choices">${pairSourceSelector('A')}${pairSourceSelector('B')}</div><div class="rq-actions"><button type="button" class="rq-chip" data-rq-working-action="save" ${working&&rqRuntime?.persistence?'':'disabled'}>${esc(rqText({ar:'حفظ',en:'Save'},locale))}</button><button type="button" class="rq-chip" data-rq-working-action="restore" ${working&&rqRuntime?.persistence?'':'disabled'}>${esc(rqText({ar:'استعادة',en:'Restore'},locale))}</button><button type="button" class="rq-chip" data-rq-working-action="discard" ${working&&rqWorking?.state?.dirty?'':'disabled'}>${esc(rqText({ar:'تجاهل التغييرات',en:'Discard changes'},locale))}</button><button type="button" class="rq-chip" data-rq-working-action="compare" ${pair.length===2&&state!=='LOADING'?'':'disabled'}>${esc(rqText({ar:'مقارنة زوج متاح',en:'Compare available pair'},locale))}</button><button type="button" class="rq-chip" data-rq-working-action="swap-compare" ${working&&pair.length===2&&state!=='LOADING'?'':'disabled'}>${esc(rqText({ar:'عكس الاتجاه',en:'Swap direction'},locale))}</button></div><div data-rq-shared-compare></div></div></section>`;
+}
+
+// Receipt and typing updates change only the existing status/control projection,
+// not the active editor DOM, selection, scroll or comparison session.
+function syncWorkingStatus(){
+  const panel=rqStage?.querySelector('[data-rq-working-state]');
+  if(!panel||!rqWorking)return;
+  const state=String(rqWorking.state.persistenceState),locale=currentLocale(),provider=rqRuntime?.descriptor?.()||{};
+  panel.setAttribute('data-rq-working-state',state);
+  const summary=panel.querySelector('[data-rq-working-summary]');
+  if(summary)summary.textContent=workingStateCopy(state,locale)+' · '+providerCopy(provider,locale);
+  const working=!!rqWorking.projection(),persistence=!!rqRuntime?.persistence;
+  for(const action of ['save','restore','discard']){
+    const button=panel.querySelector('button[data-rq-working-action="'+action+'"]');
+    if(button instanceof HTMLButtonElement)button.disabled=action==='discard'?!(working&&persistence&&rqWorking.state.dirty):!(working&&persistence);
+  }
 }
 
 function compareBody(state                  )         {
@@ -1037,7 +1053,7 @@ function bindDocumentListener()       {
     event.preventDefault();
     if(control.dataset.rqWorkingAction){
       const action=control.dataset.rqWorkingAction,pair=providerPair();
-      const run=async()=>{if(action==='save')await rqWorking?.save?.();else if(action==='restore')await rqWorking?.restore?.();else if(action==='discard'){if(!window.confirm(rqText({ar:'تجاهل تغييرات التحليل غير المحفوظة؟',en:'Discard unsaved analysis changes?'},rqLocale)))return;await rqWorking?.discard?.();}else if((action==='compare'||action==='swap-compare')&&pair.length===2){if(action==='swap-compare')rqPairSwapped=!rqPairSwapped;const ordered=rqPairSwapped?[pair[1],pair[0]]:pair;rqWorking?.compare?.(ordered[0],ordered[1]);}renderAll();};void run();return;
+      const run=async()=>{if(action==='save'){await rqWorking?.save?.();syncWorkingStatus();return;}else if(action==='restore')await rqWorking?.restore?.();else if(action==='discard'){if(!window.confirm(rqText({ar:'تجاهل تغييرات التحليل غير المحفوظة؟',en:'Discard unsaved analysis changes?'},rqLocale)))return;await rqWorking?.discard?.();}else if((action==='compare'||action==='swap-compare')&&pair.length===2){if(action==='swap-compare')rqPairSwapped=!rqPairSwapped;const ordered=rqPairSwapped?[pair[1],pair[0]]:pair;rqWorking?.compare?.(ordered[0],ordered[1]);}renderAll();};void run();return;
     }
     if (control.dataset.rqCommand) {
       const id = control.dataset.rqCommand;
@@ -1123,7 +1139,7 @@ function bindDocumentListener()       {
   },true);
   document.addEventListener('input',event=>{
     if(!rqStage||!document.contains(rqStage))return;const target=event.target                                             ;if(!target?.dataset?.rqWorkingField)return;
-    try{rqWorking?.update?.({[target.dataset.rqWorkingField]:target.value});const chip=rqStage.querySelector('[data-rq-working-state]');if(chip){chip.setAttribute('data-rq-working-state','WORKING');chip.querySelectorAll('[data-rq-working-action="save"],[data-rq-working-action="restore"],[data-rq-working-action="discard"]').forEach((button    )=>button.disabled=!rqWorking?.projection?.()||!rqRuntime?.persistence);}}catch(error){rqWorkspace?.status?.(String((error         )?.message||error),'error')}
+    try{rqWorking?.update?.({[target.dataset.rqWorkingField]:target.value});syncWorkingStatus();}catch(error){rqWorkspace?.status?.(String((error         )?.message||error),'error')}
   },true);
 }
 
@@ -1188,7 +1204,7 @@ export function mountRqWorkspace(options                                        
   const available=availablePairSources();
   rqSelectedSourceKeys={A:available[0]?sourceOptionKey(available[0]):'',B:available[1]?sourceOptionKey(available[1]):''};
   rqPairSwapped=false;
-  rqWorking = createRqWorkingAnalysisBridge({adapter,registry,workspace,refresh:()=>renderAll()});
+  rqWorking = createRqWorkingAnalysisBridge({adapter,registry,workspace,refresh:()=>renderAll(),onState:syncWorkingStatus});
   rqCompareHost = adapter?.compareOwner ? new AnalyticalCompareHost(adapter.compareOwner) : null;
   rqLocale = readLocale();
   stage.classList.add('rq-stage');
