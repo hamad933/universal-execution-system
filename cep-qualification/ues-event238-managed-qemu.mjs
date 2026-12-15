@@ -22,7 +22,7 @@ const watchdog=setTimeout(()=>{console.error('EVENT238_MANAGED_QEMU_HARD_TIMEOUT
 try{
  const seed=resolve('../cep-light-prior/cep.sqlite'),iso=await realpath(resolve('cep-acpi-fixture.iso')),storage=join(root,'managed'),databasePath=join(root,'cep.sqlite');
  assert.equal(await blob(seed),'95535136945c735593c446c2ec05d398018e3672');const isoBefore=await sha(iso);await copyFile(seed,databasePath);await mkdir(storage);
- db=new CepSqlitePersistenceProvider({databasePath});terminal=new ConptyTerminalManager({archiveRoot:join(root,'archive')});
+ process.env.CEP_SQLITE_PATH=databasePath;process.env.CEP_LOCAL_RUNTIME_ROOT=root;process.env.CEP_APPLIANCE_STORAGE_ROOT=storage;db=new CepSqlitePersistenceProvider({databasePath});terminal=new ConptyTerminalManager({archiveRoot:join(root,'archive')});
  let expectedProfile;
  native=new NativeApplianceProvider(db,terminal,{root:storage,assertRun:(binding,id)=>{assert(devices.includes(binding.deviceId));assert.deepEqual(binding,exact(binding.deviceId));assert.equal(id,expectedProfile);},readRun:()=>{throw Error('UNEXPECTED_FULL_RUN_ROUTE');}});
  const imported=await op('import',{path:iso,managed:true,options:{cpus:1,memMiB:512,nicCount:0,firmware:'bios'}});assert.equal(imported.profiles.length,1);expectedProfile=imported.profiles[0].id;
