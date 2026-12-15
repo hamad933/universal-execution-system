@@ -1,6 +1,6 @@
 {
-  "commit": "365ed2d6aa4a678062548f2ceed17f8df686369a",
-  "tree": "b47dd2217b9b657e6f73ec9270dae2c910429eee",
+  "commit": "b9a4596268b063884cf975b14d2b4ee4b37edcad",
+  "tree": "486bef86bb927539406f70f113cbd090c823113e",
   "files": [
     {
       "path": ".gitattributes",
@@ -514,8 +514,8 @@
     },
     {
       "path": "dist/foundation/extensions.css",
-      "blob": "daf4070864d13292e837145714a59185cb9e052a",
-      "size": 124671
+      "blob": "25eecf1999c7fbdced7fa1aa6cb38d2b59831b34",
+      "size": 124983
     },
     {
       "path": "dist/foundation/global/anchored-overlay.js",
@@ -794,8 +794,8 @@
     },
     {
       "path": "dist/foundation/operational/appliance-actions.js",
-      "blob": "ab88632788c36857f7b89dd83ec7c0efac094054",
-      "size": 49698
+      "blob": "ac01fe74264372edea2d5b7f1aca84abf6fea1be",
+      "size": 59188
     },
     {
       "path": "dist/foundation/operational/container-session-route.js",
@@ -804,8 +804,13 @@
     },
     {
       "path": "dist/foundation/operational/guest-display.js",
-      "blob": "dcaf00aa5b380ca385d205a64451b50972a570ff",
-      "size": 7994
+      "blob": "064dfd8c77cebd18905f9571be8b37c0f7082962",
+      "size": 8354
+    },
+    {
+      "path": "dist/foundation/operational/native-device-window.js",
+      "blob": "3140fc904ba37a566d4ef2b6ce951ad0de5aa3f8",
+      "size": 6405
     },
     {
       "path": "dist/foundation/operational/native-run-route.js",
@@ -819,8 +824,8 @@
     },
     {
       "path": "dist/foundation/operational/node-session-route.js",
-      "blob": "f89395dd36554a8838a0e5933ec4aa1d31a936e4",
-      "size": 48519
+      "blob": "6f01da62c12f066a4aef9e678653a2c5206b1a99",
+      "size": 50259
     },
     {
       "path": "dist/foundation/operational/powershell-caret-input.js",
@@ -854,8 +859,8 @@
     },
     {
       "path": "dist/foundation/operational/terminal-host.js",
-      "blob": "5423d9d58fe15ca4e662a4d5949bc2b4b9d67d46",
-      "size": 55706
+      "blob": "8dce5d03d4466028d8017ee67bf2a79bda133f18",
+      "size": 57855
     },
     {
       "path": "dist/foundation/operational/terminal-renderer-port.js",
@@ -1364,8 +1369,8 @@
     },
     {
       "path": "dist/main.js",
-      "blob": "92c423286f4ce832be1f9ed93b35bf78a63ebf05",
-      "size": 112866
+      "blob": "ff9eb044d57375862d6de906311b0636b0b58c57",
+      "size": 114076
     },
     {
       "path": "dist/model-tests.js",
@@ -1798,14 +1803,14 @@
       "size": 176011
     },
     {
-      "path": "dist/vendor/katex/katex.min.mjs",
-      "blob": "f59062a93d6fdb5c2e1059c5161746102f105e51",
-      "size": 276701
-    },
-    {
       "path": "dist/vendor/katex/LICENSE",
       "blob": "37c6433e3bedca7a97e08fe35d98582a5f7bac0c",
       "size": 1107
+    },
+    {
+      "path": "dist/vendor/katex/katex.min.mjs",
+      "blob": "f59062a93d6fdb5c2e1059c5161746102f105e51",
+      "size": 276701
     },
     {
       "path": "dist/vendor/marked/LICENSE",
@@ -2069,8 +2074,8 @@
     },
     {
       "path": "stack/local-runtime/appliances/catalog-import.mjs",
-      "blob": "4e942a5246bf917b2b1990d2c1ec30818977d06c",
-      "size": 43624
+      "blob": "5834a003e62ade6bff6c5a61fa207dca222c6034",
+      "size": 46331
     },
     {
       "path": "stack/local-runtime/appliances/docker-fabric.mjs",
@@ -2089,8 +2094,8 @@
     },
     {
       "path": "stack/local-runtime/appliances/engine-tools.mjs",
-      "blob": "2be3c92d1c5509e5ae3ce7113a673e0468e9f7aa",
-      "size": 6724
+      "blob": "348d22e3f2fb96d2ecabfc4b129e3a2a13de7111",
+      "size": 6787
     },
     {
       "path": "stack/local-runtime/appliances/ethernet-fabric.mjs",
@@ -2109,13 +2114,13 @@
     },
     {
       "path": "stack/local-runtime/appliances/native-engine.mjs",
-      "blob": "b3a1d8a7393c2d493c37ae43c90a201dda5d5fc5",
-      "size": 19731
+      "blob": "b07edca7e02d0d1c9a81c270373861469ac20fdb",
+      "size": 20572
     },
     {
       "path": "stack/local-runtime/appliances/portable-native-lab.mjs",
-      "blob": "16a310d9ea2c5caeda87765c7d63991273936a9c",
-      "size": 10895
+      "blob": "6a77746e7023847937ecd43d2087dc41b6b83883",
+      "size": 11111
     },
     {
       "path": "stack/local-runtime/appliances/source-access-win.py",
@@ -2129,13 +2134,18 @@
     },
     {
       "path": "stack/local-runtime/appliances/source-maintenance.mjs",
-      "blob": "a65f0e07052b60a410cae4935a0b602ff2b5bbb4",
-      "size": 15405
+      "blob": "8a699384363f065d77d3fce9db9a04a5181c3439",
+      "size": 22138
     },
     {
       "path": "stack/local-runtime/appliances/vbox-source-control.py",
-      "blob": "ec7f85a6ea17eacf9656540e76842a002565dd69",
-      "size": 12925
+      "blob": "8d5a27909343c6b96f23b37ee9b4f641d9e5ad3f",
+      "size": 15121
+    },
+    {
+      "path": "stack/local-runtime/appliances/vbox_installed_com.py",
+      "blob": "456af2c5267dee838c25995ab420ff7631dff726",
+      "size": 7057
     },
     {
       "path": "stack/local-runtime/audit/audit-event-provider.mjs",
@@ -2199,8 +2209,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/native-appliance-provider.mjs",
-      "blob": "e70ecdc5e9148bd2f3e2d8cac2826727cf31c020",
-      "size": 74692
+      "blob": "35ba2e4019e6d01750dc5ff935bc4257610ad62e",
+      "size": 91316
     },
     {
       "path": "stack/local-runtime/persistence/native-knowledge-admission.mjs",
@@ -2684,8 +2694,8 @@
     },
     {
       "path": "stack/native-typescript/adapters/native-appliance-runtime.ts",
-      "blob": "84f090533613bfdb76f7bd88eab3a227b19fefc9",
-      "size": 5337
+      "blob": "3d4e1622d81d302e7f79f216b59fa72e8147e93d",
+      "size": 5422
     },
     {
       "path": "stack/native-typescript/adapters/native-gns3-lab.ts",
@@ -3064,8 +3074,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/extensions.css",
-      "blob": "daf4070864d13292e837145714a59185cb9e052a",
-      "size": 124671
+      "blob": "25eecf1999c7fbdced7fa1aa6cb38d2b59831b34",
+      "size": 124983
     },
     {
       "path": "stack/native-typescript/foundation/global/anchored-overlay.ts",
@@ -3344,8 +3354,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/operational/appliance-actions.ts",
-      "blob": "8163fd5da722165645f47d7862fe495ef7e6ec4d",
-      "size": 49938
+      "blob": "efb49ab87cffefea4c8588102e168814ee29befe",
+      "size": 60197
     },
     {
       "path": "stack/native-typescript/foundation/operational/container-session-route.ts",
@@ -3354,8 +3364,13 @@
     },
     {
       "path": "stack/native-typescript/foundation/operational/guest-display.ts",
-      "blob": "f06e364b8c5d5cb22b93ab17c9cad3cba5aadf9a",
-      "size": 8087
+      "blob": "631d5d9fb528488e2199544303e342b82e33a1d8",
+      "size": 8447
+    },
+    {
+      "path": "stack/native-typescript/foundation/operational/native-device-window.ts",
+      "blob": "8874d7defdfc5a8c944842131cf89c92d39eef27",
+      "size": 6699
     },
     {
       "path": "stack/native-typescript/foundation/operational/native-run-route.ts",
@@ -3369,8 +3384,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/operational/node-session-route.ts",
-      "blob": "d88632fad81b642124952310fd4da7fe48be77db",
-      "size": 48519
+      "blob": "b3fe9158fd1ac24d31de29ff53b4629e46b308c5",
+      "size": 50259
     },
     {
       "path": "stack/native-typescript/foundation/operational/powershell-caret-input.ts",
@@ -3404,8 +3419,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/operational/terminal-host.ts",
-      "blob": "206085a69db62bff705981c8d1873c55e84bd202",
-      "size": 55706
+      "blob": "2e6361126479d0c573943d5116b79bdac48d8dd8",
+      "size": 57855
     },
     {
       "path": "stack/native-typescript/foundation/operational/terminal-renderer-port.ts",
@@ -3924,8 +3939,8 @@
     },
     {
       "path": "stack/native-typescript/main.ts",
-      "blob": "124c1e0133b1dbc2da6148e922c81d366a7e290f",
-      "size": 113047
+      "blob": "7e1b83aa86aa138716a05084a64eb34c8020a23c",
+      "size": 114257
     },
     {
       "path": "stack/native-typescript/model-tests.ts",
@@ -4403,14 +4418,14 @@
       "size": 345023
     },
     {
-      "path": "support/vendor/katex/katex.min.cjs",
-      "blob": "f59062a93d6fdb5c2e1059c5161746102f105e51",
-      "size": 276701
-    },
-    {
       "path": "support/vendor/katex/LICENSE",
       "blob": "37c6433e3bedca7a97e08fe35d98582a5f7bac0c",
       "size": 1107
+    },
+    {
+      "path": "support/vendor/katex/katex.min.cjs",
+      "blob": "f59062a93d6fdb5c2e1059c5161746102f105e51",
+      "size": 276701
     },
     {
       "path": "tools/admit-native-knowledge.mjs",
