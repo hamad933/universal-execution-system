@@ -447,7 +447,7 @@ body:not([data-cep-hydrated]) #centerPane:has(#routePending)::after{content:none
 #contextualNodeTerminal[data-placement=floating]{position:fixed!important;flex:none;resize:none;overflow:auto;max-inline-size:calc(100vw - 16px);max-block-size:calc(100vh - 100px);z-index:70}
 #contextualNodeTerminal[data-lifecycle=minimized]{min-height:40px;flex-basis:40px;height:40px}
 #contextualNodeTerminal .operational-head{flex-wrap:nowrap;overflow-x:auto;gap:4px}
-#contextualNodeTerminal [data-detach-window]{display:none}
+#contextualNodeTerminal [data-detach-window]:not([data-native-device-window]){display:none}
 
 .toolbar[data-resizable-toolbar]>.foundation-global{position:sticky;inset-inline-start:0;background:var(--bg1);z-index:3}
 .toolbar[data-resizable-toolbar]>.foundation-save{position:sticky;inset-inline-end:0;background:var(--bg1);z-index:3}
@@ -641,6 +641,8 @@ body:not([data-focus-mode=true]) .foundation-focus-return{display:none!important
 [data-structured-drop-valid]{outline:none!important;box-shadow:none!important;background:transparent!important}
 
 #foundationMenu:has([data-workspace-view]){width:min(560px,calc(100vw - 24px));max-width:calc(100vw - 24px);overflow-x:hidden}
+#foundationMenu:has([data-appliance-disks]){width:min(440px,calc(100vw - 16px));min-width:0;max-width:calc(100vw - 16px);overflow-x:hidden}
+#foundationMenu [data-appliance-disks] input,#foundationMenu [data-appliance-disks] select{box-sizing:border-box;min-width:0;width:100%}
 
 /* UnifiedEditor palette customization: opaque theme surface, compact shared flyout. */
 .selection-palette-settings{--palette-swatch-scale:var(--foundation-scale,1);box-sizing:border-box;background:var(--elev,var(--surface,#10263a));color:var(--text);border:1px solid var(--line2,var(--line));border-radius:8px;padding:8px;box-shadow:0 8px 24px #0003;font-family:var(--ui);font-size:calc(12px * var(--foundation-scale,1));line-height:1.4;isolation:isolate}
