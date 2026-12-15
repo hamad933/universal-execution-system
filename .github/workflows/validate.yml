@@ -1,36 +1,13 @@
-name: CEP portable UEFI state exact changed-owner qualification
+name: CEP exact source lock path qualification
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  firmware:
-    if: github.actor == github.repository_owner
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Acquire exact official OVMF pair
-        shell: bash
-        run: |
-          mkdir -p firmware
-          sudo apt-get update -qq
-          apt-get download ovmf
-          dpkg-deb -x ovmf_*.deb extracted
-          dpkg-deb -f ovmf_*.deb Package Version
-          cp extracted/usr/share/OVMF/OVMF_CODE_4M.fd firmware/code.fd
-          cp extracted/usr/share/OVMF/OVMF_VARS_4M.fd firmware/vars.fd
-          sha256sum firmware/*.fd
-      - uses: actions/upload-artifact@v4
-        with:
-          name: official-ovmf-test-pair
-          path: firmware/
-          retention-days: 1
-          if-no-files-found: error
   qualification:
-    needs: firmware
     if: github.actor == github.repository_owner
     runs-on: windows-2025
-    timeout-minutes: 12
+    timeout-minutes: 7
     steps:
       - shell: pwsh
         run: git config --global core.autocrlf false
@@ -41,27 +18,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Exact source and dependencies
+      - name: Source exact and syntax
         shell: pwsh
         working-directory: cep-qualification
         run: |
-          node verify-portable-uefi-source.mjs
+          node verify-source-lock-path.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm ci --ignore-scripts --no-audit --no-fund
+          node --check stack/local-runtime/appliances/catalog-import.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node --check stack/local-runtime/appliances/portable-native-lab.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node --check stack/local-runtime/appliances/native-engine.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node --check stack/local-runtime/persistence/native-appliance-provider.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/download-artifact@v4
-        with:
-          name: official-ovmf-test-pair
-          path: ${{ runner.temp }}/cep-ovmf
-      - name: Actual QEMU and installed OVMF prerequisite
+      - name: Actual QEMU image prerequisite
         shell: pwsh
-        timeout-minutes: 7
         run: |
           $q = Get-Command qemu-img.exe -ErrorAction SilentlyContinue
           $paths = @("$env:ProgramFiles\qemu\qemu-img.exe","$env:ProgramFiles\QEMU\qemu-img.exe")
@@ -71,20 +37,10 @@ jobs:
           }
           $img = if ($q) { $q.Source } else { $paths | Where-Object { Test-Path $_ } | Select-Object -First 1 }
           if (-not $img) { throw 'QEMU_IMG_PREREQUISITE_MISSING' }
-          $homeDir = Split-Path $img
-          $system = Join-Path $homeDir 'qemu-system-x86_64.exe'
-          if (-not (Test-Path $system)) { throw 'QEMU_SYSTEM_PREREQUISITE_MISSING' }
-          $selected=@((Join-Path $env:RUNNER_TEMP 'cep-ovmf/code.fd'),(Join-Path $env:RUNNER_TEMP 'cep-ovmf/vars.fd'))
-          $selected | ForEach-Object { if(-not(Test-Path $_)){throw 'EXACT_OVMF_PAIR_PREREQUISITE_MISSING'}; Get-Item $_ | Select-Object FullName,Length; Get-FileHash -Algorithm SHA256 $_ }
           "CEP_QEMU_IMG=$img" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-          "CEP_QEMU_SYSTEM=$system" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-          "CEP_QEMU_OVMF_CODE=$($selected[0])" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-          "CEP_QEMU_OVMF_VARS=$($selected[1])" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-          & $system --version
-      - name: Real QEMU firmware state export import and restart
+      - name: Actual Windows paths and real VMDK extent
         shell: pwsh
         working-directory: cep-qualification
-        timeout-minutes: 4
         run: |
-          node ues-portable-uefi-proof.mjs
+          node ues-source-lock-path-proof.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

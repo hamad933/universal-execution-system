@@ -11,7 +11,7 @@ import {inspectImport, readAssetLocation, resolveVariantMedia, selectGns3Device,
 import {engineStatus,ovmfFirmware,runTool,tool} from '../appliances/engine-tools.mjs';
 import {dynamipsStartupPath,frameOf,startEngine} from '../appliances/native-engine.mjs';
 import {openDockerFabric} from '../appliances/docker-fabric.mjs';
-import {portableDiskName,portableLabSchema,portableQemuProfile,readPortableLab,capturePortableFirmware,assertPortableFirmwarePair,stagePortableFirmwareSeed,readManagedFirmwareSeed} from '../appliances/portable-native-lab.mjs';
+import {portableDiskName,portableLabSchema,portableQemuProfile,readPortableLab} from '../appliances/portable-native-lab.mjs';
 import {canonicalJson} from './sqlite-persistence-provider.mjs';
 import {inspectLocalDockerImage,observeProvisionedDockerTarget,provisionLocalDockerTarget,stopLocalDockerTarget} from '../terminal/docker-terminal-target.mjs';
 
@@ -122,7 +122,6 @@ export class NativeApplianceProvider {
           if(engine==='qemu'&&specification.firmware==='uefi')await ovmfFirmware();
           const {root,rootId} = await this.storage();
           await Promise.all(assets.map(asset => readAssetLocation(asset,root,rootId)));
-          if(specification.portableFirmware)await readManagedFirmwareSeed(root,rootId,specification.portableFirmware);
         }
         return {profileId,revision:profile.revision,status:'READY'};
       } catch (failure) {
@@ -677,7 +676,7 @@ export class NativeApplianceProvider {
           await mkdir(dirname(target),{recursive:true});await rename(temporary,target);
         }
         const stored=existing??await stat(target);
-        const {name,source,descriptor,variant,portableFirmware,...specification}=profile.specification;
+        const {name,source,descriptor,variant,...specification}=profile.specification;
         const result=this.connection.transaction(()=>this.keepProfile({engine:'qemu',name:input.name.trim(),
           sourceKey:cloneSource,revision:row.revision,profile:specification,
           native:{kind:snapshot?'LINKED_IMMUTABLE_CHECKPOINT':'FULL_DISK_CLONE',...provenance}},[{...copy,id,rootId,locator,
@@ -748,8 +747,7 @@ export class NativeApplianceProvider {
       for(const [deviceIndex,device] of devices.entries()){
         signal.throwIfAborted();
         const profile=this.profile(device.profileId),assets=this.assets(device.profileId),disks=[];
-        const cwd=join(root,'instances',device.id);
-        const firmware=profile.specification.firmware==='uefi'?await capturePortableFirmware(cwd,deviceIndex,profile.specification.portableFirmware):null;
+        if(profile.specification.firmware==='uefi')throw error('APPLIANCE_PORTABLE_LAB_FIRMWARE_STATE_UNAVAILABLE');
         if(!assets.length||assets.length>8||assets.some(asset=>asset.format==='iso')){
           throw error('APPLIANCE_PORTABLE_LAB_WRITABLE_DISKS_REQUIRED');
         }
@@ -762,13 +760,7 @@ export class NativeApplianceProvider {
           const copy=await stageIndependentQemuCopy({base,overlay,destination:join(staging,file),virtual:asset.virtual_length,signal});
           disks.push({file,digest:copy.digest,bytes:copy.bytes,virtual:copy.virtual});
         }
-        if(firmware){
-          const final=await capturePortableFirmware(cwd,deviceIndex,profile.specification.portableFirmware);
-          if(canonicalJson(final.state)!==canonicalJson(firmware.state))throw error('APPLIANCE_PORTABLE_LAB_FIRMWARE_STATE_CHANGED');
-          await writeFile(join(staging,firmware.state.file),firmware.data,{flag:'wx',flush:true});
-        }
-        entries.push({id:device.nodeId,name:device.name,sourceProfileId:profile.id,sourceProfileRevision:profile.revision,specification,disks,
-          ...(firmware?{firmwareState:firmware.state}:{})});
+        entries.push({id:device.nodeId,name:device.name,sourceProfileId:profile.id,sourceProfileRevision:profile.revision,specification,disks});
       }
       if(canonicalJson(this.portableLabLinks(run.runId,devices))!==canonicalJson(links))throw error('APPLIANCE_PORTABLE_LAB_TOPOLOGY_CHANGED',409);
       const title=validName(input.name)?input.name.trim():source.definitionId;
@@ -794,17 +786,10 @@ export class NativeApplianceProvider {
       signal.throwIfAborted();
       if(await artifactDigest(join(dirname(reviewed.file),disk.file))!==disk.digest)throw error('APPLIANCE_PORTABLE_LAB_DISK_CHANGED');
     }
-    const firmwareDevices=reviewed.bundle.devices.filter(device=>device.firmwareState);
-    if(firmwareDevices.length){
-      const pair=await ovmfFirmware();
-      for(const device of firmwareDevices)assertPortableFirmwarePair(device.firmwareState,pair);
-    }
     for(const [index,device] of reviewed.bundle.devices.entries()){
-      signal.throwIfAborted();
-      const portableFirmware=device.firmwareState?await stagePortableFirmwareSeed(dirname(reviewed.file),device.firmwareState,root,rootId):null;
       const plan={file:reviewed.file,descriptorDigest:reviewed.manifestDigest,engine:'qemu',format:'cep-native-lab',
         portableStandalone:true,requiresManaged:true,name:device.name,sourceKey:'cep-native-lab:'+digest([input.operationId,device.id]),
-        revision:reviewed.manifestDigest,profile:{...device.specification,...(portableFirmware?{portableFirmware}:{})},native:{kind:portableLabSchema,source:reviewed.bundle.source,nodeId:device.id},
+        revision:reviewed.manifestDigest,profile:device.specification,native:{kind:portableLabSchema,source:reviewed.bundle.source,nodeId:device.id},
         diskFiles:device.disks.map(disk=>join(dirname(reviewed.file),disk.file)),expectedAssets:device.disks.map(disk=>disk.digest)};
       const assets=await stageImport(plan,{root,rootId,managed:true,signal,operationId:digest([input.operationId,index]),
         assetIdentity:(id,custody)=>this.assetIdentity(id,custody),assetReceipt:id=>this.admittedAssetReceipt(id)});
@@ -852,7 +837,6 @@ export class NativeApplianceProvider {
     const assets = await Promise.all(this.assets(profile.id).map(async asset => ({
       format:asset.format,path:await readAssetLocation(asset,root,rootId),
     })));
-    const firmwareSeed=profile.specification.portableFirmware?await readManagedFirmwareSeed(root,rootId,profile.specification.portableFirmware):null;
     const reservation = ['qemu','dynamips'].includes(profile.engine) ? profile.specification.memMiB * 1024 ** 2 : 0;
     if (reservation && reservation + this.pendingMemoryBytes > freemem() - 256 * 1024 ** 2) {
       throw error('APPLIANCE_HOST_MEMORY_UNAVAILABLE');
@@ -886,7 +870,7 @@ export class NativeApplianceProvider {
           if(vpcsMacIndex>255)throw error('APPLIANCE_VPCS_RUN_MAC_SPACE_EXHAUSTED',409);
         }
         live = await startEngine({instance:row,engine:profile.engine,specification:profile.specification,root,assets,
-          terminal:this.terminal,fabric:this.fabric,epoch,vpcsMacIndex,firmwareSeed});
+          terminal:this.terminal,fabric:this.fabric,epoch,vpcsMacIndex});
         live.binding = live.session.deviceBinding;
       }
       live.displayQueue = Promise.resolve();

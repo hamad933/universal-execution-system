@@ -73,21 +73,38 @@ function vmx(text) {
     firmware: options.get('firmware') ?? 'BIOS'};
 }
 
-async function inspectMachineState(file, spec, diskFiles, provider) {
-  const selected = [file, ...diskFiles].map(path => basename(path).toLowerCase());
-  const entries = await readdir(dirname(file));
-  const locks = entries.filter(name => selected.some(owned => name.toLowerCase() === owned + '.lck'));
+export async function inspectMachineState(file, spec, diskFiles, provider) {
   const reference = spec.savedStateReference;
-  let savedState = 'NONE_REFERENCED';
+  let savedState = 'NONE_REFERENCED',statePath=null;
   if (reference) {
     try {
-      await relativeMedia(file, reference);
+      statePath=await relativeMedia(file, reference);
       savedState = 'REFERENCED_FILE_PRESENT';
     } catch (cause) {
       savedState = cause.code === 'ENOENT' ? 'REFERENCED_FILE_MISSING' : 'REFERENCE_UNRESOLVED';
     }
   }
-  return {provider, runtime:'UNOBSERVED', savedState, reference, locks,
+  // Advisory lock markers are meaningful only next to the actual selected
+  // resource (including nested media, chain members and saved-state files).
+  // A marker alone neither establishes a live holder nor permits removal.
+  const groups=new Map(),lockDetails=[];
+  for(const resource of [...new Set([file,...diskFiles,...(statePath?[statePath]:[])])]){
+    const folder=dirname(resource);
+    if(!groups.has(folder))groups.set(folder,new Map());
+    groups.get(folder).set(basename(resource).toLowerCase()+'.lck',resource);
+  }
+  for(const [folder,selected] of groups){
+    const entries=await readdir(folder);
+    for(const entry of entries){
+      const resource=selected.get(entry.toLowerCase());
+      if(resource)lockDetails.push({resource,marker:join(folder,entry),kind:resource===file?'DEFINITION':resource===statePath?'SAVED_STATE':'MEDIA',
+        ownership:'UNOBSERVED',evidence:'SELECTED_ADVISORY_MARKER'});
+    }
+  }
+  const markerName=lock=>relative(dirname(file),lock.marker);
+  const locks=lockDetails.filter(lock=>lock.kind!=='SAVED_STATE').map(markerName);
+  const savedStateLocks=lockDetails.filter(lock=>lock.kind==='SAVED_STATE').map(markerName);
+  return {provider, runtime:'UNOBSERVED', savedState, reference, locks,savedStateLocks,lockDetails,
     route:locks.length ? 'RESOLVE_SELECTED_SOURCE_LOCK' : 'INDEPENDENT_DISK_COPY',
     executionStateTransfer:false};
 }
@@ -595,7 +612,7 @@ export async function stageImport(plan, {root, rootId, managed, signal,operation
   return withReadCustody([plan.file, ...observed.flatMap(chain => chain.map(entry => entry.path))], async () => {
     if(plan.descriptorDigest&&hash(await textDescriptor(plan.file))!==plan.descriptorDigest)throw Error('APPLIANCE_SOURCE_DESCRIPTOR_CHANGED');
     if (plan.sourceState) {
-      if ((await inspectMachineState(plan.file,plan.native,plan.diskFiles,plan.sourceState.provider)).locks.length) {
+      if ((await inspectMachineState(plan.file,plan.native,[...plan.diskFiles,...observed.flatMap(chain=>chain.map(member=>member.path))],plan.sourceState.provider)).locks.length) {
         throw Error('APPLIANCE_SOURCE_LOCK_OWNERSHIP_UNRESOLVED');
       }
     }
