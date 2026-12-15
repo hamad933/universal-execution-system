@@ -1477,6 +1477,9 @@ export class NativeApplianceProvider {
       return {capture:{...capture,digest:await artifactDigest(capture.path),runId:row.run_id,linkId:row.id,linkRevision:row.revision}};
     }
     if(!this.fabric.descriptor(row.id)?.ports.some(port=>port.attached))throw error('APPLIANCE_CAPTURE_LINK_INACTIVE',409);
+    // Capture the exact projected link before storage/capacity awaits. The
+    // same ID and revision may belong to a replacement after disconnect.
+    const captureTarget=this.fabric.captureTarget(row.id);
     const limit = input.maxBytes ?? 64 * 1024 * 1024;
     if (!Number.isSafeInteger(limit) || limit < 4096) throw error('APPLIANCE_CAPTURE_BUDGET_INVALID');
     const {root} = await this.storage();
@@ -1484,7 +1487,12 @@ export class NativeApplianceProvider {
     await mkdir(directory,{recursive:true});
     const capacity=await statfs(directory,{bigint:true});
     if(capacity.bavail*capacity.bsize<BigInt(limit))throw error('APPLIANCE_CAPTURE_SPACE_INSUFFICIENT',507);
-    const capture = await this.fabric.startCapture(row.id,join(directory,randomUUID() + '.pcap'),limit);
+    const current=this.connection.prepare('SELECT * FROM native_appliance_links WHERE id=?').get(row.id);
+    if(!current||current.run_id!==row.run_id||current.revision!==row.revision||
+        this.fabric.captureTarget(row.id)!==captureTarget)
+      throw error('APPLIANCE_CAPTURE_LINK_CHANGED',409);
+    if(!this.fabric.descriptor(row.id)?.ports.some(port=>port.attached))throw error('APPLIANCE_CAPTURE_LINK_INACTIVE',409);
+    const capture = await this.fabric.startCapture(row.id,join(directory,randomUUID() + '.pcap'),limit,captureTarget);
     return {capture};
   }
 
