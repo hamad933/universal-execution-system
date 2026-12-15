@@ -1,9 +1,7 @@
 import {spawn} from 'node:child_process';
 import {randomUUID, createHash} from 'node:crypto';
 import {constants as fsConstants} from 'node:fs';
-import {createServer} from 'node:net';
-import {access,copyFile,lstat,mkdir,mkdtemp,readFile,rename,realpath,rmdir,unlink,writeFile} from 'node:fs/promises';
-import {once} from 'node:events';
+import {access,copyFile,lstat,mkdir,mkdtemp,open,readFile,rename,realpath,rmdir,unlink,writeFile} from 'node:fs/promises';
 import {createInterface} from 'node:readline';
 import {join,relative} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -12,46 +10,29 @@ import {legacyQemuPcProfile,ovmfFirmware,tool,runTool} from './engine-tools.mjs'
 import {startDynamipsConsole} from './dynamips-console.mjs';
 import {assertPortableFirmwarePair,firmwarePin} from './portable-native-lab.mjs';
 import {ensureQemuOverlayBinding} from './catalog-import.mjs';
+import {reserveQemuEndpoint,qemuServerArgument,observeQemuLaunch,connectQemuEndpoint,verifyQemuEndpoint,reattachedQemuProcess} from './qemu-process-custody.mjs';
 
-async function privateListener() {
-  let accept;
-  const socket = new Promise(resolve => { accept = resolve; });
-  const server = createServer(connection => {
-    connection.on('error', () => {});
-    if (!accept) return connection.destroy();
-    accept(connection);
-    accept = null;
-    server.close();
-  });
-  const ready = once(server, 'listening');
-  server.listen({host:'127.0.0.1', port:0, exclusive:true});
-  await ready;
-  return {port:server.address().port, socket, close:() => server.close()};
-}
-
-async function serialTransport(listener, process) {
-  let channel;
-  let exited;
-  let output, exit;
-  const connected = listener.socket.then(socket => {
-    channel = socket;
-    socket.on('data', bytes => output?.(bytes));
-    socket.on('close', () => { if (!exited) exit?.({error:'DEVICE_SERIAL_DISCONNECTED'}); });
-    if (exited) socket.destroy();
-  });
-  process.once('exit', code => { exited = true; listener.close(); channel?.destroy(); exit?.({exitCode:code}); });
+function serialTransport(socket, child, stopped, qmp, ownedChild) {
+  let output,exit,lastExit,detached=false;
+  const notify=value=>{lastExit=value;exit?.(value);};
+  socket.pause();
+  socket.once('close',()=>{if(!lastExit)notify({error:'DEVICE_SERIAL_DISCONNECTED'});});
+  void stopped.then(outcome=>{socket.destroy();notify({exitCode:outcome.code,error:outcome.error,signal:outcome.signal});});
   return {
-    pid:process.pid,
-    start:() => {},
-    onData:callback => { output = callback; },
-    onExit:callback => { exit = callback; },
-    write:async bytes => {
-      await Promise.race([connected, delay(5000, null, {ref:false})]);
-      if (!channel || channel.destroyed) throw Error('DEVICE_SERIAL_UNAVAILABLE');
-      await new Promise((resolve,reject) => channel.write(bytes, error => error ? reject(error) : resolve()));
+    pid:child.pid,
+    start:()=>{socket.on('data',bytes=>output?.(bytes));socket.resume();},
+    onData:callback=>{output=callback;},
+    onExit:callback=>{exit=callback;if(lastExit)callback(lastExit);},
+    write:async bytes=>{
+      if(detached||socket.destroyed)throw Error('DEVICE_SERIAL_UNAVAILABLE');
+      await new Promise((resolve,reject)=>socket.write(bytes,error=>error?reject(Error('TERMINAL_INPUT_DELIVERY_UNCERTAIN')):resolve()));
     },
-    resize:() => {},
-    kill:() => { if (process.exitCode === null && process.signalCode === null) process.kill(); },
+    resize:()=>{},
+    kill:()=>{
+      if(detached||child.exitCode!==null||child.signalCode!==null)return;
+      void qmp.call('quit').catch(()=>{if(ownedChild&&child.exitCode===null&&child.signalCode===null)child.kill();});
+    },
+    detach:()=>{if(detached)return;detached=true;socket.destroy();if(!lastExit)notify({error:'DEVICE_SERIAL_DETACHED'});},
   };
 }
 
@@ -181,7 +162,42 @@ async function qemuFirmware(cwd,seed) {
   return {code:code.path,variableStore:file,codeDigest:code.digest,templateDigest:variables.digest};
 }
 
-async function qemu({instance, specification, cwd, ports, assets, terminal, binding, storage,firmwareSeed}) {
+// The engine owns its loopback listeners. CEP records their exact launch
+// intent before spawn so a provider crash cannot turn an unacknowledged
+// process into an unowned duplicate launch. Every reattach rechecks OS
+// process birth, executable/argv and both accepted channel endpoints.
+async function attachQemu({launch,identity,child,stopped,waitStopped,terminal,binding,ports,firmware,recordLaunch,initial,ownedChild}) {
+  let qmp,serial,transport;
+  try{
+    qmp=new Qmp(await connectQemuEndpoint(identity,launch.qmpPort));
+    const features=await Promise.race([qmp.ready,delay(8000,null,{ref:false}).then(()=>{throw Error('APPLIANCE_QMP_GREETING_TIMEOUT');})]);
+    await qmp.call('qmp_capabilities');
+    if((await qmp.call('query-uuid')).UUID!==binding.epoch)throw Error('APPLIANCE_QMP_PROCESS_IDENTITY_MISMATCH');
+    let observed=await qmp.call('query-status');
+    if(!observed.running&&!['prelaunch','paused'].includes(observed.status))throw Error('APPLIANCE_QEMU_RECOVERY_STATUS_UNSUPPORTED:'+observed.status);
+    serial=await connectQemuEndpoint(identity,launch.serialPort);
+    // No guest input, continuation or frame before both process/channel checks.
+    if(!await observeQemuLaunch(launch,identity))throw Error('APPLIANCE_QEMU_PROCESS_EXIT_BEFORE_ATTACH');
+    transport=serialTransport(serial,child,stopped,qmp,ownedChild);
+    const session=terminal.openDevice({executable:launch.executable,label:launch.label,cwd:launch.cwd},binding,transport);
+    if(initial||observed.status==='prelaunch'){
+      recordLaunch?.({...launch,identity,phase:'BOOT_REQUESTED'});
+      if(!observed.running)await qmp.call('cont');
+      observed=await qmp.call('query-status');
+      for(let probe=0;!observed.running&&['prelaunch','inmigrate'].includes(observed.status)&&probe<12;probe++){await delay(150);observed=await qmp.call('query-status');}
+      if(!observed.running)throw Error('APPLIANCE_QEMU_BOOT_CONTINUATION_UNCONFIRMED');
+    }
+    if(waitStopped){
+      const reconcileExit=()=>{void waitStopped(2000).catch(()=>{});};
+      qmp.socket.once('close',reconcileExit);serial.once('close',reconcileExit);
+    }
+    const disposeChannels=()=>{transport.detach();qmp.socket.destroy();if(ownedChild)child.unref?.();};
+    return {session,qmp,child,stopped,waitStopped,disposeChannels,toolPath:launch.executable,features,ports,cwd:launch.cwd,observed,
+      args:launch.args,firmware,nativeLaunch:{...launch,identity,phase:'ATTACHED'}};
+  }catch(error){transport?.detach();serial?.destroy();qmp?.socket.destroy();throw error;}
+}
+
+async function qemu({instance, specification, cwd, ports, assets, terminal, binding, storage,firmwareSeed,recordLaunch}) {
   const toolPath = await tool('qemu');
   if (!assets.length) throw Error('APPLIANCE_QEMU_DISK_REQUIRED');
   const legacyPc=specification.hardwarePreset===legacyQemuPcProfile;
@@ -195,7 +211,7 @@ async function qemu({instance, specification, cwd, ports, assets, terminal, bind
   const disks = await prepareDisks(cwd, assets);
   const args = ['-machine',firmware?'q35,accel=tcg':'pc,accel=tcg','-cpu',legacyPc?'Nehalem':'max','-smp',String(specification.cpus),'-m',String(specification.memMiB),
     '-uuid',binding.epoch,'-nodefaults','-display','none','-vga','std',
-    '-usb','-device','usb-tablet','-monitor','none','-no-user-config','-no-shutdown'];
+    '-usb','-device','usb-tablet','-monitor','none','-no-user-config','-no-shutdown','-S'];
   if(legacyPc)args.push('-no-hpet');
   if(firmware)args.push('-drive','if=pflash,unit=0,format=raw,readonly=on,file='+qemuFile(firmware.code),
     '-drive','if=pflash,unit=1,format=raw,file='+qemuFile(firmware.variableStore));
@@ -221,54 +237,74 @@ async function qemu({instance, specification, cwd, ports, assets, terminal, bind
     args.push('-netdev','socket,id=net' + index + ',udp=127.0.0.1:' + port.fabricPort + ',localaddr=127.0.0.1:' + port.enginePort,
       '-device',specification.nic + ',netdev=net' + index + ',mac=' + macFor(instance.id, specification.ports[index].id) + ',romfile=');
   });
-  const control = await privateListener();
-  let serial, child;
-  try {
-    serial = await privateListener();
-    args.push('-qmp','tcp:127.0.0.1:' + control.port,'-serial','tcp:127.0.0.1:' + serial.port);
-    await Promise.all(ports.map(port => storage.releaseReservation(port)));
-    child = spawn(toolPath,args,{cwd,windowsHide:true,stdio:['ignore','ignore','pipe']});
-    let stderr = '';
-    child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-4096); });
-    const stopped = new Promise(resolve => {
-      child.once('exit', (code, signal) => resolve({code,signal,stderr}));
-      child.once('error', error => resolve({error:error.code || error.message,stderr}));
-    });
-    const ready = Promise.race([
-      control.socket,
-      stopped.then(outcome => { throw Error('APPLIANCE_QEMU_EXIT:' + JSON.stringify(outcome)); }),
-      delay(10000, null, {ref:false}).then(() => {throw Error('APPLIANCE_QMP_CONNECT_TIMEOUT');}),
-    ]);
-    const live = new Qmp(await ready);
-    const features = await Promise.race([live.ready, delay(5000, null, {ref:false}).then(() => {
-      throw Error('APPLIANCE_QMP_GREETING_TIMEOUT');
-    })]);
-    await live.call('qmp_capabilities');
-    const verification = await live.call('query-uuid');
-    let observed = await live.call('query-status');
-    for(let probe=0;!observed.running&&['prelaunch','inmigrate'].includes(observed.status)&&probe<12;probe++){
-      await delay(150,null,{ref:false});
-      observed=await live.call('query-status');
-    }
-    if (verification.UUID !== binding.epoch || !observed.running) throw Error('APPLIANCE_QMP_PROCESS_IDENTITY_MISMATCH');
-    const transport = await serialTransport(serial, child);
-    const session = terminal.openDevice({executable:toolPath,label:instance.name,cwd}, binding, transport);
-    return {session,qmp:live,child,stopped,args,toolPath,features,ports,cwd,observed,
+  const control=await reserveQemuEndpoint();
+  let serial,child,stopped,log;
+  try{
+    serial=await reserveQemuEndpoint();
+    args.push('-qmp',qemuServerArgument(control.port),'-serial',qemuServerArgument(serial.port));
+    const launch={protocol:'CEP_QEMU_RECONNECT_V1',epoch:binding.epoch,instanceId:instance.id,runId:instance.run_id,nodeId:instance.node_id,
+      label:instance.name,cwd,executable:toolPath,args,qmpPort:control.port,serialPort:serial.port,phase:'PREPARED',
+      ports:ports.map(port=>({id:port.id,medium:port.medium,enginePort:port.enginePort,fabricPort:port.fabricPort})),
       firmware:firmware?{mode:'UEFI',machine:'q35',codeDigest:firmware.codeDigest,templateDigest:firmware.templateDigest}:null};
-  } catch (error) {
-    if (child?.pid && child.exitCode === null && child.signalCode === null) {
-      const stopped = once(child,'exit');
+    // The durable callback returns before the process can be created.
+    recordLaunch?.(launch);
+    const logPath=join(cwd,'qemu-'+binding.epoch+'.log');log=await open(logPath,'wx',0o600);
+    await Promise.all([control.release(),serial.release(),...ports.map(port=>storage.releaseReservation(port))]);
+    child=spawn(toolPath,args,{cwd,windowsHide:true,stdio:['ignore','ignore',log.fd]});
+    stopped=new Promise(resolve=>{child.once('exit',(code,signal)=>resolve({code,signal}));child.once('error',error=>resolve({error:error.code||error.message}));});
+    await log.close();log=null;
+    let identity;
+    for(let probe=0;probe<30;probe++){
+      if(child.exitCode!==null||child.signalCode!==null)break;
+      identity=await observeQemuLaunch(launch);
+      if(identity)break;
+      await delay(100);
+    }
+    if(!identity||identity.pid!==child.pid)throw Error('APPLIANCE_QEMU_PROCESS_IDENTITY_MISMATCH');
+    recordLaunch?.({...launch,identity,phase:'SPAWNED'});
+    for(const port of launch.ports){
+      let attached=false;for(let probe=0;probe<20;probe++){if(await verifyQemuEndpoint(identity,'udp',port.enginePort)){attached=true;break;}await delay(100);}
+      if(!attached)throw Error('APPLIANCE_QEMU_NETWORK_ENDPOINT_UNAVAILABLE');
+    }
+    return await attachQemu({launch,identity,child,stopped,terminal,binding,ports,firmware:launch.firmware,recordLaunch,initial:true,ownedChild:true});
+  }catch(error){
+    if(child?.pid&&child.exitCode===null&&child.signalCode===null){
       child.kill();
-      if (!await Promise.race([stopped,delay(5000,null,{ref:false})])) {
-        throw Object.assign(Error('APPLIANCE_QEMU_START_CLEANUP_UNCERTAIN'),{uncertain:true});
-      }
+      if(!await Promise.race([stopped,delay(5000,null,{ref:false})]))throw Object.assign(Error('APPLIANCE_QEMU_START_CLEANUP_UNCERTAIN'),{uncertain:true,processId:child.pid});
+    }
+    if(child&&error.message?.startsWith('APPLIANCE_QEMU_PROCESS_IDENTITY_MISMATCH')){
+      const diagnostic=await readFile(join(cwd,'qemu-'+binding.epoch+'.log'),'utf8').catch(()=>'');
+      if(diagnostic)error.message+=':'+diagnostic.slice(-4096);
     }
     throw error;
-  } finally {
-    control.close();
-    // QEMU may negotiate its serial client immediately after QMP is initialized.
-    if (!terminal.sessions.has(binding.sessionId)) serial?.close();
+  }finally{await log?.close();await Promise.all([control.release(),serial?.release()]);}
+}
+
+export async function recoverQemuEngine({instance,specification,root,terminal,fabric,launch,recordLaunch}){
+  const cwd=join(root,'instances',instance.id);
+  if(!launch||launch.instanceId!==instance.id||launch.runId!==instance.run_id||launch.nodeId!==instance.node_id||launch.cwd!==cwd||await realpath(cwd)!==cwd||!Array.isArray(launch.ports)||launch.ports.length!==specification.ports.length)
+    throw Error('APPLIANCE_QEMU_RECOVERY_LAUNCH_BINDING_CHANGED');
+  for(const [index,port] of launch.ports.entries()){
+    const declared=specification.ports[index];
+    if(port.id!==instance.id+'/'+declared.id||port.medium!==(declared.medium??'ethernet')||!Number.isInteger(port.enginePort)||!Number.isInteger(port.fabricPort)||
+      !launch.args.includes('socket,id=net'+index+',udp=127.0.0.1:'+port.fabricPort+',localaddr=127.0.0.1:'+port.enginePort))throw Error('APPLIANCE_QEMU_RECOVERY_NETWORK_BINDING_CHANGED');
   }
+  let identity=await observeQemuLaunch(launch,launch.identity??null);
+  // A just-dispatched spawn can still be settling when the previous provider
+  // dies. Repeat only the bounded read-only observation, never the launch.
+  if(!identity){await delay(300);identity=await observeQemuLaunch(launch,launch.identity??null);}
+  if(!identity)return {absent:true};
+  const ports=[];let live;
+  try{
+    for(const [index,port] of launch.ports.entries()){
+      if(!await verifyQemuEndpoint(identity,'udp',port.enginePort))throw Error('APPLIANCE_QEMU_NETWORK_ENDPOINT_UNAVAILABLE');
+      ports.push(await fabric.reattach(instance.id,specification.ports[index].id,port));
+    }
+    const binding={instanceId:instance.id,runId:instance.run_id,nodeId:instance.node_id,epoch:launch.epoch,sessionId:'device-'+launch.epoch+'-'+randomUUID(),channel:'serial',engine:'qemu'};
+    const process=reattachedQemuProcess(launch,identity);
+    live=await attachQemu({launch,identity,...process,terminal,binding,ports,firmware:launch.firmware??null,recordLaunch,initial:false,ownedChild:false});
+    return {live};
+  }catch(error){live?.disposeChannels();for(const port of ports)fabric.removePort(port);throw error;}
 }
 
 async function ownedRom(path) {
@@ -386,7 +422,7 @@ async function consoleEngine({engine, instance, specification, cwd, ports, asset
   }finally{if(!cleanupStarted)await recovery?.dispose();}
 }
 
-export async function startEngine({instance, engine, specification, root, assets, terminal, fabric, epoch,vpcsMacIndex,firmwareSeed}) {
+export async function startEngine({instance, engine, specification, root, assets, terminal, fabric, epoch,vpcsMacIndex,firmwareSeed,recordLaunch}) {
   if (!['qemu','dynamips','vpcs'].includes(engine)) throw Error('APPLIANCE_ENGINE_LIFECYCLE_UNAVAILABLE:' + engine);
   if (specification.limitations?.length) throw Error(specification.limitations[0]);
   const cwd = join(root, 'instances', instance.id);
@@ -401,7 +437,7 @@ export async function startEngine({instance, engine, specification, root, assets
       ports.push(endpoint);
       fabric.attachToLinks(endpoint);
     }
-    const input = {engine, instance, specification, cwd, ports, assets, terminal, binding, storage:fabric,vpcsMacIndex,firmwareSeed};
+    const input = {engine, instance, specification, cwd, ports, assets, terminal, binding, storage:fabric,vpcsMacIndex,firmwareSeed,recordLaunch};
     return engine === 'qemu' ? await qemu(input) : await consoleEngine(input);
   } catch (error) {
     for (const port of ports) fabric.removePort(port);
