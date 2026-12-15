@@ -1270,6 +1270,7 @@ export class NativeApplianceProvider {
   }
 
   clearLive(id,live) {
+    this.retireDisplayCustody(live);
     this.active.delete(id);
     for (const port of live.ports) this.fabric.removePort(port);
   }
@@ -1419,14 +1420,34 @@ export class NativeApplianceProvider {
     return task;
   }
 
-  sendDisplay(input) {
+  retireDisplayCustody(live) {
+    const custody = live.displayCustody;
+    live.displayCustody = null;
+    custody?.retire();
+  }
+
+  openDisplayCustody(input,custody) {
+    return this.sendDisplay({...input,kind:'claim'},custody);
+  }
+
+  sendDisplay(input,custody = null) {
     const live = this.channel(input,{display:true});
     if (!validId(input.attachment)) throw error('APPLIANCE_DISPLAY_ATTACHMENT_REQUIRED');
     return this.queueDisplay(live,async () => {
       this.channel(input,{display:true});
       if (input.kind === 'claim') {
-        if (live.attachment !== input.attachment) await this.releaseHeld(live);
+        if (this.stopping || (custody && !custody.isOpen())) throw error('APPLIANCE_DISPLAY_CUSTODY_CLOSED',409);
+        if (live.attachment === input.attachment) {
+          if (custody) throw error('APPLIANCE_DISPLAY_ATTACHMENT_ALREADY_CLAIMED',409);
+          return {claimed:true};
+        }
+        await this.releaseHeld(live);
+        live.attachment = null;
+        this.retireDisplayCustody(live);
+        this.channel(input,{display:true});
+        if (this.stopping || (custody && !custody.isOpen())) throw error('APPLIANCE_DISPLAY_CUSTODY_CLOSED',409);
         live.attachment = input.attachment;
+        live.displayCustody = custody;
         return {claimed:true};
       }
       if (input.kind === 'release') {
@@ -1436,6 +1457,7 @@ export class NativeApplianceProvider {
         if (live.attachment !== input.attachment) return {released:true,alreadyReleased:true};
         await this.releaseHeld(live);
         live.attachment = null;
+        this.retireDisplayCustody(live);
         return {released:true};
       }
       if (live.attachment !== input.attachment) throw error('APPLIANCE_DISPLAY_INPUT_CUSTODY_MISMATCH',409);
@@ -1473,11 +1495,14 @@ export class NativeApplianceProvider {
     return this.queueDisplay(live,async () => {
       await this.releaseHeld(live);
       live.attachment = null;
+      this.retireDisplayCustody(live);
     });
   }
 
   beginShutdown() {
     this.stopping = true;
+    // End retained HTTP responses before server.close waits for connections.
+    for (const live of this.active.values()) this.retireDisplayCustody(live);
     for (const operation of this.operations.values()) if (operation.kind === 'import') operation.controller.abort(error('APPLIANCE_IMPORT_INTERRUPTED',503));
   }
 

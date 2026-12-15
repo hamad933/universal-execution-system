@@ -1,4 +1,4 @@
-import {applianceRequest,                  } from '../../adapters/native-appliance-runtime.js';
+import {applianceEndpoint,applianceRequest,                  } from '../../adapters/native-appliance-runtime.js';
 import {productText as T} from '../global/preferences/language-policy.js';
 
 const namedKeys                       = {
@@ -12,7 +12,7 @@ const namedKeys                       = {
 const buttonNames = ['left','middle','right'];
 const keyName = (code       ) => namedKeys[code] || (/^(?:Key[A-Z]|Digit[0-9]|F(?:[1-9]|1[0-2]))$/.test(code) ?
   code.replace(/^(Key|Digit)/,'').toLowerCase() : null);
-
+                                                                                             
 
 export class GuestDisplay {
   timer        = 0;
@@ -22,6 +22,8 @@ export class GuestDisplay {
   mode                = 'fit';
   previous = '';
   attachment = crypto.randomUUID();
+  custody                      = null;
+  releasedAttachment             = null;
   queue = Promise.resolve();
   releaseAcknowledged                       = null;
   canvas                  ;
@@ -39,10 +41,8 @@ export class GuestDisplay {
     this.captureButton.addEventListener('click', () => {
       if (this.captured) this.release();
       else {
-        this.captured = true;
-        this.captureButton.setAttribute('aria-pressed','true');
-        this.canvas.focus();
-        this.send({kind:'claim'});
+        if (!this.active || this.captureButton.disabled) return;
+        this.capture();
       }
     },options);
     root.querySelector('[data-display-fit]').addEventListener('click', () => {
@@ -51,6 +51,7 @@ export class GuestDisplay {
     },options);
     this.canvas.addEventListener('blur', () => this.release(),options);
     window.addEventListener('blur', () => this.release(),options);
+    window.addEventListener('pagehide', () => { this.release(); },options);
     for (const eventType of ['keydown','keyup']         ) this.canvas.addEventListener(eventType,event => {
       if (!this.active || !this.captured) return;
       if (event.code === 'Escape' && event.shiftKey) {
@@ -101,9 +102,48 @@ export class GuestDisplay {
   pendingPosition             = null;
   positionFrame = 0;
 
-  send(intent       ) {
+  capture() {
+    const attachment = crypto.randomUUID(), custody = new AbortController();
+    this.attachment = attachment;
+    this.custody = custody;
+    this.captured = true;
+    this.captureButton.setAttribute('aria-pressed','true');
+    this.canvas.focus();
+    const lost = (error     ) => {
+      if (this.custody !== custody) return;
+      this.release();
+      if (error) this.output.textContent = String(error.message || error);
+    };
+    const opened = this.queue.then(async () => {
+      if (custody.signal.aborted) return;
+      const response = await fetch(applianceEndpoint('display-custody'),{
+        method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({...this.binding,attachment}),signal:custody.signal,
+      });
+      if (!response.ok) {
+        const failure=await response.json();
+        throw Error(failure.code || 'APPLIANCE_DISPLAY_CUSTODY_UNAVAILABLE');
+      }
+      if (!response.body) throw Error('APPLIANCE_DISPLAY_CUSTODY_UNAVAILABLE');
+      const reader=response.body.getReader(), decoder=new TextDecoder();
+      let line='';
+      while (!line.includes('\n')) {
+        const next=await reader.read();
+        if(next.done)throw Error('APPLIANCE_DISPLAY_CUSTODY_CLOSED');
+        line+=decoder.decode(next.value,{stream:true});
+      }
+      const receipt=JSON.parse(line.slice(0,line.indexOf('\n')));
+      if(receipt.ok!==true||receipt.claimed!==true||receipt.attachment!==attachment)throw Error('APPLIANCE_DISPLAY_CUSTODY_RECEIPT_MISMATCH');
+      // A stream's end (including provider retirement) disables this capture,
+      // never the capture created later by another claim.
+      void (async()=>{while(!(await reader.read()).done){} lost();})().catch(lost);
+    });
+    this.queue=opened.catch(lost);
+  }
+
+  send(intent       ,attachment=this.attachment) {
     const dispatch=this.queue.then(() =>
-      applianceRequest                     ('display-input',{...this.binding,attachment:this.attachment,...intent}));
+      applianceRequest                     ('display-input',{...this.binding,attachment,...intent}));
     this.queue = dispatch.then(() => {},error => {
       this.output.textContent = String(error.message || error);
     });
@@ -114,15 +154,21 @@ export class GuestDisplay {
     if (!this.captured) return;
     this.captured = false;
     this.captureButton.setAttribute('aria-pressed','false');
-    this.releaseAcknowledged=this.send({kind:'release'}).then(receipt=>receipt.released===true,()=>false);
+    const attachment=this.attachment,custody=this.custody;
+    this.custody=null;
+    this.releasedAttachment=attachment;
+    // Abort even while the claim is pending; its server-side close fence
+    // prevents a delayed claim from resurrecting a retired attachment.
+    custody?.abort();
+    this.releaseAcknowledged=this.send({kind:'release'},attachment).then(receipt=>receipt.released===true,()=>false);
   }
 
   async confirmReleased() {
     await this.queue;
-    if(this.releaseAcknowledged&&!(await this.releaseAcknowledged)){
+    if(this.releasedAttachment&&this.releaseAcknowledged&&!(await this.releaseAcknowledged)){
       // A lost response does not mean the provider still holds this input.
       // Retry the attachment-scoped release readback, not a new claim.
-      this.releaseAcknowledged=this.send({kind:'release'}).then(receipt=>receipt.released===true,()=>false);
+      this.releaseAcknowledged=this.send({kind:'release'},this.releasedAttachment).then(receipt=>receipt.released===true,()=>false);
       if(!(await this.releaseAcknowledged))throw Error('APPLIANCE_DISPLAY_RELEASE_UNCONFIRMED');
     }
   }
@@ -182,6 +228,7 @@ export class GuestDisplay {
 
   dispose() {
     this.setActive(false);
+    this.release();
     this.events.abort();
     cancelAnimationFrame(this.positionFrame);
   }
