@@ -28,22 +28,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $release=Invoke-RestMethod -Uri 'https://api.github.com/repos/GNS3/dynamips/releases/tags/v0.2.17' -Headers @{'User-Agent'='CEP-UES-native-engine-proof'}
           $release.assets | Select-Object name,size,browser_download_url | ConvertTo-Json -Compress
-          $assets=@($release.assets | Where-Object {$_.name -match '(?i)(win|cygwin)' -and $_.name -match '(?i)\.(zip|7z|tar\.gz|exe)$'})
-          $preferred=@($assets | Where-Object {$_.name -match '(?i)(32bit|i386|i686|x86|win32)' -and $_.name -notmatch '(?i)(x86_64|amd64|64bit)'})
-          if ($preferred.Count -eq 1) {$asset=$preferred[0]} elseif ($assets.Count -eq 1) {$asset=$assets[0]} else {throw 'DYNAMIPS_OFFICIAL_WINDOWS_ASSET_UNRESOLVED'}
-          if (-not $asset.browser_download_url.StartsWith('https://github.com/GNS3/dynamips/releases/download/v0.2.17/')) {throw 'DYNAMIPS_VENDOR_LOCATOR_CHANGED'}
           $root=Join-Path $env:RUNNER_TEMP 'cep-dynamips-0.2.17'
           New-Item -ItemType Directory -Path $root | Out-Null
-          $archive=Join-Path $root $asset.name
-          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $archive
-          if ((Get-Item $archive).Length -ne $asset.size) {throw 'DYNAMIPS_VENDOR_DOWNLOAD_SIZE_MISMATCH'}
-          Get-FileHash -Algorithm SHA256 $archive
-          $out=Join-Path $root 'engine'
-          New-Item -ItemType Directory -Path $out | Out-Null
-          if ($asset.name -match '(?i)\.zip$') {Expand-Archive -LiteralPath $archive -DestinationPath $out}
-          else {& 'C:\Program Files\7-Zip\7z.exe' x $archive "-o$out" -y; if ($LASTEXITCODE -ne 0) {throw 'DYNAMIPS_VENDOR_EXTRACTION_FAILED'}}
-          $executables=@(Get-ChildItem -LiteralPath $out -Recurse -File -Filter dynamips.exe)
-          if ($executables.Count -ne 1) {throw 'DYNAMIPS_NATIVE_EXECUTABLE_UNRESOLVED'}
-          $env:CEP_DYNAMIPS=$executables[0].FullName
+          foreach ($name in @('dynamips.exe','cygwin1.dll','nvram_export.exe')) {
+            $assets=@($release.assets | Where-Object {$_.name -ceq $name})
+            if ($assets.Count -ne 1) {throw "DYNAMIPS_EXACT_VENDOR_ASSET_MISSING:$name"}
+            $asset=$assets[0]
+            $expected="https://github.com/GNS3/dynamips/releases/download/v0.2.17/$name"
+            if ($asset.browser_download_url -cne $expected) {throw 'DYNAMIPS_VENDOR_LOCATOR_CHANGED'}
+            $target=Join-Path $root $name
+            Invoke-WebRequest -Uri $expected -OutFile $target
+            if ((Get-Item $target).Length -ne $asset.size) {throw "DYNAMIPS_VENDOR_DOWNLOAD_SIZE_MISMATCH:$name"}
+            Get-FileHash -Algorithm SHA256 $target
+          }
+          $env:CEP_DYNAMIPS=Join-Path $root 'dynamips.exe'
           node ues-event244-dynamips-prerequisite.mjs
           if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
