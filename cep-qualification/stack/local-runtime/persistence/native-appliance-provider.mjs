@@ -412,7 +412,7 @@ export class NativeApplianceProvider {
     },e => {
       const interrupted=controller.signal.reason?.code==='APPLIANCE_IMPORT_INTERRUPTED';
       if(interrupted)e=controller.signal.reason;
-      const recovery=kind==='reconcile'?parse(this.connection.prepare('SELECT result_json FROM native_appliance_operations WHERE id=?').get(id)?.result_json)?.relayRecovery:null;
+      const recovery=['reconcile','start'].includes(kind)?parse(this.connection.prepare('SELECT result_json FROM native_appliance_operations WHERE id=?').get(id)?.result_json)?.relayRecovery:null;
       const sourceMaintenance=sourceMaintenanceKinds.has(kind)?parse(this.connection.prepare('SELECT result_json FROM native_appliance_operations WHERE id=?').get(id)?.result_json)?.sourceMaintenance:null;
       const managedShutdown=kind==='shutdown'?parse(this.connection.prepare('SELECT result_json FROM native_appliance_operations WHERE id=?').get(id)?.result_json)?.managedShutdown:null;
       const checkpointRestore=kind==='restore-snapshot'?parse(this.connection.prepare('SELECT result_json FROM native_appliance_operations WHERE id=?').get(id)?.result_json)?.checkpointRestore:null;
@@ -681,7 +681,7 @@ export class NativeApplianceProvider {
 
   relayRecoveryTokens(row,epoch){
     return this.connection.prepare(`SELECT id,result_json FROM native_appliance_operations
-      WHERE kind='reconcile' AND state IN ('PENDING','UNCERTAIN','FAILED')
+      WHERE kind IN ('reconcile','start') AND state IN ('PENDING','UNCERTAIN','FAILED')
       AND json_extract(result_json,'$.relayRecovery.instanceId')=?
       AND json_extract(result_json,'$.relayRecovery.epoch')=?`).all(row.id,epoch)
       .flatMap(operation=>{
@@ -792,8 +792,11 @@ export class NativeApplianceProvider {
     }
     if(startReplay&&!live){
       const previous=parse(row.runtime_json);
-      return previous.engine==='docker'?this.reconcileDocker(row,previous,input.operationId,{startReplay:true}):
-        this.reconcileQemu(row,previous,input.operationId,{startReplay:true});
+      if(previous.engine==='docker'){
+        try{return await this.reconcileDocker(row,previous,input.operationId,{startReplay:true});}
+        catch(failure){failure.uncertain=true;throw failure;}
+      }
+      return this.reconcileQemu(row,previous,input.operationId,{startReplay:true});
     }
     if (action === 'reconcile' && !live) {
       const previous = parse(row.runtime_json);
