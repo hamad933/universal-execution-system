@@ -48,7 +48,7 @@ try{
     if(u.pathname.endsWith('/catalog'))return json(200,{ok:true,profiles:[]});
     let data='';for await(const b of req)data+=b;const body=JSON.parse(data||'{}');
     if(u.pathname.endsWith('/preview'))return json(409,{ok:false,code:'FIXTURE_PREVIEW_BLOCKED'});
-    if(u.pathname.endsWith('/source-inspect'))return json(200,{ok:true,source:await inspectNativeSource(body)});
+    if(u.pathname.endsWith('/source-inspect'))return json(200,{ok:true,source:await native.inspectSource(body)});
     if(u.pathname.endsWith('/action/source-resume-shutdown')){
       assert.equal(body.path,cfg);intents.push(body);const receipt=await native.operation('source-resume-shutdown',body);receipts.push(receipt);return json(200,{ok:true,...receipt});
     }
@@ -74,28 +74,28 @@ try{
   if(runtime==='paused'){v('controlvm',uuid,'pause');}
   const observed=await until(async()=>{const s=await inspectNativeSource({path:cfg});return s.runtime===runtime&&s.sourceActions.includes('source-resume-shutdown')?s:null;},12000,'LIVE_SOURCE_OBSERVATION_MISSING');
   if(runtime==='paused'){await assert.rejects(native.operation('source-resume-shutdown',{path:cfg,sourceToken:before.sourceToken,operationId:'stale-'+randomUUID()}),/APPLIANCE_SOURCE_OBSERVATION_CHANGED/);}
-  const request={mode:'live-resume-shutdown',path:cfg,machineId:uuid.toLowerCase(),state:observed.providerSession.state,lastStateChange:observed.providerSession.lastStateChange,descriptorDigest:observed.descriptorDigest,sessionProcess:{...observed.providerSession.processObservation,creationIdentity:'0'}};
-  assert.throws(()=>execFileSync(python,[resolve('stack/local-runtime/appliances/vbox-source-control.py'),JSON.stringify(request)],{encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:25000}),/APPLIANCE_SOURCE_SESSION_PROCESS_CHANGED/);
+  const request={mode:runtime==='paused'?'resume':'powerbutton',path:cfg,machineId:uuid.toLowerCase(),executable:cli,version:observed.version.match(/^\d+\.\d+\.\d+/)[0],state:observed.providerSession.state,lastStateChange:observed.providerSession.lastStateChange,descriptorDigest:observed.descriptorDigest,processObservation:{...observed.providerSession.processObservation,creationIdentity:'0'}};
+  assert.throws(()=>execFileSync(python,[resolve('stack/local-runtime/appliances/vbox-source-control.py'),JSON.stringify(request)],{encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:25000}),/APPLIANCE_SOURCE_SESSION_IDENTITY_CHANGED/);
   assert.equal((await inspectNativeSource({path:cfg})).runtime,runtime);
   const page=await browser.newPage({viewport:{width,height:800}});page.on('pageerror',e=>errors.push(String(e)));
   await page.goto('http://127.0.0.1:'+port+'/?lang='+lang+'&persistencePort='+port);
   await page.locator('input[name=path]').fill(cfg);await page.locator('button[type=submit]').click();
-  const panel=page.locator('[data-appliance-source]'),button=panel.getByRole('button',{name:lang==='ar'?'الاستئناف والإغلاق السليم':'Resume and Clean Shutdown',exact:true});
+  const panel=page.locator('[data-appliance-source]'),button=panel.getByRole('button',{name:runtime==='paused'?(lang==='ar'?'استئناف المصدر الأصلي وإغلاقه':'Resume and shut down original source'):(lang==='ar'?'إغلاق المصدر الأصلي':'Shut down original source'),exact:true});
   await button.waitFor({state:'visible',timeout:20000});await button.click();
-  const phrase=lang==='ar'?'المزوّد يؤكد توقف الجهاز؛ اتساق إغلاق الضيف غير مثبت':'Provider reports powered off; guest shutdown consistency not established';
+  const phrase=lang==='ar'?'أكد المزوّد توقف المصدر الأصلي':'The provider confirmed the original source powered off';
   await page.waitForFunction(t=>document.querySelector('output')?.textContent.includes(t),phrase,{timeout:40000});
-  const receipt=receipts.at(-1);assert(receipt);assert.equal(receipt.source.runtime,'poweroff');assert.equal(receipt.maintenance.acpiRequested,true);assert.equal(receipt.maintenance.resumed,runtime==='paused');assert.equal(receipt.maintenance.guestShutdownConsistency,'NOT_ESTABLISHED');
-  const after=await inspectNativeSource({path:cfg});assert.equal(after.runtime,'poweroff');assert.equal(after.mediaDigest,observed.mediaDigest);
+  const receipt=receipts.at(-1);assert(receipt);assert.equal(receipt.source.runtime,'poweroff');assert.equal(receipt.maintenance.providerPoweredOffObserved,true);assert.equal(receipt.maintenance.providerAcknowledged,true);assert.equal(receipt.maintenance.previousState,runtime);assert.equal(receipt.maintenance.resumeAcknowledged,runtime==='paused');assert.equal(receipt.maintenance.guestShutdownConsistency,'NOT_ESTABLISHED');
+  const transient=new Set(['APPLIANCE_SOURCE_DEFINITION_CHANGED_DURING_INSPECTION','APPLIANCE_SOURCE_PROVIDER_OBSERVATION_CHANGED']); const end=Date.now()+10000;let after;do{after=await inspectNativeSource({path:cfg});console.log('EVENT238_INDEPENDENT_POST_SHUTDOWN_OBSERVATION',JSON.stringify({runtime:after.runtime,reason:after.reason,sessionReason:after.sessionReason,session:after.providerSession?.sessionState,mediaDigest:after.mediaDigest}));assert.equal(after.machineId,observed.machineId);assert.equal(after.mediaDigest,observed.mediaDigest);if(after.runtime==='poweroff'&&after.providerSession?.sessionState==='Unlocked')break;assert(transient.has(after.reason||after.sessionReason),JSON.stringify(after));await wait(300);}while(Date.now()<end);assert.equal(after.runtime,'poweroff',JSON.stringify(after));assert.equal(after.providerSession?.sessionState,'Unlocked',JSON.stringify(after));assert.equal(after.mediaDigest,observed.mediaDigest);assert.equal(after.shutdownConsistency,'NOT_ESTABLISHED');
   const serialLog=await readFile(serial,'utf8');assert(serialLog.includes('CEP_GUEST_ACPI_BUTTON '+boot));assert(serialLog.includes('CEP_GUEST_CLEAN_SHUTDOWN '+boot));assert.equal([...serialLog.matchAll(/CEP_GUEST_BOOT ([a-f0-9-]+)/g)].length,1);assert(!serialLog.includes('CEP_GUEST_POWEROFF_ERROR'));
   const replay=await native.operation('source-resume-shutdown',intents.at(-1));assert(replay.idempotentReplay);assert.deepEqual(replay.maintenance,receipt.maintenance);
   const containerAfter=await sha(disk),logicalAfter=await logicalDiskHash(runtime+'-logical');
   console.log('VBOX_LIVE_DISK_READBACK',JSON.stringify({runtime,containerBefore:diskBefore,containerAfter,containerBytesEqual:containerAfter===diskBefore,logicalBefore,logicalAfter,logicalBytesEqual:logicalAfter===logicalBefore}));
   assert.equal(logicalAfter,logicalBefore,'GUEST_VISIBLE_DISK_PAYLOAD_CHANGED');assert.equal(await sha(iso),isoBefore);
   await page.close();
-  console.log('PASS_ACTUAL_VBOX_LIVE_GUEST_ACPI_SHUTDOWN',JSON.stringify({source:'365ed2d6aa4a678062548f2ceed17f8df686369a',runtime,locale:lang,viewport:width,bootIdentity:boot,guestAcpiEvent:true,guestSyncAndPoweroffMarker:true,noColdBoot:true,actualProvider:true,actualIsolatedSqlite:true,actualHeadedChrome:true,wrongSessionRejected:true,replay:true,mediaGraphPreserved:true,logicalDiskPreserved:true,containerBytesEqual:containerAfter===diskBefore,guestScope:'minimal Linux initramfs; product receipt does not claim guest consistency'}));
+  console.log('PASS_ACTUAL_VBOX_LIVE_GUEST_ACPI_SHUTDOWN',JSON.stringify({source:'b9a4596268b063884cf975b14d2b4ee4b37edcad',runtime,locale:lang,viewport:width,bootIdentity:boot,guestAcpiEvent:true,guestSyncAndPoweroffMarker:true,noColdBoot:true,actualProvider:true,actualIsolatedSqlite:true,actualHeadedChrome:true,wrongSessionRejected:true,replay:true,mediaGraphPreserved:true,logicalDiskPreserved:true,containerBytesEqual:containerAfter===diskBefore,guestScope:'minimal Linux initramfs; product receipt does not claim guest consistency'}));
  }
  assert.equal(intents.length,2);assert.equal(unexpected,0);assert.deepEqual(errors,[]);assert.deepEqual(db.connection.prepare('PRAGMA foreign_key_check').all(),[]);
- console.log('PASS_ACTUAL_VBOX_RUNNING_AND_PAUSED_GUEST_SHUTDOWN',JSON.stringify({source:'365ed2d6aa4a678062548f2ceed17f8df686369a',cases:2,providerStateReadback:true,guestIndependentEvidence:true,noSavedStateResumeClaim:true}));
+ console.log('PASS_ACTUAL_VBOX_RUNNING_AND_PAUSED_GUEST_SHUTDOWN',JSON.stringify({source:'b9a4596268b063884cf975b14d2b4ee4b37edcad',cases:2,providerStateReadback:true,guestIndependentEvidence:true,noSavedStateResumeClaim:true}));
 }catch(e){console.error('PRIMARY_GUEST_FAILURE',e.stack||String(e));throw e;}finally{
  if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));
  if(native)await native.shutdown().catch(()=>{});if(terminal)await terminal.shutdown().catch(()=>{});if(db)db.close();
