@@ -515,8 +515,8 @@ export class NativeApplianceProvider {
 
   dockerChannelBroken(live){
     if(!live?.container)return false;
-    const session=this.terminal.session(live.session.id);
-    return live.relay?.closed===true||!session||['completed','unavailable'].includes(session.state);
+    const state=this.terminal.sessionState(live.session.id);
+    return live.relay?.closed===true||!state||['completed','unavailable'].includes(state);
   }
 
   relayRecoveryTokens(row,epoch){

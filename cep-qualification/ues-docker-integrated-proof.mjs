@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {registerHooks} from 'node:module';
-import {execFile} from 'node:child_process';
+import {execFile,spawn} from 'node:child_process';
 import {promisify} from 'node:util';
 import {copyFileSync,mkdirSync,mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {realpath} from 'node:fs/promises';
@@ -39,19 +39,21 @@ if(linux){
    return {...result,source};
  }});
 }
-const {CepSqlitePersistenceProvider}=await import('./stack/local-runtime/persistence/sqlite-persistence-provider.mjs');
+const {CepSqlitePersistenceProvider,canonicalJson}=await import('./stack/local-runtime/persistence/sqlite-persistence-provider.mjs');
 const {NativeApplianceProvider}=await import('./stack/local-runtime/persistence/native-appliance-provider.mjs');
 const {ConptyTerminalManager}=await import('./stack/local-runtime/terminal/conpty-terminal-manager.mjs');
-const {dockerTapMac,dockerTapReceipt}=await import('./stack/local-runtime/terminal/docker-terminal-target.mjs');
-const {launchLocalDockerTap}=await import('./stack/local-runtime/terminal/docker-terminal-target.mjs');
+const {dockerTapMac,dockerTapReceipt,legacyDockerTapReceipt}=await import('./stack/local-runtime/terminal/docker-terminal-target.mjs');
+const {openDockerFabric}=await import('./stack/local-runtime/appliances/docker-fabric.mjs');
 const script=readFileSync('./stack/local-runtime/appliances/docker-tap-relay.py','utf8');
+const legacyScript=readFileSync('./fixtures/legacy-docker-tap-relay.py','utf8');
+assert.equal(blob(Buffer.from(legacyScript)),'3c8f96afd66394a85ae4ac852926c0f10c2c17b1');
 if(linux)assert.deepEqual([...adapted].sort(),['unix-cli','unix-socket']);
 const root=await realpath(mkdtempSync(join(tmpdir(),'CEP_DOCKER_INTEGRATED_')));
 const storage=join(root,'appliances'),dbPath=join(root,'cep.sqlite'),seed=resolve('../cep-light-prior/cep.sqlite');
 mkdirSync(storage);assert.equal(blob(readFileSync(seed)),'95535136945c735593c446c2ec05d398018e3672');copyFileSync(seed,dbPath);process.env.CEP_SQLITE_PATH=dbPath;
 const runId='run-'+randomUUID(),definitionId='definition-'+randomUUID();
 const bindings=new Map();
-let p,terminal,native,seq=0;const ids=[],containerIds=new Set();
+let p,terminal,native,seq=0,legacyChild;const ids=[],containerIds=new Set();
 const startProvider=()=>{
   p=new CepSqlitePersistenceProvider({databasePath:dbPath});
   terminal=new ConptyTerminalManager({archiveRoot:join(root,'archive')});
@@ -92,12 +94,50 @@ try{
  for(const x of before){const owner=await inspect(x.runtime.container.containerId);assert(owner.State.Running);assert.equal(owner.State.StartedAt,x.runtime.container.startedAt);assert.equal(await docker(['ps','-aq','--filter','id='+x.runtime.relay.id]),'')}
  startProvider();
  assert(ids.map(current).every(x=>x.state==='UNRECONCILED'));
+ // Actual engine witnesses with fixture-owned persisted intermediate state.
+ {
+   const x=current(ids[0]),row=native.instance(x.id),authored=JSON.parse(row.binding_json);
+   const wrong=await openDockerFabric(x.runtime.container,{relayImageId:imageId},row,authored.networkAddress,{epoch:x.runtime.epoch,token:'f'.repeat(64)});
+   try{
+     await assert.rejects(lifecycle('reconcile',x.id),/CONTAINER_TAP_OWNERSHIP_CHANGED/);
+     assert((await inspect(wrong.receipt.id)).State.Running,'foreign token must remain untouched');
+     assert((await inspect(a)).State.Running);
+   }finally{await wrong.stop();}
+   const oldRuntime={...x.runtime};delete oldRuntime.relay;delete oldRuntime.relayToken;
+   p.connection.prepare('UPDATE native_appliance_instances SET runtime_json=? WHERE id=?').run(canonicalJson(oldRuntime),x.id);
+   legacyChild=spawn(cli,['--host',host,'run','--pull=never','--rm','-i','--name','cep-tap-'+x.id,'--network','container:'+a,
+      '--user','0:0','--read-only','--cap-drop','ALL','--cap-add','NET_ADMIN','--device','/dev/net/tun:/dev/net/tun:rwm',
+      '--security-opt','no-new-privileges','--label','com.cep.appliance.tap='+a,'--entrypoint','python3',imageId,'-u','-c',legacyScript,authored.networkAddress],
+      {stdio:['pipe','pipe','pipe']});
+   let output=Buffer.alloc(0),stderr='';
+   legacyChild.stdout.on('data',buf=>{output=Buffer.concat([output,buf]);});legacyChild.stderr.on('data',buf=>{stderr+=buf.toString();});
+   await until(()=>{if(legacyChild.exitCode!==null)throw Error('LEGACY_RELAY_EXIT:'+stderr);return output.length>=8},'LEGACY_RELAY_HANDSHAKE');
+   assert.equal(output.subarray(0,8).toString(),'CEPTAP1\n');
+   const actual=await inspect('cep-tap-'+x.id),expected={target:x.runtime.container,imageId,name:'cep-tap-'+x.id,address:authored.networkAddress};
+   assert.equal(legacyDockerTapReceipt(actual,expected).id,actual.Id);
+   const wrongScript=structuredClone(actual);wrongScript.Config.Cmd[2]+='\n# changed';
+   assert.throws(()=>legacyDockerTapReceipt(wrongScript,expected),/CONTAINER_TAP_OWNERSHIP_CHANGED/);
+   const wrongEpoch=structuredClone(actual);wrongEpoch.Config.Labels['com.cep.appliance.tap-epoch']=x.runtime.epoch;
+   assert.throws(()=>legacyDockerTapReceipt(wrongEpoch,expected),/CONTAINER_TAP_OWNERSHIP_CHANGED/);
+   console.log('ACTUAL_LEGACY_RELAY_AND_FOREIGN_TOKEN_NEGATIVE',actual.Id);
+ }
+ {
+   const x=current(ids[1]),row=native.instance(x.id),authored=JSON.parse(row.binding_json),op='interrupted-'+x.id;
+   const token=sha(canonicalJson([x.runtime.epoch,op,'relay-reattach']));
+   const orphan=await openDockerFabric(x.runtime.container,{relayImageId:imageId},row,authored.networkAddress,{epoch:x.runtime.epoch,token});
+   const input={instanceId:x.id,runId,expectedRevision:x.revision,epoch:x.runtime.epoch,operationId:op};
+   p.connection.prepare("INSERT INTO native_appliance_operations(id,request_digest,kind,state,result_json,changed_at) VALUES(?,?,'reconcile','PENDING',?,?)")
+    .run(op,sha(canonicalJson(['reconcile',input])),canonicalJson({relayRecovery:{instanceId:x.id,epoch:x.runtime.epoch,token}}),new Date().toISOString());
+   assert((await inspect(orphan.receipt.id)).State.Running);
+   console.log('ACTUAL_INTERRUPTED_RELAY_JOURNAL_FIXTURE',orphan.receipt.id);
+ }
  for(const id of ids){
    const x=current(id),input={instanceId:id,runId,expectedRevision:x.revision,epoch:x.runtime.epoch,operationId:'restart-'+id};
    const receipt=await native.operation('reconcile',input);
    const replay=await native.operation('reconcile',input);assert(replay.idempotentReplay);assert.deepEqual(replay.instance,receipt.instance);
  }
  const after=ids.map(current);
+ assert(legacyChild);await until(()=>legacyChild.exitCode!==null||legacyChild.signalCode!==null,'LEGACY_RELAY_NOT_RETIRED');
  for(let i=0;i<ids.length;i++){
    const old=before[i],next=after[i],owner=next.runtime.container;
    assert.equal(next.state,'RUNNING');assert.equal(owner.containerId,old.runtime.container.containerId);
@@ -124,9 +164,10 @@ try{
  assert(ids.map(current).every(x=>x.state==='STOPPED'));
  for(const id of containerIds)assert(!(await inspect(id)).State.Running);
  assert.equal(blob(readFileSync(seed)),'95535136945c735593c446c2ec05d398018e3672');
- console.log('PASS_DOCKER_INTEGRATED_OFFICIAL_PROVIDER',JSON.stringify({source:'9f7c5dd8ba8513b0dc5103a269a0136761f09e4f',route:linux?'REAL_LINUX_DOCKER_WITH_TWO_TEST_ONLY_HOST_LOCATORS':'NATIVE_WINDOWS_DOCKER_DESKTOP',actualProvider:true,actualSqlite:true,actualExecTransport:true,actualEthernetLink:true,threeNetworkEpochs:true,bidirectionalPing:true,stableMac:true,mainContainerRetained:true,mainFilesystemRetained:true,restartReconcile:true,replay:true,liveRelayLossReconcile:true,explicitStop:true,scope:'synthetic authored binding; no UI or Owner original DB'}));
+ console.log('PASS_DOCKER_INTEGRATED_OFFICIAL_PROVIDER',JSON.stringify({source:'db21bf9b2f9dee1669fd41481f9b6193d4d3fc74',route:linux?'REAL_LINUX_DOCKER_WITH_TWO_TEST_ONLY_HOST_LOCATORS':'NATIVE_WINDOWS_DOCKER_DESKTOP',actualProvider:true,actualSqlite:true,actualExecTransport:true,actualEthernetLink:true,threeNetworkEpochs:true,bidirectionalPing:true,stableMac:true,mainContainerRetained:true,mainFilesystemRetained:true,restartReconcile:true,replay:true,liveRelayLossReconcile:true,legacyRelayMigrated:true,interruptedTokenRecovered:true,foreignTokenRejectedAndRetained:true,explicitStop:true,scope:'synthetic authored binding; no UI or Owner original DB'}));
 }finally{
  clearTimeout(watchdog);
+ if(legacyChild&&!legacyChild.killed&&legacyChild.exitCode===null)legacyChild.stdin.end();
  if(p){await native.shutdown().catch(e=>console.error('NATIVE_SHUTDOWN',e.message));await terminal.shutdown().catch(e=>console.error('TERMINAL_SHUTDOWN',e.message));p.close();}
  for(const id of ids)for(const name of ['cep-tap-'+id,'cep-device-'+id])await docker(['rm','-f',name]).catch(()=>{});
  rmSync(root,{recursive:true,force:true,maxRetries:3});

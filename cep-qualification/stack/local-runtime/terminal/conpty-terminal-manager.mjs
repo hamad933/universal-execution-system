@@ -113,6 +113,7 @@ export class ConptyTerminalManager extends EventEmitter {
     return bytes;
   }finally{closeSync(file);}
  }
+ sessionState(id){return this.sessions.get(id)?.state??null;}
  session(id){const s=this.sessions.get(id);return s?copy({id:s.id,deviceId:s.deviceId,toolId:s.toolId,runId:s.runId,epoch:s.epoch,processId:s.pty.pid,inputSequenceHighWatermark:s.inputSequenceHighWatermark||0,inputRetiredThrough:s.inputRetiredThrough||0,profile:s.profile,state:s.state,detail:s.detail,presentation:{state:s.state,detail:s.detail,sequence:s.outputSequence,transitions:[]},lines:s.lines,history:s.history,outputSequence:s.outputSequence,exitCode:s.exitCode,error:s.error,restartCount:s.restartCount,createdAt:s.createdAt,...(s.containerBinding?{runtimeTruth:'CONTAINER',containerBinding:s.containerBinding,execId:s.pty.execId,terminalGeometry:s.lastResize}:{}),...(s.deviceBinding?{runtimeTruth:'DEVICE',deviceBinding:s.deviceBinding}:{})}):null;}
  output(id,cursor=0){
   const s=this._session(id),requested=Number.isSafeInteger(cursor)&&cursor>=0?cursor:0;

@@ -207,6 +207,34 @@ export function dockerTapReceipt(relay,{target,imageId,name,script,address,epoch
   return {id:relay.Id,daemonId:target.daemonId,containerId:target.containerId,imageId,name,epoch,token,mac:dockerTapMac(target.containerId)};
 }
 
+// Migration for the single deployed pre-token CEP TAP implementation.
+// Never reclaim an arbitrary name/label match: the original program, target,
+// namespace, immutable image, creation boundary and launch configuration must
+// all agree with the recorded pre-token device.
+const legacyTapScriptBlob='3c8f96afd66394a85ae4ac852926c0f10c2c17b1';
+export function legacyDockerTapReceipt(relay,{target,imageId,name,address}){
+  const labels=relay?.Config?.Labels,cmd=relay?.Config?.Cmd,host=relay?.HostConfig;
+  const script=Array.isArray(cmd)&&cmd.length===4?cmd[2]:null;
+  const blob=typeof script==='string'?createHash('sha1').update('blob '+Buffer.byteLength(script)+'\0').update(script).digest('hex'):null;
+  const created=Date.parse(relay?.Created),started=Date.parse(target.startedAt);
+  const caps=values=>(values||[]).map(value=>value.replace(/^CAP_/,'')).sort().join(',');
+  if(!idPattern.test(relay?.Id||'')||relay.Id===target.containerId||
+      relay.Name!=='/'+name||relay.Image!==imageId||
+      labels?.[tapOwnerLabel]!==target.containerId||labels?.[tapEpochLabel]!==undefined||labels?.[tapTokenLabel]!==undefined||
+      !Number.isFinite(created)||!Number.isFinite(started)||created<started||
+      host?.AutoRemove!==true||host.NetworkMode!=='container:'+target.containerId||
+      host.ReadonlyRootfs!==true||host.Privileged!==false||relay.Config?.User!=='0:0'||
+      caps(host.CapAdd)!=='NET_ADMIN'||caps(host.CapDrop)!=='ALL'||
+      host.Devices?.length!==1||host.Devices[0].PathOnHost!=='/dev/net/tun'||
+      host.Devices[0].PathInContainer!=='/dev/net/tun'||host.Devices[0].CgroupPermissions!=='rwm'||
+      !host.SecurityOpt?.some(opt=>['no-new-privileges','no-new-privileges:true'].includes(opt))||
+      JSON.stringify(relay.Config?.Entrypoint)!==JSON.stringify(['python3'])||
+      cmd?.[0]!=='-u'||cmd?.[1]!=='-c'||cmd?.[3]!== (address||'')||blob!==legacyTapScriptBlob){
+    throw Error('CONTAINER_TAP_OWNERSHIP_CHANGED');
+  }
+  return {id:relay.Id,daemonId:target.daemonId,containerId:target.containerId,imageId,name,legacy:true};
+}
+
 async function tapByIdentity(id){
   return daemonRequest('/containers/'+encodeURIComponent(id)+'/json').catch(error=>{
     if(error.message==='DOCKER_ENGINE_HTTP_404')return null;
@@ -236,9 +264,11 @@ export async function retireLocalDockerTap({target,imageId,name,script,address,e
       previous.imageId!==imageId||previous.name!==name||previous.epoch!==epoch||!idPattern.test(previous.id||'')||
       !idPattern.test(previous.token||'')))throw Error('CONTAINER_TAP_RECEIPT_INVALID');
   const label=relay.Config?.Labels?.[tapTokenLabel];
-  const receipt=dockerTapReceipt(relay,{target,imageId,name,script,address,epoch,
-    tokens:[previous?.token,token,initialToken,...recoveryTokens].filter(Boolean),
-    expectedId:previous&&label===previous.token?previous.id:null});
+  const receipt=!previous&&!initialToken&&label===undefined
+    ?legacyDockerTapReceipt(relay,{target,imageId,name,address})
+    :dockerTapReceipt(relay,{target,imageId,name,script,address,epoch,
+      tokens:[previous?.token,token,initialToken,...recoveryTokens].filter(Boolean),
+      expectedId:previous&&label===previous.token?previous.id:null});
   try{await stopExactTap(receipt);}
   catch(error){error.uncertain=true;throw error;}
   if(await tapByIdentity(name))throw Error('CONTAINER_TAP_NAME_REUSED');

@@ -1,6 +1,6 @@
 {
-  "commit": "9f7c5dd8ba8513b0dc5103a269a0136761f09e4f",
-  "tree": "6bdc29561596d9b6f661404d333c713036875603",
+  "commit": "db21bf9b2f9dee1669fd41481f9b6193d4d3fc74",
+  "tree": "c4918f33b8dd18549a558ccc0eedd73b2c67ad9e",
   "files": [
     {
       "path": ".gitattributes",
@@ -2179,8 +2179,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/native-appliance-provider.mjs",
-      "blob": "239bf556f7592dfdff10af1670d67b2b5c0d5b19",
-      "size": 73022
+      "blob": "19f160c42dc8406cf389dc67f94deebbc8db96f5",
+      "size": 73015
     },
     {
       "path": "stack/local-runtime/persistence/native-knowledge-admission.mjs",
@@ -2519,8 +2519,8 @@
     },
     {
       "path": "stack/local-runtime/terminal/conpty-terminal-manager.mjs",
-      "blob": "6f2e879f1faf966bedeef87d749a44d041327d18",
-      "size": 16162
+      "blob": "8a63e007cba8c4c437efe25fc5bdb247068cf2ae",
+      "size": 16225
     },
     {
       "path": "stack/local-runtime/terminal/docker-exec-transport.mjs",
@@ -2529,8 +2529,8 @@
     },
     {
       "path": "stack/local-runtime/terminal/docker-terminal-target.mjs",
-      "blob": "97cf12c0fa2969d8390ee62d27cf3708518bde45",
-      "size": 16325
+      "blob": "2f7527de06d48052313e8cc89b1a8e02f36cc003",
+      "size": 18507
     },
     {
       "path": "stack/local-runtime/terminal/powershell-readline-profile.mjs",
