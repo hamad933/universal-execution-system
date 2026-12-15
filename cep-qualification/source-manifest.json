@@ -1,6 +1,6 @@
 {
-  "commit": "7410cfa083903ff4f02f5ca634d50733e155d361",
-  "tree": "48db127f0cbb5c5141a1aca47dc5c2a0f2396291",
+  "commit": "cad8341e785fc83c2e6f02fafc151daec4b6d9a5",
+  "tree": "eedb3f57531a5b82e8a6ec7d6bfb36fbe0c259bd",
   "files": [
     {
       "path": ".gitattributes",
@@ -804,8 +804,8 @@
     },
     {
       "path": "dist/foundation/operational/guest-display.js",
-      "blob": "f648b72eba9734bd891eef9f258385d465ae9b41",
-      "size": 8662
+      "blob": "22dd4ddeeeebc929a0ee211ce0080f11f83975f0",
+      "size": 11030
     },
     {
       "path": "dist/foundation/operational/native-device-window.js",
@@ -2078,6 +2078,11 @@
       "size": 52161
     },
     {
+      "path": "stack/local-runtime/appliances/display-custody.mjs",
+      "blob": "b8f153bb179dfd4f4068d4dedd002559d52fe8d1",
+      "size": 1817
+    },
+    {
       "path": "stack/local-runtime/appliances/docker-fabric.mjs",
       "blob": "1a5e55e291c5098e140f724c2c9a1b026e93a7a3",
       "size": 2968
@@ -2209,8 +2214,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/native-appliance-provider.mjs",
-      "blob": "21ea0498512f61a57728a884fc2fd3d066a67d71",
-      "size": 91758
+      "blob": "1eb6a9742a75b6c9b259d30be44d77bea84a91e8",
+      "size": 92808
     },
     {
       "path": "stack/local-runtime/persistence/native-knowledge-admission.mjs",
@@ -2539,8 +2544,8 @@
     },
     {
       "path": "stack/local-runtime/server.mjs",
-      "blob": "8fba4bf6272a255e1bddbdba22cf24f951abbbbf",
-      "size": 58670
+      "blob": "02bfdc3f2705b61f3599a70b24c20fd54b39bce0",
+      "size": 59034
     },
     {
       "path": "stack/local-runtime/terminal/bash-readline-profile.mjs",
@@ -3364,8 +3369,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/operational/guest-display.ts",
-      "blob": "6791b9b8f8ba0b691349a6d7ad3f378d9bfb65ae",
-      "size": 8755
+      "blob": "20a76ed7d492d012792203162d48dd1d748865a4",
+      "size": 11030
     },
     {
       "path": "stack/native-typescript/foundation/operational/native-device-window.ts",
