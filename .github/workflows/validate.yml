@@ -55,8 +55,9 @@ jobs:
             sudo apt-get update -qq
             sudo timeout 180 apt-get install -y --no-install-recommends virtualbox || true
           fi
-          if command -v VBoxManage; then
-            echo "CEP_VBOX_MANAGE=$(realpath "$(command -v VBoxManage)")" >> "$GITHUB_ENV"
+          if test -x /usr/lib/virtualbox/VBoxManage; then
+            /usr/lib/virtualbox/VBoxManage --version
+            echo "CEP_VBOX_MANAGE=/usr/lib/virtualbox/VBoxManage" >> "$GITHUB_ENV"
             echo "CEP_TEST_ACTUAL_VBOX=1" >> "$GITHUB_ENV"
           else
             echo NOT_RUN_ACTUAL_VBOX_PROVIDER_UNAVAILABLE
@@ -64,3 +65,22 @@ jobs:
       - name: Actual isolated registered VM and snapshot metadata
         working-directory: cep-qualification
         run: CEP_APPLIANCE_PYTHON=python3 node ues-native-source-observation.mjs
+  browser-fixture:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Actual Chrome DOM and independent source status
+        working-directory: cep-qualification
+        shell: bash
+        run: |
+          node verify-native-source-observation.mjs
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.52.0
+          CEP_APPLIANCE_PYTHON=python3 node ues-native-source-dom.mjs
