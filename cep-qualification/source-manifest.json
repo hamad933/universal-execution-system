@@ -1,6 +1,6 @@
 {
-  "commit": "078bf1509b84eaa3a65cce7a93236be4490b0ba8",
-  "tree": "4c7f0621e48a16697ab3d771f079eb018bc0f4d4",
+  "commit": "149bb9a84eeb1a132abd245bfe2fdff0113cad38",
+  "tree": "b5eab31a5d8083ce22d1e61b6c8be9cceb4d0b5a",
   "files": [
     {
       "path": ".gitattributes",
@@ -794,8 +794,8 @@
     },
     {
       "path": "dist/foundation/operational/appliance-actions.js",
-      "blob": "78bd7f8e1b34588ba0ea74a6b344851a36ea82e2",
-      "size": 42825
+      "blob": "761527c01621728cc1944342f6fe26c47fec8a5f",
+      "size": 46213
     },
     {
       "path": "dist/foundation/operational/container-session-route.js",
@@ -2119,8 +2119,13 @@
     },
     {
       "path": "stack/local-runtime/appliances/source-maintenance.mjs",
-      "blob": "d549cd765bad78f00bf36dec24cc38ad8dd8b213",
-      "size": 8072
+      "blob": "30e1512b57becb88751eb5da77d2c09209c6669c",
+      "size": 14967
+    },
+    {
+      "path": "stack/local-runtime/appliances/vbox-source-control.py",
+      "blob": "3e78f8161519ad93fbfe25e836ec49c6b6966db5",
+      "size": 10033
     },
     {
       "path": "stack/local-runtime/audit/audit-event-provider.mjs",
@@ -2184,8 +2189,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/native-appliance-provider.mjs",
-      "blob": "e2863c9cf4e1208e18e373d42cc97985a8447226",
-      "size": 73158
+      "blob": "b99b3fd8537900dec7a3789dda0ff537da7feaf6",
+      "size": 74533
     },
     {
       "path": "stack/local-runtime/persistence/native-knowledge-admission.mjs",
@@ -3329,8 +3334,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/operational/appliance-actions.ts",
-      "blob": "b820f89c71971d8d5e8bb2cad2d38b0fbbe82dfa",
-      "size": 43065
+      "blob": "4e77f8631e2c0a3e4c411f94d3ec09ede4cdcba3",
+      "size": 46453
     },
     {
       "path": "stack/native-typescript/foundation/operational/container-session-route.ts",

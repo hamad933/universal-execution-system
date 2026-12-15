@@ -4,10 +4,12 @@ import {dirname,extname,isAbsolute,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {selectedLocalPath} from './local-path-custody.mjs';
 import {runTool} from './engine-tools.mjs';
+import {setTimeout as delay} from 'node:timers/promises';
 import {vmx} from './catalog-import.mjs';
 
 const hash=value=>createHash('sha256').update(typeof value==='string'||Buffer.isBuffer(value)?value:JSON.stringify(value)).digest('hex');
 const xmlHelper=fileURLToPath(new URL('./import-descriptor.py',import.meta.url));
+const sdkHelper=fileURLToPath(new URL('./vbox-source-control.py',import.meta.url));
 const uuidPattern=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const states=new Set(['poweroff','saved','aborted','aborted-saved','running','paused','stuck','starting','stopping','saving','restoring','teleporting','live-snapshotting']);
 const absent=error=>error?.code==='ENOENT'||error?.code==='ENOTDIR';
@@ -37,7 +39,7 @@ async function savedState(path,reference){
     const canonical=await selectedLocalPath(resolve(dirname(path),reference),'APPLIANCE_SOURCE_STATE_PATH_CHANGED');
     const info=await stat(canonical,{bigint:true});
     if(!info.isFile())return {reference,status:'REFERENCE_UNRESOLVED'};
-    return {reference,path:canonical,status:'REFERENCED_FILE_PRESENT',bytes:String(info.size),modifiedNs:String(info.mtimeNs)};
+    return {reference,path:canonical,status:'REFERENCED_FILE_PRESENT',bytes:String(info.size),modifiedNs:String(info.mtimeNs),device:String(info.dev),inode:String(info.ino)};
   }catch(error){return {reference,status:absent(error)?'REFERENCED_FILE_MISSING':'REFERENCE_UNRESOLVED'};}
 }
 async function vboxDescriptor(path,signal){
@@ -72,9 +74,40 @@ export function parseVmrunList(output){
   if(!count||Number(count[1])!==lines.length)throw fault('APPLIANCE_SOURCE_PROVIDER_OBSERVATION_INVALID');
   return lines;
 }
+async function sdkRequest(source, mode, extra={}, signal){
+  const input={mode,path:source.path,machineId:source.machineId,...extra};
+  const result=await runTool(process.env.CEP_APPLIANCE_PYTHON||'python',[sdkHelper,JSON.stringify(input)],{timeout:20000,signal});
+  return JSON.parse(result.stdout);
+}
+const sdkStateNames={poweroff:'PoweredOff',saved:'Saved',running:'Running',paused:'Paused',aborted:'Aborted','aborted-saved':'AbortedSaved'};
+async function observeVBoxSession(source,signal){
+  try{
+    const sdk=await sdkRequest(source,'inspect',{},signal);
+    if(sdk.machineId!==source.machineId||
+      await selectedLocalPath(sdk.configFile,'APPLIANCE_SOURCE_PROVIDER_IDENTITY_CHANGED')!==source.path||
+      (sdkStateNames[source.runtime]&&sdk.state!==sdkStateNames[source.runtime])||
+      !/^\d+$/.test(sdk.lastStateChange||'')||
+      (source.stateEpoch&&Date.parse(source.stateEpoch)!==Number(sdk.lastStateChange))||
+      source.version?.match(/^\d+\.\d+\.\d+/)?.[0]!==sdk.version?.match(/^\d+\.\d+\.\d+/)?.[0])
+      throw fault('APPLIANCE_SOURCE_PROVIDER_OBSERVATION_CHANGED');
+    if(hash(await readFile(source.path))!==source.descriptorDigest)throw fault('APPLIANCE_SOURCE_DEFINITION_CHANGED_DURING_INSPECTION');
+    const sameSaved=source.runtime==='saved'&&source.savedState?.status==='REFERENCED_FILE_PRESENT'&&
+      sdk.stateFilePath&&sdk.savedIdentity&&
+      await selectedLocalPath(sdk.stateFilePath,'APPLIANCE_SOURCE_STATE_PATH_CHANGED')===source.savedState.path;
+    source.providerSession=sdk;
+    source.sourceActions=[];
+    if(sameSaved&&sdk.sessionState==='Unlocked')source.sourceActions.push('source-discard-state');
+    if(['running','paused'].includes(source.runtime)&&sdk.sessionState==='Locked'&&source.acpi)
+      source.sourceActions.push('source-resume-shutdown');
+  }catch(error){
+    if(signal?.aborted)throw error;
+    source.providerSession=null;source.sourceActions=[];
+    source.sessionReason=error.code||error.message;
+  }
+}
 function observationToken(source){
   return hash([source.path,source.provider,source.machineId,source.descriptorDigest,source.mediaDigest,
-    source.executable,source.version,source.runtime,source.stateEpoch,source.savedState]);
+    source.executable,source.version,source.runtime,source.stateEpoch,source.savedState,source.providerSession]);
 }
 export async function inspectNativeSource(input,signal){
   const path=await selectedSource(input?.path),provider=extname(path).toLowerCase()==='.vbox'?'virtualbox':'vmware';
@@ -123,6 +156,79 @@ export async function inspectNativeSource(input,signal){
   }
   // A saved-state reference, powered-off observation or absent running-list
   // member does not establish a clean filesystem or orphaned lock.
+  if(source.provider==='virtualbox'&&source.providerStatus==='OBSERVED')await observeVBoxSession(source,signal);
   source.sourceToken=observationToken(source);
   return source;
+}
+
+const uncertain=code=>Object.assign(fault(code),{uncertain:true});
+const sourceKinds=new Set(['source-discard-state','source-resume-shutdown']);
+export async function maintainNativeSource(kind,input,{journal,save,signal}){
+  if(!sourceKinds.has(kind)||!/^[a-f0-9]{64}$/.test(input?.sourceToken||''))
+    throw fault('APPLIANCE_SOURCE_ACTION_TOKEN_REQUIRED');
+  const observe=()=>inspectNativeSource({path:input.path},signal);
+  const initial=await observe();
+  let state=journal;
+  const action=kind==='source-discard-state'?'discard':'live-resume-shutdown';
+  if(!state){
+    if(initial.sourceToken!==input.sourceToken)throw fault('APPLIANCE_SOURCE_OBSERVATION_CHANGED');
+    if(!initial.sourceActions?.includes(kind)||!initial.providerSession)
+      throw fault('APPLIANCE_SOURCE_ACTION_UNAVAILABLE');
+    const sdk=initial.providerSession;
+    state={kind,sourceToken:input.sourceToken,path:initial.path,machineId:initial.machineId,
+      mediaDigest:initial.mediaDigest,descriptorDigest:initial.descriptorDigest,initialState:initial.runtime,
+      initialEpoch:sdk.lastStateChange,savedPath:initial.savedState?.path??null,
+      savedIdentity:sdk.savedIdentity??null,savedObservation:initial.savedState,phase:'ISSUED'};
+    // Durable before possible external effect; a crash here is uncertain.
+    // A replay never issues the provider mutation a second time.
+    save(state);
+    try{
+      const ack=await sdkRequest(initial,action,{state:sdk.state,lastStateChange:sdk.lastStateChange,
+        descriptorDigest:initial.descriptorDigest,savedPath:state.savedPath,savedIdentity:state.savedIdentity},signal);
+      if(ack.action!==action||ack.providerSessionFenced!==true||
+        (action==='discard'&&(!ack.savedFileRetained||ack.state!=='PoweredOff'))||
+        (action==='live-resume-shutdown'&&ack.acpiRequested!==true))
+        throw uncertain('APPLIANCE_SOURCE_PROVIDER_ACK_INVALID');
+      state={...state,phase:'ACKNOWLEDGED',ack};save(state);
+    }catch(error){
+      // A provider rejection or disconnected subprocess may follow an effect.
+      // Only observed readback can settle the requested target.
+      state={...state,providerError:error.code||error.message};save(state);
+    }
+  }else if(state.kind!==kind||state.sourceToken!==input.sourceToken||state.path!==initial.path||
+    state.machineId!==initial.machineId||!['ISSUED','ACKNOWLEDGED'].includes(state.phase)){
+    throw uncertain('APPLIANCE_SOURCE_OPERATION_IDENTITY_CHANGED');
+  }
+  const deadline=Date.now()+(kind==='source-resume-shutdown'?25000:5000);
+  let final=initial;
+  do{
+    signal?.throwIfAborted();
+    final=await observe();
+    if(final.providerStatus!=='OBSERVED'||!final.providerSession||
+        final.machineId!==state.machineId||final.path!==state.path||final.mediaDigest!==state.mediaDigest)
+      throw uncertain('APPLIANCE_SOURCE_MAINTENANCE_READBACK_UNCERTAIN');
+    if(final.runtime==='poweroff'&&final.providerSession.sessionState==='Unlocked'&&
+      final.providerSession.lastStateChange!==state.initialEpoch&&final.savedState.status==='NONE_REFERENCED'){
+      if(kind==='source-discard-state'){
+        // SDK retained the saved file. A lost ACK is reconcilable only if
+        // its original path and metadata still agree with the selected file.
+        let info;
+        try{const file=await selectedLocalPath(state.savedPath,'APPLIANCE_SOURCE_STATE_PATH_CHANGED');
+          info=await stat(file,{bigint:true});
+          if(file!==state.savedPath||!info.isFile()||String(info.size)!==state.savedObservation.bytes||
+             String(info.mtimeNs)!==state.savedObservation.modifiedNs||String(info.dev)!==state.savedObservation.device||String(info.ino)!==state.savedObservation.inode)throw Error();}
+        catch{throw uncertain('APPLIANCE_SOURCE_RETAINED_STATE_UNCERTAIN');}
+      }
+      return {source:final,maintenance:{kind,previousState:state.initialState,
+        providerPoweredOffObserved:true,providerAcknowledged:state.phase==='ACKNOWLEDGED',
+        observedAfterInterruptedCommand:state.phase!=='ACKNOWLEDGED',
+        guestShutdownConsistency:'NOT_ESTABLISHED',mediaGraphPreserved:true,
+        ...(kind==='source-discard-state'?{retainedSavedState:state.savedPath}:
+          {acpiRequested:state.ack?.acpiRequested??null,resumed:state.ack?.resumed??null})}};
+    }
+    if(['aborted','aborted-saved','stuck'].includes(final.runtime))
+      throw uncertain('APPLIANCE_SOURCE_UNCLEAN_OR_ABORTED_STATE');
+    if(Date.now()<deadline)await delay(500,null,{signal});
+  }while(Date.now()<deadline);
+  throw uncertain('APPLIANCE_SOURCE_MAINTENANCE_PENDING_READBACK');
 }
