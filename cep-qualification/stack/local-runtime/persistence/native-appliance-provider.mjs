@@ -15,7 +15,7 @@ import {inspectNativeSource,maintainNativeSource,sourceKinds as sourceMaintenanc
 import {diagnoseNativeSourceAccess} from '../appliances/source-access.mjs';
 import {portableDiskName,portableLabSchema,portableQemuProfile,readPortableLab,capturePortableFirmware,assertPortableFirmwarePair,stagePortableFirmwareSeed,readManagedFirmwareSeed} from '../appliances/portable-native-lab.mjs';
 import {canonicalJson} from './sqlite-persistence-provider.mjs';
-import {inspectLocalDockerImage,observeProvisionedDockerTarget,provisionLocalDockerTarget,stopLocalDockerTarget} from '../terminal/docker-terminal-target.mjs';
+import {inspectLocalDockerImage,observeProvisionedDockerTarget,prepareNativeDockerLaunch,dispatchNativeDockerLaunch,observeNativeDockerLaunch,stopLocalDockerTarget} from '../terminal/docker-terminal-target.mjs';
 
 const digest = value => createHash('sha256').update(canonicalJson(value)).digest('hex');
 const now = () => new Date().toISOString();
@@ -381,7 +381,8 @@ export class NativeApplianceProvider {
       }
       if(prior.kind==='start'&&['PENDING','UNCERTAIN'].includes(prior.state)){
         const row=this.instance(input.instanceId),runtime=parse(row.runtime_json);
-        recovering=runtime?.engine==='qemu'&&runtime.launchProtocol==='CEP_QEMU_RECONNECT_V1'&&
+        recovering=((runtime?.engine==='qemu'&&runtime.launchProtocol==='CEP_QEMU_RECONNECT_V1')||
+          (runtime?.engine==='docker'&&runtime.launchProtocol==='CEP_DOCKER_RECONNECT_V1'))&&
           runtime.startOperationId===id&&runtime.startExpectedRevision===input.expectedRevision;
       }
       if(journalKinds.has(prior.kind)&&['PENDING','UNCERTAIN'].includes(prior.state))recovering=true;
@@ -606,7 +607,8 @@ export class NativeApplianceProvider {
     if(action==='shutdown'&&row.run_id!==input.runId)throw error('APPLIANCE_RECOVERY_RUN_MISMATCH',409);
     if(action==='reconcile'&&row.run_id!==input.runId)throw error('APPLIANCE_RECOVERY_RUN_MISMATCH',409);
     const runtime=parse(row.runtime_json);
-    const startReplay=action==='start'&&runtime?.engine==='qemu'&&runtime.launchProtocol==='CEP_QEMU_RECONNECT_V1'&&
+    const startReplay=action==='start'&&((runtime?.engine==='qemu'&&runtime.launchProtocol==='CEP_QEMU_RECONNECT_V1')||
+      (runtime?.engine==='docker'&&runtime.launchProtocol==='CEP_DOCKER_RECONNECT_V1'))&&
       !!input.operationId&&runtime.startOperationId===input.operationId&&runtime.startExpectedRevision===input.expectedRevision;
     if (row.revision !== input.expectedRevision&&action!=='shutdown'&&!startReplay) throw error('APPLIANCE_INSTANCE_REVISION_CONFLICT',409);
     const promise = this.applyLifecycle(action,row,input,{startReplay}).finally(() => this.lifecycle.delete(row.id));
@@ -689,8 +691,40 @@ export class NativeApplianceProvider {
       });
   }
 
-  async reconcileDocker(row,previous,operationId) {
+  recordDockerLaunch(row,epoch,launch){
+    const current=this.instance(row.id),runtime=parse(current.runtime_json);
+    if(!runtime||runtime.epoch!==epoch||runtime.launchProtocol!=='CEP_DOCKER_RECONNECT_V1')
+      throw error('APPLIANCE_DOCKER_LAUNCH_RECORD_CHANGED',409);
+    this.connection.prepare('UPDATE native_appliance_instances SET runtime_json=? WHERE id=?')
+      .run(canonicalJson({...runtime,dockerLaunch:launch}),row.id);
+  }
+
+  async reconcileDocker(row,previous,operationId,{startReplay=false}={}) {
     const profile=this.profile(row.profile_id), authored=parse(row.binding_json),image=profile.specification.dockerImage;
+    if(previous.launchProtocol==='CEP_DOCKER_RECONNECT_V1'){
+      if(profile.engine!=='docker'||!image||previous.profileRevision!==profile.revision)
+        throw error('APPLIANCE_DOCKER_RECOVERY_PROFILE_CHANGED',409);
+      const launch=previous.dockerLaunch;
+      if(launch&&(launch.epoch!==previous.epoch||launch.name!=='cep-device-'+row.id||
+          launch.imageId!==image.imageId||launch.daemonId!==image.daemonId))
+        throw error('APPLIANCE_DOCKER_RECOVERY_LAUNCH_BINDING_CHANGED',409);
+      if(!previous.container){
+        this.assertRun(authored,row.profile_id);
+        if(!launch&&row.state!=='STARTING')throw error('APPLIANCE_DOCKER_LAUNCH_RECORD_UNAVAILABLE',409);
+        const observed=launch?await observeNativeDockerLaunch(launch,authored):{running:false,observed:'DOCKER_NATIVE_LAUNCH_NOT_DISPATCHED'};
+        if(!observed.running)return this.connection.transaction(()=>{
+          this.update(row,'STOPPED',null);
+          const result={instance:this.describe(this.instance(row.id)),observed:observed.observed,applied:false};
+          if(operationId)this.recordOperation(operationId,'COMMITTED',{ok:true,operationId,...result});
+          return result;
+        });
+        // Persist the exact independently observed container before a relay
+        // or exec is launched. Its workload is never restarted by recovery.
+        previous={...previous,container:observed.target,relayToken:image.relayImageId?digest([previous.epoch,'relay-start']):null};
+        this.connection.prepare('UPDATE native_appliance_instances SET runtime_json=? WHERE id=?')
+          .run(canonicalJson(previous),row.id);
+      }
+    }
     const {target,running}=await observeProvisionedDockerTarget(previous.container,'cep-device-'+row.id,authored);
     const token=digest([previous.epoch,operationId,'relay-reattach']);
     const recoveryTokens=this.relayRecoveryTokens(row,previous.epoch);
@@ -723,7 +757,7 @@ export class NativeApplianceProvider {
         this.update(row,'RUNNING',{...previous,container:target,sessionId:current.id,processId:current.processId,
           ...(relay?{relay:relay.receipt,relayToken:token}:{}),
           reattachment:{previousSessionId:previous.sessionId,attachedAt:now()}});
-        const result={instance:this.describe(this.instance(row.id)),observed:'RECORDED_DOCKER_CONTAINER_REATTACHED'};
+        const result={instance:this.describe(this.instance(row.id)),observed:'RECORDED_DOCKER_CONTAINER_REATTACHED',...(startReplay?{recoveredStart:true}:{})};
         this.recordOperation(operationId,'COMMITTED',{ok:true,operationId,...result});
         return result;
       });
@@ -743,8 +777,9 @@ export class NativeApplianceProvider {
     if (action === 'clone-disk' || action === 'clone-snapshot' || action === 'export-disk') return this.diskCopy(action,row,input);
     if (action === 'inspect-disks') return this.inspectStoppedDisks(row,input);
     if (action === 'stage-startup-config') return this.stageStartupConfig(row,input);
-    if(action==='reconcile'&&this.dockerChannelBroken(live)){
-      if(input.epoch!==live.binding.epoch)throw error('APPLIANCE_INSTANCE_EPOCH_MISMATCH',409);
+    if((action==='reconcile'||startReplay)&&this.dockerChannelBroken(live)){
+      const epoch=startReplay?parse(row.runtime_json)?.epoch:input.epoch;
+      if(epoch!==live.binding.epoch)throw error('APPLIANCE_INSTANCE_EPOCH_MISMATCH',409);
       if(live.relay)await live.relay.stop();
       const {cleanup}=await this.terminal.close(live.session.id);
       if(!cleanup.exited)throw Object.assign(error('APPLIANCE_DOCKER_CHANNEL_DETACH_UNCERTAIN',409),{uncertain:true});
@@ -755,7 +790,11 @@ export class NativeApplianceProvider {
       if(epoch!==live.binding.epoch)throw error('APPLIANCE_INSTANCE_EPOCH_MISMATCH',409);
       this.clearLive(row.id,live);live=null;
     }
-    if(startReplay&&!live)return this.reconcileQemu(row,parse(row.runtime_json),input.operationId,{startReplay:true});
+    if(startReplay&&!live){
+      const previous=parse(row.runtime_json);
+      return previous.engine==='docker'?this.reconcileDocker(row,previous,input.operationId,{startReplay:true}):
+        this.reconcileQemu(row,previous,input.operationId,{startReplay:true});
+    }
     if (action === 'reconcile' && !live) {
       const previous = parse(row.runtime_json);
       if(!previous||previous.epoch!==input.epoch)throw error('APPLIANCE_INSTANCE_EPOCH_MISMATCH',409);
@@ -1244,7 +1283,9 @@ export class NativeApplianceProvider {
     }
     const epoch = randomUUID();
     this.update(row,'STARTING',profile.engine==='qemu'?{epoch,engine:'qemu',launchProtocol:'CEP_QEMU_RECONNECT_V1',
-      storageRootId:rootId,profileRevision:profile.revision,startOperationId:operationId,startExpectedRevision:row.revision}:{epoch});
+      storageRootId:rootId,profileRevision:profile.revision,startOperationId:operationId,startExpectedRevision:row.revision}:
+      profile.engine==='docker'?{epoch,engine:'docker',launchProtocol:'CEP_DOCKER_RECONNECT_V1',profileRevision:profile.revision,
+        startOperationId:operationId,startExpectedRevision:row.revision}:{epoch});
     this.pendingMemoryBytes += reservation;
     let live;
     try {
@@ -1252,9 +1293,11 @@ export class NativeApplianceProvider {
         const image = profile.specification.dockerImage;
         if (!image) throw error('APPLIANCE_DOCKER_IMAGE_REQUIRED');
         const authored=parse(row.binding_json);
-        const container=await provisionLocalDockerTarget({...image,name:'cep-device-' + row.id},authored);
+        const launch=await prepareNativeDockerLaunch({...image,name:'cep-device-' + row.id},authored,epoch);
+        this.recordDockerLaunch(row,epoch,launch);
+        const container=await dispatchNativeDockerLaunch(launch,authored,receipt=>this.recordDockerLaunch(row,epoch,receipt));
         const relayToken=image.relayImageId?digest([epoch,'relay-start']):null;
-        this.update(row,'STARTING',{epoch,engine:'docker',container,relayToken});
+        this.update(row,'STARTING',{...parse(this.instance(row.id).runtime_json),container,relayToken});
         let relay,session,ports=[];
         try{
           if(image.relayImageId)relay=await openDockerFabric(container,image,row,authored.networkAddress,{epoch,token:relayToken});
@@ -1266,7 +1309,9 @@ export class NativeApplianceProvider {
           for(const port of ports)this.fabric.removePort(port);
           if(session)await this.terminal.close(session.id).then(({cleanup})=>{if(!cleanup.exited)error.uncertain=true;}).catch(()=>{error.uncertain=true;});
           if(relay)await relay.stop().catch(()=>{error.uncertain=true;});
-          await stopLocalDockerTarget(container).catch(()=>{error.uncertain=true;});
+          // The actual container has been started and recorded. A failed
+          // presentation/relay attach must not stop or recreate the workload.
+          error.uncertain=true;
           throw error;
         }
       } else {
@@ -1287,7 +1332,7 @@ export class NativeApplianceProvider {
       this.active.set(row.id,live);
       const current = this.terminal.session(live.session.id);
       if (!current || ['unavailable','completed'].includes(current.state)) throw error('APPLIANCE_ENGINE_EXIT_BEFORE_ATTACH');
-      const runtime={...(profile.engine==='qemu'?parse(this.instance(row.id).runtime_json):{}),epoch,sessionId:current.id,processId:current.processId,
+      const runtime={...(['qemu','docker'].includes(profile.engine)?parse(this.instance(row.id).runtime_json):{}),epoch,sessionId:current.id,processId:current.processId,
         executable:live.toolPath ?? null,startedAt:current.createdAt,engine:profile.engine,qmp:live.features ?? null,
         ...(live.container ? {container:live.container,relayToken:live.relayToken??null,...(live.relay?{relay:live.relay.receipt}:{})} : {}),...(live.startup?{startup:live.startup}:{}),
         ...(live.firmware?{firmware:live.firmware}:{}),
@@ -1296,13 +1341,20 @@ export class NativeApplianceProvider {
         this.update(row,'RUNNING',runtime);
         const result={instance:this.describe(this.instance(row.id))};
         // Direct start acknowledgement is atomic with the new RUNNING revision.
-        if(profile.engine==='qemu'&&operationId)this.recordOperation(operationId,'COMMITTED',{ok:true,operationId,...result});
+        if(['qemu','docker'].includes(profile.engine)&&operationId)this.recordOperation(operationId,'COMMITTED',{ok:true,operationId,...result});
         return result;
       });
     } catch (e) {
-      if (live) await this.stop(row,live);
+      if(live?.container){
+        if(live.relay)await live.relay.stop().catch(()=>{});
+        await this.terminal.close(live.session.id).catch(()=>{});
+        if(this.active.get(row.id)===live)this.clearLive(row.id,live);
+        else for(const port of live.ports)this.fabric.removePort(port);
+        e.uncertain=true;
+        this.update(row,'UNRECONCILED',parse(this.instance(row.id).runtime_json));
+      }else if (live) await this.stop(row,live);
       else if (!e.uncertain) this.update(row,'STOPPED',null);
-      else if(profile.engine==='docker'&&parse(this.instance(row.id).runtime_json)?.container)this.update(row,'UNRECONCILED',parse(this.instance(row.id).runtime_json));
+      else if(profile.engine==='docker'&&parse(this.instance(row.id).runtime_json)?.launchProtocol==='CEP_DOCKER_RECONNECT_V1')this.update(row,'UNRECONCILED',parse(this.instance(row.id).runtime_json));
       else if(profile.engine==='qemu')this.update(row,'UNRECONCILED',parse(this.instance(row.id).runtime_json));
       else if(Number.isSafeInteger(e.processId))this.update(row,'UNRECONCILED',{epoch,engine:profile.engine,processId:e.processId});
       throw e;
