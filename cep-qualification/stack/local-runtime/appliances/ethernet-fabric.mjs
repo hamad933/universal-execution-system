@@ -239,8 +239,14 @@ export class EthernetFabric {
     };
   }
 
-  async startCapture(id, path, limit) {
+  // Object identity is an admission token, not a persisted link identifier.
+  // A delete/recreate may reuse both the logical ID and numeric revision.
+  captureTarget(id){return this.links.get(id);}
+
+  async startCapture(id, path, limit, expectedLink=this.captureTarget(id)) {
+    if(this.closing)throw Error('APPLIANCE_FABRIC_CLOSING');
     const link = this.links.get(id);
+    if(link!==expectedLink)throw Error('APPLIANCE_CAPTURE_LINK_CHANGED');
     if (!link || link.capture) throw Error('APPLIANCE_CAPTURE_ALREADY_ACTIVE_OR_LINK_MISSING');
     if(link.medium!=='ethernet')throw Error('APPLIANCE_CAPTURE_SERIAL_FORMAT_UNAVAILABLE');
     const fd = await open(path, 'wx');
@@ -248,7 +254,7 @@ export class EthernetFabric {
       // PCAP, little-endian microseconds, Ethernet link-layer type.
       const header = Buffer.from('d4c3b2a10200040000000000000000000024000001000000', 'hex');
       await fd.writeFile(header);
-      if (this.links.get(id) !== link || link.capture) throw Error('APPLIANCE_CAPTURE_LINK_CHANGED');
+      if (this.closing || this.links.get(id) !== link || link.capture) throw Error('APPLIANCE_CAPTURE_LINK_CHANGED');
       link.capture = {fd, path, limit, count: 0, bytes: header.length, chain: Promise.resolve(),
         pending: 0, dropped: 0, error: null, limited: false};
       return this.captureReceipt(link.capture);
