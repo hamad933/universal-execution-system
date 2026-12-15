@@ -52,6 +52,11 @@ try{
  assert.equal(count(),1);const source=await create(profile.id,'run-source','source-node');
  await boot(source);await sleep(12000);await stop(source);
  const sourceDir=join(storage,'instances',source.id);
+ const fs=await import('node:fs/promises'), pinPath=join(sourceDir,'uefi-firmware.json');
+ const pathStat=await fs.lstat(pinPath),handle=await fs.open(pinPath,'r');
+ const handleStat=await handle.stat();await handle.close();
+ const fields=x=>({dev:x.dev,ino:x.ino,size:x.size,mtimeMs:x.mtimeMs,ctimeMs:x.ctimeMs});
+ console.log('WINDOWS_FIRMWARE_PATH_HANDLE_IDENTITY',JSON.stringify({path:fields(pathStat),handle:fields(handleStat)}));
  const actual=await capturePortableFirmware(sourceDir,0);
  assert.notEqual(actual.state.digest,templateHash,'actual QEMU must establish non-template variable state');
  const exported=await action('export-lab',{binding:{surface:'labs',runId:'run-source'},name:'UEFI exported lab',deviceRevisions:{[source.id]:get(source.id).revision}});
@@ -93,5 +98,5 @@ try{
  writeFileSync(managedPath,stateBytes);
  assert.equal(blob(readFileSync(seed)),'95535136945c735593c446c2ec05d398018e3672');
  assert.deepEqual(p.connection.prepare('PRAGMA foreign_key_check').all(),[]);
- console.log('PASS_PORTABLE_UEFI_REAL_QEMU_OFFICIAL_PROVIDER',JSON.stringify({source:'32e39ec389c1e7c5987bab55fb4560649779c7eb',sourceFirmwareDigest:actual.state.digest,templateHash,managedSeed:receipt.digest,actualQmpBoots:3,sourceUnchanged:true,donorUnchanged:true,profileCount:count(),replay:true,negativeMissingState:true,negativeTamper:true,negativePair:true,negativeManagedSeed:true,scope:'real QEMU, exact OVMF pair and official isolated SQLite; synthetic Run binding fixture, not Owner-local or authored UI acceptance'}));
+ console.log('PASS_PORTABLE_UEFI_REAL_QEMU_OFFICIAL_PROVIDER',JSON.stringify({source:'154901dd420743cac79fd7c6c4fcb05f4b80ab46',sourceFirmwareDigest:actual.state.digest,templateHash,managedSeed:receipt.digest,actualQmpBoots:3,sourceUnchanged:true,donorUnchanged:true,profileCount:count(),replay:true,negativeMissingState:true,negativeTamper:true,negativePair:true,negativeManagedSeed:true,scope:'real QEMU, exact OVMF pair and official isolated SQLite; synthetic Run binding fixture, not Owner-local or authored UI acceptance'}));
 }finally{clearTimeout(watchdog);await native.shutdown().catch(e=>console.error('NATIVE_CLEANUP',e.message));await terminal.shutdown().catch(e=>console.error('TERMINAL_CLEANUP',e.message));p.close();try{rmSync(root,{recursive:true,force:true,maxRetries:3});}catch(e){console.log('TEMP_CLEANUP',e.code);}}

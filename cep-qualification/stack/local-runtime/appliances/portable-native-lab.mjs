@@ -51,9 +51,14 @@ async function readExactFirmwareFile(path,size){
   if(!before.isFile()||before.size!==size||await realpath(path)!==path)throw firmwareError();
   const handle=await open(path,'r');
   try{
-    if(identity(await handle.stat())!==identity(before))throw firmwareError();
+    // Windows path stat and handle stat do not always expose the same
+    // device/file identifiers. Compare each observation within its own route,
+    // and independently prove the selected path yields the exact same bytes.
+    const opened=await handle.stat();
+    if(!opened.isFile()||opened.size!==size)throw firmwareError();
     const bytes=await handle.readFile();
-    if(bytes.length!==size||identity(await handle.stat())!==identity(before)||
+    const selected=await readFile(path);
+    if(bytes.length!==size||!bytes.equals(selected)||identity(await handle.stat())!==identity(opened)||
         identity(await lstat(path))!==identity(before)||await realpath(path)!==path)throw firmwareError();
     return bytes;
   }finally{await handle.close();}

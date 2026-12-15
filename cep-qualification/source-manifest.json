@@ -1,6 +1,6 @@
 {
-  "commit": "32e39ec389c1e7c5987bab55fb4560649779c7eb",
-  "tree": "18e06e16b04e983e5ed0addacdd875f85128c5d4",
+  "commit": "154901dd420743cac79fd7c6c4fcb05f4b80ab46",
+  "tree": "8af9c4ab89890e0f386123d1b596bf17c2d18390",
   "files": [
     {
       "path": ".gitattributes",
@@ -2114,8 +2114,8 @@
     },
     {
       "path": "stack/local-runtime/appliances/portable-native-lab.mjs",
-      "blob": "cccaa45c125aa9df23acfaa191ceb5731422a1cf",
-      "size": 10575
+      "blob": "16a310d9ea2c5caeda87765c7d63991273936a9c",
+      "size": 10895
     },
     {
       "path": "stack/local-runtime/audit/audit-event-provider.mjs",
