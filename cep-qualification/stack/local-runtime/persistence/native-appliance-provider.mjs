@@ -1,11 +1,12 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {createReadStream} from 'node:fs';
-import {mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, statfs, unlink, writeFile} from 'node:fs/promises';
+import {lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, statfs, unlink, writeFile} from 'node:fs/promises';
 import {dirname, extname, isAbsolute, join, resolve} from 'node:path';
 import {isIP} from 'node:net';
 import {freemem} from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
 import {EthernetFabric} from '../appliances/ethernet-fabric.mjs';
+import {selectedLocalPath} from '../appliances/local-path-custody.mjs';
 import {inspectImport, readAssetLocation, resolveVariantMedia, selectGns3Device, stageImport, stageIndependentQemuCopy} from '../appliances/catalog-import.mjs';
 import {engineStatus,ovmfFirmware,runTool,tool} from '../appliances/engine-tools.mjs';
 import {dynamipsStartupPath,frameOf,startEngine} from '../appliances/native-engine.mjs';
@@ -64,10 +65,10 @@ export class NativeApplianceProvider {
 
   async openStorage() {
     if (!this.configuredRoot || !isAbsolute(this.configuredRoot)) throw error('APPLIANCE_STORAGE_NOT_CONFIGURED');
-    const root = await realpath(this.configuredRoot);
-    if (root !== resolve(this.configuredRoot)) throw error('APPLIANCE_STORAGE_PATH_CHANGED');
+    const root = await selectedLocalPath(this.configuredRoot,'APPLIANCE_STORAGE_PATH_CHANGED');
     const marker = join(root,'.cep-appliance-storage');
     try { await writeFile(marker, randomUUID() + '\n', {flag:'wx'}); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    if(!(await lstat(marker)).isFile()||await realpath(marker)!==marker)throw error('APPLIANCE_STORAGE_MARKER_INVALID');
     const id = (await readFile(marker,'utf8')).trim();
     if (!/^[a-f0-9-]{36}$/.test(id)) throw error('APPLIANCE_STORAGE_MARKER_INVALID');
     return {root, rootId:id};

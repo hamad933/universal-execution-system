@@ -1,4 +1,4 @@
-name: CEP Event234 exact changed-owner qualification
+name: CEP custody and input receipts changed-owner qualification
 on:
   workflow_dispatch:
 permissions:
@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        phase: [provider, qemu]
+        phase: [paths, terminal, qemu]
     runs-on: windows-2025
     timeout-minutes: 12
     steps:
@@ -18,82 +18,59 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Exact source subset and dependencies
+      - name: Exact changed source and dependencies
         shell: pwsh
         working-directory: cep-qualification
         run: |
-          node verify-event234-source.mjs
+          node verify-custody-receipts-source.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm ci --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Deterministic build and changed native syntax
-        if: matrix.phase == 'build'
+      - name: Syntax of changed runtime owners
+        if: matrix.phase == 'paths'
         shell: pwsh
         working-directory: cep-qualification
         run: |
-          node tools/build-runtime.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node verify-event234-source.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-ChildItem stack/local-runtime/appliances -Filter '*.mjs' | ForEach-Object {
-            node --check $_.FullName
-            if ($LASTEXITCODE -ne 0) { throw "Syntax failed: $_" }
+          $paths = @('stack/local-runtime/appliances/local-path-custody.mjs','stack/local-runtime/appliances/portable-native-lab.mjs','stack/local-runtime/appliances/catalog-import.mjs','stack/local-runtime/appliances/engine-tools.mjs','stack/local-runtime/persistence/native-appliance-provider.mjs','stack/local-runtime/terminal/conpty-terminal-manager.mjs')
+          foreach ($path in $paths) {
+            node --check $path
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          python -m py_compile stack/local-runtime/appliances/import-descriptor.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Changed owners actual provider, browser or model
-        if: contains(fromJSON('["model","provider","browser"]'), matrix.phase)
+      - name: Actual Windows alias custody and terminal input regressions
+        if: matrix.phase != 'qemu'
         shell: pwsh
         working-directory: cep-qualification
         timeout-minutes: 4
         run: |
-          node ues-event234-native-proof.mjs ${{ matrix.phase }}
+          node ues-custody-receipts-proof.mjs ${{ matrix.phase }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Actual network and local descriptor custody
-        if: matrix.phase == 'components'
-        shell: pwsh
-        working-directory: cep-qualification
-        timeout-minutes: 4
-        run: |
-          node ues-event234-components.mjs components
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Install QEMU for isolated synthetic image proof only
+      - name: Install QEMU only for actual synthetic serial proof
         if: matrix.phase == 'qemu'
         shell: pwsh
         timeout-minutes: 7
         run: |
           $q = Get-Command qemu-img.exe -ErrorAction SilentlyContinue
-          $paths = @("$env:ProgramFiles\qemu\qemu-img.exe", "$env:ProgramFiles\QEMU\qemu-img.exe")
+          $paths = @("$env:ProgramFiles\qemu\qemu-img.exe","$env:ProgramFiles\QEMU\qemu-img.exe")
           if (-not $q -and -not ($paths | Where-Object { Test-Path $_ })) {
             choco install qemu -y --no-progress --limit-output
             if ($LASTEXITCODE -ne 0) { throw 'QEMU_INSTALL_PREREQUISITE_FAILED' }
           }
           $path = if ($q) { $q.Source } else { $paths | Where-Object { Test-Path $_ } | Select-Object -First 1 }
           if (-not $path) { throw 'QEMU_IMG_PREREQUISITE_MISSING' }
-          "CEP_QEMU_IMG=$path" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
           $system = Join-Path (Split-Path $path) 'qemu-system-x86_64.exe'
           if (-not (Test-Path $system)) { throw 'QEMU_SYSTEM_PREREQUISITE_MISSING' }
+          "CEP_QEMU_IMG=$path" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
           "CEP_QEMU_SYSTEM=$system" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-          & $path --version
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Real QEMU image chain and checkpoint
+      - name: Actual QEMU raw input and alias-managed disk
         if: matrix.phase == 'qemu'
         shell: pwsh
         working-directory: cep-qualification
         timeout-minutes: 4
         run: |
-          node ues-event234-components.mjs qemu
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Real QEMU portable provider and authored Lab
-        if: matrix.phase == 'qemu' && (success() || failure())
-        shell: pwsh
-        working-directory: cep-qualification
-        timeout-minutes: 4
-        run: |
-          if (-not $env:CEP_QEMU_IMG) { throw 'QEMU_IMG_PREREQUISITE_MISSING' }
-          node ues-event234-native-proof.mjs portable
+          node ues-custody-receipts-proof.mjs qemu
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -6,6 +6,7 @@ import {once} from 'node:events';
 import {basename, dirname, extname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {runTool, tool} from './engine-tools.mjs';
+import {selectedLocalPath} from './local-path-custody.mjs';
 
 const formats = new Map(Object.entries({'.qcow2':'qcow2', '.vmdk':'vmdk', '.vdi':'vdi',
   '.vhd':'vpc', '.vhdx':'vhdx', '.raw':'raw', '.img':'raw', '.iso':'iso', '.image':'ios', '.bin':'iou'}));
@@ -583,6 +584,7 @@ async function importStageReceipt(stage, slot, identity, signal) {
 export async function stageImport(plan, {root, rootId, managed, signal,operationId=randomUUID(),assetIdentity=id=>id}) {
   if (plan.project || plan.variants) throw Error('APPLIANCE_DISK_IMPORT_REQUIRED');
   if (plan.requiresManaged && !managed) throw Error('APPLIANCE_IMPORT_MANAGED_CONVERSION_REQUIRED');
+  if(managed)root=await selectedLocalPath(root,'APPLIANCE_IMPORT_STAGE_ROOT_CHANGED');
   const imageTool = plan.engine === 'qemu' ? await tool('image') : null;
   if (plan.sourceState?.locks.length) throw Error('APPLIANCE_SOURCE_LOCK_OWNERSHIP_UNRESOLVED');
   const formatAt=slot=>plan.format==='gns3-device'&&slot===1?'ios-startup':undefined;

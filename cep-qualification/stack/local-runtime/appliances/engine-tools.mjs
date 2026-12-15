@@ -1,10 +1,11 @@
 import {execFile} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {createReadStream} from 'node:fs';
-import {access, readFile, realpath, stat} from 'node:fs/promises';
+import {access, lstat, readFile, realpath, stat} from 'node:fs/promises';
 import {isAbsolute, join, resolve, sep} from 'node:path';
 import {promisify} from 'node:util';
 import {describeLocalDocker} from '../terminal/docker-terminal-target.mjs';
+import {selectedLocalPath} from './local-path-custody.mjs';
 
 const execute = promisify(execFile);
 const installed = process.env.ProgramFiles || 'C:\\Program Files';
@@ -22,14 +23,16 @@ export const applianceStorageRoot = process.env.CEP_APPLIANCE_STORAGE_ROOT || (p
 
 async function managedTool(name) {
   if (!applianceStorageRoot || !isAbsolute(applianceStorageRoot)) return null;
-  let raw;
-  try { raw = await readFile(join(applianceStorageRoot,'engines','installed.json'),'utf8'); }
+  try { await lstat(join(applianceStorageRoot,'engines','installed.json')); }
   catch (error) { if (error.code === 'ENOENT') return null; throw error; }
   try {
-    const manifest = JSON.parse(raw), entry = manifest.tools?.[name];
-    const root = await realpath(applianceStorageRoot);
-    const storageId = (await readFile(join(root,'.cep-appliance-storage'),'utf8')).trim();
-    if (root !== resolve(applianceStorageRoot) || manifest.schema !== 'cep.native-engine-packages.v1' ||
+    const root = await selectedLocalPath(applianceStorageRoot,'APPLIANCE_STORAGE_PATH_CHANGED');
+    const manifestPath=join(root,'engines','installed.json'),marker=join(root,'.cep-appliance-storage');
+    if(!(await lstat(manifestPath)).isFile()||await realpath(manifestPath)!==manifestPath||
+        !(await lstat(marker)).isFile()||await realpath(marker)!==marker)throw Error();
+    const manifest=JSON.parse(await readFile(manifestPath,'utf8')),entry=manifest.tools?.[name];
+    const storageId=(await readFile(marker,'utf8')).trim();
+    if (manifest.schema !== 'cep.native-engine-packages.v1' ||
         manifest.storageId !== storageId || !/^[a-f0-9-]{36}$/.test(storageId)) throw Error();
     if (!entry) return null;
     if (!/^engines\/[a-z0-9._-]+\/[a-z0-9._-]+\/[a-z0-9._-]+\.exe$/i.test(entry.relativePath) ||

@@ -1,6 +1,6 @@
 {
-  "commit": "3dade32edafa8ac7986c88c6804a616aac43b7ec",
-  "tree": "be66c7cfd0d85b08e0f557b645be18490ad7a1bc",
+  "commit": "b8faeea3d95194c2ec75e5913017a209fecfea94",
+  "tree": "a605bb16ac421fe23882067e3ac84de9f12d9e54",
   "files": [
     {
       "path": ".gitattributes",
@@ -2069,8 +2069,8 @@
     },
     {
       "path": "stack/local-runtime/appliances/catalog-import.mjs",
-      "blob": "ec644c235facd6f920ac5701461d7fbef5d21eba",
-      "size": 40984
+      "blob": "fdb52b2b9c88b8dd8548ff0a6ad8cd35fce558c6",
+      "size": 41131
     },
     {
       "path": "stack/local-runtime/appliances/docker-fabric.mjs",
@@ -2089,8 +2089,8 @@
     },
     {
       "path": "stack/local-runtime/appliances/engine-tools.mjs",
-      "blob": "933cca44939b26512694a35d77488fe2c8826308",
-      "size": 6403
+      "blob": "2be3c92d1c5509e5ae3ce7113a673e0468e9f7aa",
+      "size": 6724
     },
     {
       "path": "stack/local-runtime/appliances/ethernet-fabric.mjs",
@@ -2103,14 +2103,19 @@
       "size": 6468
     },
     {
+      "path": "stack/local-runtime/appliances/local-path-custody.mjs",
+      "blob": "54219bdf54689b48ab1be1e4a8c05529d9b89fe7",
+      "size": 1582
+    },
+    {
       "path": "stack/local-runtime/appliances/native-engine.mjs",
       "blob": "950db6ae95a2e1f32bb287ea7e8ede786280bb85",
       "size": 19221
     },
     {
       "path": "stack/local-runtime/appliances/portable-native-lab.mjs",
-      "blob": "3aec0fd371de511f34e327984a7faa54eb414201",
-      "size": 5277
+      "blob": "9bc008d84ddc7fa30fa3ee73564a3dee8ee0180d",
+      "size": 5740
     },
     {
       "path": "stack/local-runtime/audit/audit-event-provider.mjs",
@@ -2174,8 +2179,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/native-appliance-provider.mjs",
-      "blob": "536eb299101adafb3bb40583edecb7a08c49b72f",
-      "size": 66540
+      "blob": "f98b6e0b21ce3a4e861912124e3f73f998a1e100",
+      "size": 66688
     },
     {
       "path": "stack/local-runtime/persistence/native-knowledge-admission.mjs",
@@ -2514,8 +2519,8 @@
     },
     {
       "path": "stack/local-runtime/terminal/conpty-terminal-manager.mjs",
-      "blob": "6c75af2b5a75b2f76547a0bfa8c8de63a1bc5c09",
-      "size": 15968
+      "blob": "6f2e879f1faf966bedeef87d749a44d041327d18",
+      "size": 16162
     },
     {
       "path": "stack/local-runtime/terminal/docker-exec-transport.mjs",

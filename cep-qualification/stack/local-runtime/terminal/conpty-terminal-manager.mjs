@@ -127,35 +127,61 @@ export class ConptyTerminalManager extends EventEmitter {
   return {sessionId:id,epoch:s.epoch,cursor:start,requestedCursor:requested,baseCursor:0===s.archiveEnd?s.outputBase:0,liveBaseCursor:s.outputBase,archiveEndCursor:s.archiveEnd,archiveFailure:s.archiveFailure,nextCursor:end,totalCursor:s.outputSequence,truncated:requested<start,hasMore:end<s.outputSequence,dataBase64:data.toString('base64'),state:s.state,exitCode:s.exitCode};
  }
 
- async write(id,data,{operationId=null}={}){const s=this._session(id);if(s.exited)throw Error('TERMINAL_SESSION_COMPLETED');const bytes=Buffer.isBuffer(data)?data:Buffer.from(data);
+ _retireInputReceipts(s){
+  // In-flight operations are not part of the bounded settled-receipt cache.
+  // Never lose the only delivery promise just because later writes settle first.
+  while(s.inputSettledReceipts>this.maxInputReceipts){
+    for(const [id,record] of s.inputReceipts){
+      if(record.pending)continue;
+      s.inputReceipts.delete(id);s.inputSettledReceipts--;s.inputReceiptEvicted=true;
+      if(record.sequence!==null)s.inputRetiredThrough=Math.max(s.inputRetiredThrough||0,record.sequence);
+      break;
+    }
+  }
+ }
+ async write(id,data,{operationId=null}={}){
+  const s=this._session(id),bytes=Buffer.from(data);
   if(operationId!==null&&(typeof operationId!=='string'||!operationId||operationId.length>200))throw Error('TERMINAL_INPUT_OPERATION_ID_INVALID');
   const digest=createHash('sha256').update(bytes).digest('hex');s.inputReceipts??=new Map();
-  if(operationId&&s.inputReceipts.has(operationId)){
-    const prior=s.inputReceipts.get(operationId);
+  const prior=operationId&&s.inputReceipts.get(operationId);
+  if(prior){
     if(prior.digest!==digest)throw Error('TERMINAL_INPUT_OPERATION_COLLISION');
-    if(prior.uncertain)throw Error('TERMINAL_INPUT_DELIVERY_UNCERTAIN');
     if(prior.pending)await prior.pending;
-    return {...(prior.receipt||{ok:true,sessionId:id,bytes:bytes.length,operationId}),idempotentReplay:true};
+    if(prior.uncertain)throw Error('TERMINAL_INPUT_DELIVERY_UNCERTAIN');
+    return {...prior.receipt,idempotentReplay:true};
   }
-  // A bounded receipt cache must never turn an expired retry into fresh input.
-  // The current single session owner numbers inputs within the native epoch;
-  // reconnect seeds its counter from session readback. Legacy IDs remain usable
-  // until eviction, after which an unknown legacy ID cannot be classified safely.
+  if(s.exited)throw Error('TERMINAL_SESSION_COMPLETED');
   let sequence=null;
-  if(operationId?.startsWith('cep-native-v2:')){const parts=operationId.split(':');sequence=Number(parts[2]);if(parts.length!==3||parts[1]!==s.epoch||!Number.isSafeInteger(sequence)||sequence<1)throw Error('TERMINAL_INPUT_OPERATION_EPOCH_OR_SEQUENCE_INVALID');if(sequence<=(s.inputRetiredThrough||0))throw Error('TERMINAL_INPUT_RETRY_WINDOW_EXPIRED');}
-  else if(operationId&&s.inputReceiptEvicted)throw Error('TERMINAL_INPUT_LEGACY_RETRY_WINDOW_EXPIRED');
-  if(s.containerBinding&&bytes.some(value=>value===3||value===10||value===13)){
-    s.state='running';s.detail='Container input submitted.';
-  }
-  const accepted=s.pty.write(bytes);
-  if(accepted){
-    // Concurrent retries share one native delivery and see the same ACK.
-    if(operationId)s.inputReceipts.set(operationId,{digest,receipt:null,pending:accepted,sequence});
-    try{await accepted;}catch(error){if(operationId)s.inputReceipts.set(operationId,{digest,receipt:null,uncertain:true,sequence});throw error;}
-  }
+  if(operationId?.startsWith('cep-native-v2:')){
+    const parts=operationId.split(':');sequence=Number(parts[2]);
+    if(parts.length!==3||parts[1]!==s.epoch||!Number.isSafeInteger(sequence)||sequence<1||String(sequence)!==parts[2])throw Error('TERMINAL_INPUT_OPERATION_EPOCH_OR_SEQUENCE_INVALID');
+    if(sequence<=(s.inputRetiredThrough||0))throw Error('TERMINAL_INPUT_RETRY_WINDOW_EXPIRED');
+  }else if(operationId&&s.inputReceiptEvicted)throw Error('TERMINAL_INPUT_LEGACY_RETRY_WINDOW_EXPIRED');
   const receipt={ok:true,sessionId:id,bytes:bytes.length,...(operationId?{operationId}:{})};
+  const deliver=async()=>{
+    if(s.exited)throw Error('TERMINAL_SESSION_COMPLETED');
+    if(s.containerBinding&&bytes.some(value=>value===3||value===10||value===13)){
+      s.state='running';s.detail='Container input submitted.';
+    }
+    await s.pty.write(bytes);
+    return receipt;
+  };
+  if(!operationId)return deliver();
+  // Publish admission before native dispatch, including synchronous throws and
+  // uncertain deliveries. A reattached client must not allocate that ID again.
   if(sequence!==null)s.inputSequenceHighWatermark=Math.max(s.inputSequenceHighWatermark||0,sequence);
-  if(operationId){s.inputReceipts.set(operationId,{digest,receipt,sequence});if(s.inputReceipts.size>this.maxInputReceipts){const oldest=s.inputReceipts.keys().next().value,retired=s.inputReceipts.get(oldest);s.inputReceipts.delete(oldest);s.inputReceiptEvicted=true;if(retired.sequence!==null)s.inputRetiredThrough=Math.max(s.inputRetiredThrough||0,retired.sequence);}}return receipt;}
+  const record={digest,sequence,receipt:null,uncertain:false,pending:null};
+  s.inputReceipts.set(operationId,record);
+  record.pending=Promise.resolve().then(deliver).then(result=>{
+    record.receipt=result;return result;
+  },error=>{
+    record.uncertain=true;throw error;
+  }).finally(()=>{
+    record.pending=null;s.inputSettledReceipts=(s.inputSettledReceipts||0)+1;
+    this._retireInputReceipts(s);
+  });
+  return record.pending;
+ }
  async resize(id,cols,rows){const s=this._session(id);if(s.exited)throw Error('TERMINAL_SESSION_COMPLETED');cols=Math.max(1,Math.floor(Number(cols)||1));rows=Math.max(1,Math.floor(Number(rows)||1));await s.pty.resize(cols,rows);s.lastResize={cols,rows};return {ok:true,sessionId:id,cols,rows};}
  async close(id){const s=this._session(id);if(s.exited)return {ok:true,sessionId:id,closeRequested:true,cleanup:{exited:true,exitCode:s.exitCode}};
   const cleanup=await new Promise(resolve=>{let timer;const done=event=>{if(event.sessionId!==id)return;clearTimeout(timer);this.off('exit',done);resolve({exited:true,exitCode:event.code});};this.on('exit',done);timer=setTimeout(()=>{this.off('exit',done);resolve({exited:s.exited,exitCode:s.exitCode});},5000);try{s.pty.kill();}catch(error){clearTimeout(timer);this.off('exit',done);resolve({exited:s.exited,error:String(error.message)});}});
