@@ -1,6 +1,6 @@
 {
-  "commit": "639c3cd568f44ff645b999e887c3885a640fe033",
-  "tree": "01418b9893e22224ab0c33cf0638570c0cbe84f8",
+  "commit": "f519d771539354af47375b70682be1a768d50470",
+  "tree": "cccde915ac68d1a1108092fd55bf295f5521e9f6",
   "files": [
     {
       "path": ".gitattributes",
@@ -2219,8 +2219,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/native-appliance-provider.mjs",
-      "blob": "2b9f10a66d717059c7cd057b2a1202144ba40bf7",
-      "size": 102905
+      "blob": "058b0d8d6283e70c2cbbd5c18b778a1213f2eb49",
+      "size": 103035
     },
     {
       "path": "stack/local-runtime/persistence/native-knowledge-admission.mjs",
