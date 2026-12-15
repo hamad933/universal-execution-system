@@ -122,11 +122,29 @@ async function endpointRows(identity,protocol,port,peerPort=null){
     return stdout.split(/\r?\n/).map(line=>line.trim().split(/\s+/)).filter(row=>row[0]===protocol.toUpperCase()&&row[1]===address+':'+port&&
       (protocol==='udp'||(peerPort===null?row[2]==='0.0.0.0:0':row[2]===address+':'+peerPort))).map(row=>Number(row.at(-1))===identity.pid);
   }
-  const fds=await readdir(`/proc/${identity.pid}/fd`),owned=new Set();
-  for(const fd of fds){try{const link=await readlink(`/proc/${identity.pid}/fd/${fd}`);const match=/^socket:\[(\d+)\]$/.exec(link);if(match)owned.add(match[1]);}catch(e){if(!missing(e))throw e;}}
+  // Read the matching kernel socket rows first, then their owning FDs. A
+  // newly bound socket may appear after a previous FD snapshot. Read twice
+  // on incomplete observations, and never accept an unowned row.
   const endpoint=n=>'0100007F:'+n.toString(16).toUpperCase().padStart(4,'0');
-  const rows=(await readFile(`/proc/${identity.pid}/net/${protocol}`,'utf8')).split('\n').slice(1).map(line=>line.trim().split(/\s+/));
-  return rows.filter(row=>row[1]===endpoint(port)&&(protocol==='udp'||(peerPort===null?row[3]==='0A':row[2]===endpoint(peerPort)&&row[3]==='01'))).map(row=>owned.has(row[9]));
+  const selected=async()=> (await readFile(`/proc/${identity.pid}/net/${protocol}`,'utf8')).split('\n').slice(1)
+    .map(line=>line.trim().split(/\s+/)).filter(row=>row[1]===endpoint(port)&&(protocol==='udp'||(peerPort===null?row[3]==='0A':row[2]===endpoint(peerPort)&&row[3]==='01')));
+  let result=[];
+  for(let attempt=0;attempt<3;attempt++){
+    const rows=await selected();
+    if(!rows.length)return [];
+    const fds=await readdir(`/proc/${identity.pid}/fd`),owned=new Set();
+    for(const fd of fds){try{const link=await readlink(`/proc/${identity.pid}/fd/${fd}`);const match=/^socket:\[(\d+)\]$/.exec(link);if(match)owned.add(match[1]);}catch(e){if(!missing(e))throw e;}}
+    const after=await selected();
+    if(!after.length)return [];
+    const beforeInodes=rows.map(row=>row[9]).sort(),afterInodes=after.map(row=>row[9]).sort();
+    if(exactArgs(beforeInodes,afterInodes)){
+      result=after.map(row=>owned.has(row[9]));
+      if(result.every(Boolean))return result;
+    }else result=[];
+    await delay(50);
+  }
+  return result;
+
 }
 
 export async function verifyQemuEndpoint(identity,protocol,port,peerPort=null){
