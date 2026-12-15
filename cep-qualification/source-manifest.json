@@ -1,6 +1,6 @@
 {
-  "commit": "f45a2f56b74083ee2d8550b1a572d4aa6ebff06b",
-  "tree": "7fce46fed55b45d00c3a7e681fe5dc1ad8cf6e19",
+  "commit": "6e8ecf8b953ea583ceb4ab1a07ce1ed8fe0868dc",
+  "tree": "7c349b0ce13d2209a7d111bbd4024d2da096ec25",
   "files": [
     {
       "path": ".gitattributes",
@@ -804,8 +804,8 @@
     },
     {
       "path": "dist/foundation/operational/guest-display.js",
-      "blob": "064dfd8c77cebd18905f9571be8b37c0f7082962",
-      "size": 8354
+      "blob": "f648b72eba9734bd891eef9f258385d465ae9b41",
+      "size": 8662
     },
     {
       "path": "dist/foundation/operational/native-device-window.js",
@@ -2209,8 +2209,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/native-appliance-provider.mjs",
-      "blob": "35ba2e4019e6d01750dc5ff935bc4257610ad62e",
-      "size": 91316
+      "blob": "1223072de93cc90cd6724fa73628d256154da179",
+      "size": 91634
     },
     {
       "path": "stack/local-runtime/persistence/native-knowledge-admission.mjs",
@@ -3364,8 +3364,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/operational/guest-display.ts",
-      "blob": "631d5d9fb528488e2199544303e342b82e33a1d8",
-      "size": 8447
+      "blob": "6791b9b8f8ba0b691349a6d7ad3f378d9bfb65ae",
+      "size": 8755
     },
     {
       "path": "stack/native-typescript/foundation/operational/native-device-window.ts",
