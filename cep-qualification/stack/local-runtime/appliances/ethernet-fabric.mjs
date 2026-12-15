@@ -5,6 +5,11 @@ import {once} from 'node:events';
 const maxFrame = 9216;
 const address = '127.0.0.1';
 
+function closeSocket(socket){
+  if(!socket)return;
+  try{socket.close();}catch(error){if(error.code!=='ERR_SOCKET_DGRAM_NOT_RUNNING')throw error;}
+}
+
 async function listen(port=0) {
   const socket = createSocket('udp4');
   const listening = once(socket, 'listening');
@@ -13,7 +18,7 @@ async function listen(port=0) {
     await listening;
     return socket;
   } catch (error) {
-    socket.close();
+    closeSocket(socket);
     throw error;
   }
 }
@@ -52,13 +57,29 @@ function ingress(frame, endpoint) {
 export class EthernetFabric {
   ports = new Map();
   links = new Map();
+  pendingPorts = new Map();
+  closing = false;
+  shutdownPromise = null;
+
+  // Acquire the exact logical port before any asynchronous socket bind.
+  // A reservation, recovered endpoint and stream must share this admission.
+  claimPort(id){
+    if(this.closing)throw Error('APPLIANCE_FABRIC_CLOSING');
+    if(this.ports.has(id)||this.pendingPorts.has(id))throw Error('APPLIANCE_PORT_ALREADY_BOUND');
+    let finish;
+    const settled=new Promise(resolve=>{finish=resolve;});
+    this.pendingPorts.set(id,settled);
+    return ()=>{if(this.pendingPorts.get(id)===settled)this.pendingPorts.delete(id);finish();};
+  }
 
   async reserve(instanceId, portId, medium='ethernet') {
     const id = instanceId + '/' + portId;
-    if (this.ports.has(id)) throw Error('APPLIANCE_PORT_ALREADY_BOUND');
-    const socket = await listen();
+    const release=this.claimPort(id);
+    let socket,reservation;
     try {
-      const reservation = await listen();
+      socket=await listen();
+      reservation=await listen();
+      if(this.closing)throw Error('APPLIANCE_FABRIC_CLOSING');
       const port = {
         id, medium, socket, reservation, enginePort: reservation.address().port,
         fabricPort: socket.address().port, received: 0, sent: 0, errors: 0, linkId: null,
@@ -71,32 +92,35 @@ export class EthernetFabric {
       this.ports.set(id, port);
       return port;
     } catch (error) {
-      socket.close();
+      closeSocket(reservation);closeSocket(socket);
       throw error;
-    }
+    } finally {release();}
   }
 
   // Rebind only the previously owned exact fabric endpoint after the engine
   // process/UDP endpoint and Run binding have been independently observed.
   async reattach(instanceId,portId,{medium='ethernet',enginePort,fabricPort}){
     const id=instanceId+'/'+portId;
-    if(this.ports.has(id)||![enginePort,fabricPort].every(p=>Number.isInteger(p)&&p>0&&p<=65535)||enginePort===fabricPort)
+    if(![enginePort,fabricPort].every(p=>Number.isInteger(p)&&p>0&&p<=65535)||enginePort===fabricPort)
       throw Error('APPLIANCE_PORT_RECOVERY_BINDING_INVALID');
-    const socket=await listen(fabricPort);
+    const release=this.claimPort(id);
+    let socket;
     try{
+      socket=await listen(fabricPort);
+      if(this.closing)throw Error('APPLIANCE_FABRIC_CLOSING');
       const port={id,medium,socket,reservation:null,enginePort,fabricPort,received:0,sent:0,errors:0,linkId:null};
       socket.on('error',()=>port.errors++);
       socket.on('message',(frame,sender)=>{
         if(sender.address===address&&sender.port===port.enginePort)this.receive(port,frame);
       });
-      if(this.ports.has(id))throw Error('APPLIANCE_PORT_ALREADY_BOUND');
       this.ports.set(id,port);this.attachToLinks(port);return port;
-    }catch(error){socket.close();throw error;}
+    }catch(error){closeSocket(socket);throw error;}finally{release();}
   }
 
   attachStream(instanceId,portId,stream) {
     const id=instanceId+'/'+portId;
-    if(this.ports.has(id))throw Error('APPLIANCE_PORT_ALREADY_BOUND');
+    if(this.closing)throw Error('APPLIANCE_FABRIC_CLOSING');
+    if(this.ports.has(id)||this.pendingPorts.has(id))throw Error('APPLIANCE_PORT_ALREADY_BOUND');
     const port={id,stream,medium:'ethernet',received:0,sent:0,errors:0,linkId:null};
     this.ports.set(id,port);
     this.attachToLinks(port);
@@ -120,10 +144,13 @@ export class EthernetFabric {
   }
 
   removePort(port) {
-    port.reservation?.close();
-    port.socket?.close();
-    if(port.stream)port.stream.onFrame=null;
+    // An old asynchronous cleanup must not remove a replacement attachment.
+    if(this.ports.get(port.id)!==port)return false;
     this.ports.delete(port.id);
+    closeSocket(port.reservation);port.reservation=null;
+    closeSocket(port.socket);
+    if(port.stream)port.stream.onFrame=null;
+    return true;
   }
 
   setLink({id, kind, endpoints, medium='ethernet'}) {
@@ -277,7 +304,15 @@ export class EthernetFabric {
   }
 
   async shutdown() {
-    await Promise.all([...this.links.keys()].map(id => this.removeLink(id)));
-    for (const port of this.ports.values()) this.removePort(port);
+    if(this.shutdownPromise)return this.shutdownPromise;
+    this.closing=true;
+    this.shutdownPromise=(async()=>{
+      // In-flight binds either finish before close or release owned sockets
+      // without publishing. Never leave an admitted port after shutdown.
+      await Promise.all([...this.pendingPorts.values()]);
+      try{await Promise.all([...this.links.keys()].map(id=>this.removeLink(id)));}
+      finally{for(const port of [...this.ports.values()])this.removePort(port);}
+    })();
+    return this.shutdownPromise;
   }
 }
