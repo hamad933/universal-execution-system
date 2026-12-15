@@ -1,6 +1,6 @@
 {
-  "commit": "f519d771539354af47375b70682be1a768d50470",
-  "tree": "cccde915ac68d1a1108092fd55bf295f5521e9f6",
+  "commit": "7ee15d1d6ea056b7a02abe4f64e1437810206f5b",
+  "tree": "4adfe32ad0f27a3252b032ca0d6b7b0f2f9a56f5",
   "files": [
     {
       "path": ".gitattributes",
@@ -2104,8 +2104,8 @@
     },
     {
       "path": "stack/local-runtime/appliances/ethernet-fabric.mjs",
-      "blob": "bb4f6f14d5c52650e22a01b26775e6965b6df834",
-      "size": 11895
+      "blob": "0bd0411abbbc948b95506d10029b1380c205e6eb",
+      "size": 12284
     },
     {
       "path": "stack/local-runtime/appliances/import-descriptor.py",
@@ -2219,8 +2219,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/native-appliance-provider.mjs",
-      "blob": "058b0d8d6283e70c2cbbd5c18b778a1213f2eb49",
-      "size": 103035
+      "blob": "e1cd562e97647fafde3ac01d9599a682bf388c5c",
+      "size": 103684
     },
     {
       "path": "stack/local-runtime/persistence/native-knowledge-admission.mjs",
