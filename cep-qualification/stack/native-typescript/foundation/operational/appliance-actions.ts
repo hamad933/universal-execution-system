@@ -167,7 +167,7 @@ export function openApplianceCatalog(workspace,invoker) {
       <label>${T('بصمة صورة المرحّل المحلي · Python 3','Local relay image digest · Python 3')} <input name="dockerRelay" dir="ltr"></label>
       <button type="button" class="btn" data-appliance-docker>${T('تسجيل صورة Docker','Register Docker image')}</button>
     </details>
-    <output role="status" dir="auto"></output><ul data-appliance-profiles></ul></form>`,{
+    <output role="status" dir="auto"></output><div data-appliance-source hidden role="status" dir="auto"></div><ul data-appliance-profiles></ul></form>`,{
     invoker,onMount:root => {
       const form:HTMLFormElement = root.querySelector('[data-appliance-catalog]');
       const path = form.elements.namedItem('path') as HTMLInputElement;
@@ -175,6 +175,7 @@ export function openApplianceCatalog(workspace,invoker) {
       const firmwareLabel = form.querySelector<HTMLElement>('[data-appliance-firmware]');
       const commit:HTMLButtonElement = form.querySelector('[data-appliance-commit]');
       const output = form.querySelector('output');
+      const sourcePanel = form.querySelector('[data-appliance-source]');
       const list = form.querySelector('[data-appliance-profiles]');
       const variants = form.querySelector('[data-appliance-variant]');
       const engineDetails:HTMLDetailsElement=form.querySelector('[data-appliance-engines]');
@@ -292,7 +293,47 @@ export function openApplianceCatalog(workspace,invoker) {
           }));
         } catch(error){report(error);}
       };
-      const invalidatePreview=()=>{previewPath=null;descriptorDigest=undefined;projectPreview=null;portablePreview=null;commit.hidden=true;renderVariants({});};
+      let sourceObservation=0;
+      const clearSourceObservation=()=>{
+        sourceObservation++;
+        sourcePanel.hidden=true;
+        sourcePanel.replaceChildren();
+      };
+      const observeSource=async requested=>{
+        clearSourceObservation();
+        if(!/\.(vbox|vmx)$/i.test(requested.trim()))return;
+        const sequence=sourceObservation;
+        sourcePanel.hidden=false;
+        sourcePanel.textContent=T('جارٍ قراءة حالة المصدر الأصلي…','Reading original source state…');
+        const current=()=>sequence===sourceObservation&&requested===path.value&&form.isConnected;
+        try{
+          const {source}=await applianceRequest('source-inspect',{path:requested});
+          if(!current())return;
+          const states={
+            poweroff:T('متوقف','Powered off'),saved:T('حالة محفوظة','Saved execution state'),
+            running:T('قيد التشغيل','Running'),paused:T('متوقف مؤقتًا','Live paused'),
+            aborted:T('توقف غير سليم','Aborted'),'aborted-saved':T('حالة محفوظة بعد توقف غير سليم','Aborted with saved state'),
+            RUNNING_OR_PAUSED:T('مدرج لدى المزوّد كجهاز قيد التشغيل أو الإيقاف المؤقت','Listed by provider as running or paused'),
+            NOT_LISTED_AS_RUNNING:T('غير مدرج كجهاز قيد التشغيل · الحالة الدقيقة غير مثبتة','Not listed as running · exact state unestablished'),
+            UNOBSERVED:T('حالة التشغيل غير مثبتة','Runtime state unobserved'),
+            UNKNOWN:T('حالة غير معروفة','Unknown state')
+          };
+          const saved={
+            NONE_REFERENCED:T('لا يوجد مرجع لحالة محفوظة','No saved-state reference'),
+            REFERENCED_FILE_PRESENT:T('ملف الحالة المشار إليه موجود','Referenced state file present'),
+            REFERENCED_FILE_MISSING:T('ملف الحالة المشار إليه مفقود','Referenced state file missing'),
+            REFERENCE_UNRESOLVED:T('مسار الحالة غير محسوم','Saved-state reference unresolved')
+          };
+          const line=document.createElement('small');
+          line.dir='auto';
+          line.textContent=[source.provider==='virtualbox'?'VirtualBox':'VMware',states[source.runtime]||source.rawProviderState||source.runtime,
+            saved[source.savedState?.status],source.savedState?.reference,
+            T('اتساق إغلاق الضيف وملكية الأقفال غير مثبتين','Guest shutdown consistency and lock ownership not established'),
+            source.providerStatus==='UNAVAILABLE'?source.reason:null].filter(Boolean).join(' · ');
+          sourcePanel.replaceChildren(line);
+        }catch(error){if(current())sourcePanel.textContent=String(error.message||error);}
+      };
+      const invalidatePreview=()=>{previewPath=null;descriptorDigest=undefined;projectPreview=null;portablePreview=null;commit.hidden=true;renderVariants({});clearSourceObservation();};
       path.oninput=()=>{firmware.value='';firmwareLabel.hidden=true;invalidatePreview();};
       firmware.onchange=()=>{invalidatePreview();form.requestSubmit();};
       form.onsubmit = async event => {
@@ -300,6 +341,7 @@ export function openApplianceCatalog(workspace,invoker) {
         const requested = path.value;
         const requestedFirmware=firmware.value;
         commit.hidden = true;
+        void observeSource(requested);
         try {
           const {preview}=await applianceRequest<{preview:any}>('preview',{path:requested,...(requestedFirmware?{options:{firmware:requestedFirmware}}:{})});
           if(requested!==path.value||requestedFirmware!==firmware.value||!form.isConnected)return;

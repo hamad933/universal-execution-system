@@ -51,7 +51,7 @@ async function textDescriptor(file) {
   }
 }
 
-function vmx(text) {
+export function vmx(text) {
   const options = new Map();
   for (const line of text.split(/\r?\n/)) {
     const item = line.match(/^\s*([\w.:-]+)\s*=\s*"([^"]*)"\s*$/);

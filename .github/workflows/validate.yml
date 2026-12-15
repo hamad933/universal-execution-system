@@ -1,38 +1,13 @@
-name: CEP integrated Docker relay recovery exact source
+name: CEP native source observation qualification
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  linux-integrated:
-    if: github.actor == github.repository_owner
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.16.0'
-      - name: Prepare exact source and real local engine
-        shell: bash
-        working-directory: cep-qualification
-        run: |
-          node verify-docker-integrated-source.mjs
-          npm ci --ignore-scripts --no-audit --no-fund
-          test -c /dev/net/tun || sudo modprobe tun
-          test -c /dev/net/tun
-          docker --host unix:///var/run/docker.sock pull python:3.12-alpine
-      - name: Actual provider lifecycle, SQLite, terminal and Ethernet
-        shell: bash
-        working-directory: cep-qualification
-        run: node ues-docker-integrated-proof.mjs
-  windows-native:
+  windows-source:
     if: github.actor == github.repository_owner
     runs-on: windows-2025
-    timeout-minutes: 6
+    timeout-minutes: 5
     steps:
       - shell: pwsh
         run: git config --global core.autocrlf false
@@ -43,30 +18,49 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Windows exact source and syntax
+      - name: Exact source, generated parity and fixtures
         shell: pwsh
         working-directory: cep-qualification
         run: |
-          node verify-docker-integrated-source.mjs
+          node verify-native-source-observation.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm ci --ignore-scripts --no-audit --no-fund
-          foreach($path in @('stack/local-runtime/terminal/docker-terminal-target.mjs','stack/local-runtime/appliances/docker-fabric.mjs','stack/local-runtime/persistence/native-appliance-provider.mjs')) {
-            node --check $path
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          python -m py_compile stack/local-runtime/appliances/docker-tap-relay.py
+          node --check stack/local-runtime/server.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Native Docker Desktop Linux engine prerequisite
-        shell: pwsh
+          node --check stack/local-runtime/persistence/native-appliance-provider.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:CEP_APPLIANCE_PYTHON=(Get-Command python).Source
+          node ues-native-source-observation.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  linux-native:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Exact source and fixture controls
         working-directory: cep-qualification
         run: |
-          $cli = @("$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin\docker.exe","$env:ProgramFiles\Docker\Docker\resources\bin\docker.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
-          if(-not $cli){ Write-Host 'NOT_RUN_NATIVE_WINDOWS_DOCKER_DESKTOP_CLI_ABSENT'; exit 0 }
-          $ErrorActionPreference = 'Continue'
-          $os = & $cli --host npipe:////./pipe/dockerDesktopLinuxEngine info --format '{{.OSType}}' 2>$null
-          if($LASTEXITCODE -ne 0 -or $os -ne 'linux'){ Write-Host 'NOT_RUN_NATIVE_WINDOWS_DOCKER_DESKTOP_LINUX_ENGINE_ABSENT'; exit 0 }
-          $env:CEP_TEST_DOCKER_CLI=$cli
-          & $cli --host npipe:////./pipe/dockerDesktopLinuxEngine pull python:3.12-alpine
-          if($LASTEXITCODE -ne 0){ exit $LASTEXITCODE }
-          node ues-docker-integrated-proof.mjs
-          if($LASTEXITCODE -ne 0){ exit $LASTEXITCODE }
+          node verify-native-source-observation.mjs
+          CEP_APPLIANCE_PYTHON=python3 node ues-native-source-observation.mjs
+      - name: Obtain actual local VirtualBox management provider
+        shell: bash
+        run: |
+          if ! command -v VBoxManage; then
+            sudo apt-get update -qq
+            sudo timeout 180 apt-get install -y --no-install-recommends virtualbox || true
+          fi
+          if command -v VBoxManage; then
+            echo "CEP_VBOX_MANAGE=$(realpath "$(command -v VBoxManage)")" >> "$GITHUB_ENV"
+            echo "CEP_TEST_ACTUAL_VBOX=1" >> "$GITHUB_ENV"
+          else
+            echo NOT_RUN_ACTUAL_VBOX_PROVIDER_UNAVAILABLE
+          fi
+      - name: Actual isolated registered VM and snapshot metadata
+        working-directory: cep-qualification
+        run: CEP_APPLIANCE_PYTHON=python3 node ues-native-source-observation.mjs

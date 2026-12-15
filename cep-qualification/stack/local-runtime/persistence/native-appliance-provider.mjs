@@ -11,6 +11,7 @@ import {inspectImport, readAssetLocation, resolveVariantMedia, selectGns3Device,
 import {engineStatus,ovmfFirmware,runTool,tool} from '../appliances/engine-tools.mjs';
 import {dynamipsStartupPath,frameOf,startEngine} from '../appliances/native-engine.mjs';
 import {openDockerFabric,retireDockerFabric} from '../appliances/docker-fabric.mjs';
+import {inspectNativeSource} from '../appliances/source-maintenance.mjs';
 import {portableDiskName,portableLabSchema,portableQemuProfile,readPortableLab,capturePortableFirmware,assertPortableFirmwarePair,stagePortableFirmwareSeed,readManagedFirmwareSeed} from '../appliances/portable-native-lab.mjs';
 import {canonicalJson} from './sqlite-persistence-provider.mjs';
 import {inspectLocalDockerImage,observeProvisionedDockerTarget,provisionLocalDockerTarget,stopLocalDockerTarget} from '../terminal/docker-terminal-target.mjs';
@@ -194,6 +195,8 @@ export class NativeApplianceProvider {
       ORDER BY changed_at DESC`).all(instanceId).map(row=>({operationId:row.id,createdAt:row.changed_at,
       id:parse(row.result_json).snapshot.id}));
   }
+
+  async inspectSource(input) { return inspectNativeSource(input); }
 
   async preview(input) {
     if (input?.folder) {

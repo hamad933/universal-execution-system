@@ -1,6 +1,6 @@
 {
-  "commit": "db21bf9b2f9dee1669fd41481f9b6193d4d3fc74",
-  "tree": "c4918f33b8dd18549a558ccc0eedd73b2c67ad9e",
+  "commit": "078bf1509b84eaa3a65cce7a93236be4490b0ba8",
+  "tree": "4c7f0621e48a16697ab3d771f079eb018bc0f4d4",
   "files": [
     {
       "path": ".gitattributes",
@@ -794,8 +794,8 @@
     },
     {
       "path": "dist/foundation/operational/appliance-actions.js",
-      "blob": "c0eca88da4667dc66a3568f9590678f139519f30",
-      "size": 39695
+      "blob": "78bd7f8e1b34588ba0ea74a6b344851a36ea82e2",
+      "size": 42825
     },
     {
       "path": "dist/foundation/operational/container-session-route.js",
@@ -2069,8 +2069,8 @@
     },
     {
       "path": "stack/local-runtime/appliances/catalog-import.mjs",
-      "blob": "900dbed78d4adb41a1f2b86a420c4735239b45d7",
-      "size": 43596
+      "blob": "4f2490282451f0e5261a63f35501099d7dd0f132",
+      "size": 43603
     },
     {
       "path": "stack/local-runtime/appliances/docker-fabric.mjs",
@@ -2099,8 +2099,8 @@
     },
     {
       "path": "stack/local-runtime/appliances/import-descriptor.py",
-      "blob": "70a911d9643d593258b3c4b0fd917cc68c58a028",
-      "size": 6468
+      "blob": "34dbf828d3012d30357ef5e4f51ae1c5059ac276",
+      "size": 8682
     },
     {
       "path": "stack/local-runtime/appliances/local-path-custody.mjs",
@@ -2116,6 +2116,11 @@
       "path": "stack/local-runtime/appliances/portable-native-lab.mjs",
       "blob": "16a310d9ea2c5caeda87765c7d63991273936a9c",
       "size": 10895
+    },
+    {
+      "path": "stack/local-runtime/appliances/source-maintenance.mjs",
+      "blob": "d549cd765bad78f00bf36dec24cc38ad8dd8b213",
+      "size": 8072
     },
     {
       "path": "stack/local-runtime/audit/audit-event-provider.mjs",
@@ -2179,8 +2184,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/native-appliance-provider.mjs",
-      "blob": "19f160c42dc8406cf389dc67f94deebbc8db96f5",
-      "size": 73015
+      "blob": "e2863c9cf4e1208e18e373d42cc97985a8447226",
+      "size": 73158
     },
     {
       "path": "stack/local-runtime/persistence/native-knowledge-admission.mjs",
@@ -2509,8 +2514,8 @@
     },
     {
       "path": "stack/local-runtime/server.mjs",
-      "blob": "102fc530b3f03372a7c4f3f63b139ba0a6a7381e",
-      "size": 58461
+      "blob": "fb0d3c4732faa0bf632baa6dbae6c5e65e2e6849",
+      "size": 58561
     },
     {
       "path": "stack/local-runtime/terminal/bash-readline-profile.mjs",
@@ -3324,8 +3329,8 @@
     },
     {
       "path": "stack/native-typescript/foundation/operational/appliance-actions.ts",
-      "blob": "0c9e5f9a062cdabb34f1c0d8186a0b1caf3da21a",
-      "size": 39935
+      "blob": "b820f89c71971d8d5e8bb2cad2d38b0fbbe82dfa",
+      "size": 43065
     },
     {
       "path": "stack/native-typescript/foundation/operational/container-session-route.ts",

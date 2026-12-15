@@ -1,5 +1,6 @@
 """Read selected native VM definitions and stream declared OVA members."""
 
+import hashlib
 import json
 import re
 import shutil
@@ -19,6 +20,39 @@ def xml_tree(data):
         el.tag = el.tag.rsplit("}", 1)[-1]
         el.attrib = {key.rsplit("}", 1)[-1]: value for key, value in el.attrib.items()}
     return root
+
+
+def virtualbox_identity(root):
+    machine = root.find("./Machine")
+    if machine is None:
+        raise ValueError("VBOX_MACHINE_DESCRIPTOR_REQUIRED")
+    machine_id = (machine.get("uuid") or "").strip("{}").lower()
+    if not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", machine_id):
+        raise ValueError("VBOX_MACHINE_UUID_REQUIRED")
+    media = []
+    def walk_disks(parent, parent_id=None):
+        for disk in parent.findall("./HardDisk"):
+            identity = disk.get("uuid")
+            media.append({"id": identity, "parent": parent_id, "location": disk.get("location"),
+                          "format": disk.get("format"), "type": disk.get("type")})
+            walk_disks(disk, identity)
+    registry = machine.find("./MediaRegistry/HardDisks")
+    if registry is not None:
+        walk_disks(registry)
+    owners = [("current", machine)] + [(snap.get("uuid"), snap) for snap in machine.findall(".//Snapshot")]
+    attachments = []
+    for owner, node in owners:
+        controllers = node.findall("./Hardware/StorageControllers/StorageController") or node.findall("./StorageControllers/StorageController")
+        for controller in controllers:
+            for attachment in controller.findall("./AttachedDevice"):
+                image = attachment.find("./Image")
+                attachments.append({"owner": owner, "controller": controller.get("name"),
+                                    "port": attachment.get("port"), "device": attachment.get("device"),
+                                    "kind": attachment.get("type"), "image": image.get("uuid") if image is not None else None})
+    return {"machineId": machine_id, "name": machine.get("name"),
+            "savedStateReference": machine.get("stateFile"),
+            "topology": {"currentSnapshot": machine.get("currentSnapshot"), "media": media,
+                         "attachments": attachments, "snapshots": [owner for owner, _ in owners[1:]]}}
 
 
 def virtualbox(root):
@@ -128,8 +162,13 @@ def main():
         result = ova(path, Path(sys.argv[2]) if len(sys.argv) > 2 else None)
     else:
         with path.open("rb") as source:
-            tree = xml_tree(source.read(MAX_DESCRIPTOR + 1))
-        result = virtualbox(tree) if ext == ".vbox" else ovf(tree)
+            data = source.read(MAX_DESCRIPTOR + 1)
+        tree = xml_tree(data)
+        if ext == ".vbox" and len(sys.argv) == 3 and sys.argv[2] == "--source-identity":
+            result = virtualbox_identity(tree)
+            result["descriptorDigest"] = hashlib.sha256(data).hexdigest()
+        else:
+            result = virtualbox(tree) if ext == ".vbox" else ovf(tree)
     print(json.dumps(result))
 
 

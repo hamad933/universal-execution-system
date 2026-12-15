@@ -137,6 +137,7 @@ async function applianceRequest(req,path,url){
   if(req.method==='POST'){
     const input=await body(req);
     if(path==='preview')return {ok:true,preview:await nativeAppliances.preview(input)};
+    if(path==='source-inspect')return {ok:true,source:await nativeAppliances.inspectSource(input)};
     if(path==='preflight')return {ok:true,profiles:await nativeAppliances.profileReadiness(input.profileIds)};
     if(path==='cancel')return nativeAppliances.cancel(input.operationId);
     if(path==='console')return {ok:true,session:nativeAppliances.console(input)};
