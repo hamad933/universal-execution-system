@@ -177,7 +177,21 @@ export async function inspectNativeSource(input,signal){
     const executable=await locate(provider,signal);source.executable=executable;
     if(provider==='virtualbox'){
       source.version=(await runTool(executable,['--version'],{timeout:5000,signal})).stdout.trim();
-      const result=await runTool(executable,['showvminfo',source.machineId,'--machinereadable'],{timeout:15000,signal});
+      // VBoxManage may hold a SessionMachine view while the guest powers off.
+      // Retry only the observed read-only attachment/unlock race, never a
+      // provider mutation or a general access/identity failure.
+      let result;
+      for(let attempt=0;;attempt++){
+        try{result=await runTool(executable,['showvminfo',source.machineId,'--machinereadable'],{timeout:15000,signal});break;}
+        catch(error){
+          const detail=String(error.message||'');
+          const releasing=detail.includes('E_ACCESSDENIED (0x80070005)')&&detail.includes('component SessionMachine')&&
+            detail.includes('GetMediumAttachment')&&detail.includes('E_UNEXPECTED (0x8000ffff)')&&
+            detail.includes('session state: Unlocked')&&detail.includes('UnlockMachine()');
+          if(!releasing||attempt>=4||signal?.aborted)throw error;
+          await delay(300*(attempt+1),null,{signal});
+        }
+      }
       const actual=parseVBoxObservation(result.stdout);
       if(actual.machineId!==source.machineId||await selectedLocalPath(actual.configFile,'APPLIANCE_SOURCE_PROVIDER_PATH_CHANGED')!==path)
         throw fault('APPLIANCE_SOURCE_PROVIDER_IDENTITY_CHANGED');
