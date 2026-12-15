@@ -388,12 +388,13 @@ export function openApplianceCatalog(workspace,invoker) {
             sourcePanel.append(document.createElement('br'),sessionLine);
           }
           for(const kind of source.sourceActions||[]){
-            if(kind!=='source-discard-state')continue;
+            const discard=kind==='source-discard-state';
+            if(!discard&&kind!=='source-resume-shutdown')continue;
             const button=document.createElement('button');
             button.type='button';
             button.className='btn';
-            button.textContent=T('التخلص من الحالة المحفوظة','Discard Suspended State');
-            button.title=T('يفصل الذاكرة المحفوظة عن الجهاز الأصلي ويُبقي الملف للاستعادة الممكنة؛ لا يضمن اتساق القرص','Detach saved memory from the original machine, retaining the file for possible recovery; disk consistency is not guaranteed');
+            button.textContent=discard?T('التخلص من الحالة المحفوظة','Discard Suspended State'):T('الاستئناف والإغلاق السليم','Resume and Clean Shutdown');
+            button.title=discard?T('يفصل الذاكرة المحفوظة عن الجهاز الأصلي ويُبقي الملف للاستعادة الممكنة؛ لا يضمن اتساق القرص','Detach saved memory from the original machine, retaining the file for possible recovery; disk consistency is not guaranteed'):T('يستأنف الجهاز المتوقف مؤقتًا ويطلب الإغلاق من الضيف، دون إيقاف قسري','Resume the live-paused original and request guest shutdown, without forced power off');
             const intent={path:requested,sourceToken:source.sourceToken};
             const key=JSON.stringify([kind,intent]);
             button.onclick=async()=>{
@@ -405,7 +406,7 @@ export function openApplianceCatalog(workspace,invoker) {
               try{
                 const result=await applianceAction(kind,intent,operationId);
                 if(!current())return;
-                output.textContent=T('أُزيل ارتباط الحالة المحفوظة وبقي ملفها','Saved state detached; its file was retained');
+                output.textContent=discard?T('أُزيل ارتباط الحالة المحفوظة وبقي ملفها','Saved state detached; its file was retained'):T('المزوّد يؤكد توقف الجهاز؛ اتساق إغلاق الضيف غير مثبت','Provider reports powered off; guest shutdown consistency not established');
                 previewPath=null;descriptorDigest=undefined;
                 await observeSource(requested);
               }catch(error){

@@ -111,7 +111,7 @@ try{
  assert.equal(await sha(saved),savedBefore);assert.equal(await sha(disk),diskBefore);
  assert.deepEqual(db.connection.prepare('PRAGMA foreign_key_check').all(),[]);
  assert.equal(await gitblob(seed),'95535136945c735593c446c2ec05d398018e3672');
- console.log('PASS_ACTUAL_VBOX_DISCARD_PROVIDER_AND_SQLITE',JSON.stringify({source:'87343642026ad0114a3e1ca234cd9a3c049bf1b5',actualVendorMethod:true,providerWriteLock:true,opaqueAdoptedReferenceOnly:true,staleTokenRejected:true,wrongStateIdentityRejected:true,providerPoweredOff:true,detachedReference:true,retainedStateBytes:true,diskBytesPreserved:true,mediaGraphPreserved:true,actualSqlite:true,replay:true,lostAckReadback:true,validGuestRAM:false,liveResumeShutdownNotRun:true}));
+ console.log('PASS_ACTUAL_VBOX_DISCARD_PROVIDER_AND_SQLITE',JSON.stringify({source:'ed7eaf70a25fbc522cba8cef54551cd686b97b7a',actualVendorMethod:true,providerWriteLock:true,opaqueAdoptedReferenceOnly:true,staleTokenRejected:true,wrongStateIdentityRejected:true,providerPoweredOff:true,detachedReference:true,retainedStateBytes:true,diskBytesPreserved:true,mediaGraphPreserved:true,actualSqlite:true,replay:true,lostAckReadback:true,validGuestRAM:false,liveResumeShutdownNotRun:true}));
 
  const cwd=process.cwd();let browser,server,actions=0,otherActions=0;const errors=[],intents=[];
  try{
@@ -161,7 +161,7 @@ try{
    await page.close();
   }
   assert.deepEqual(errors,[]);assert.equal(actions,2);assert.equal(otherActions,0);assert.equal(new Set(intents.map(x=>x.operationId)).size,2);
-  console.log('PASS_HEADED_WINDOWS_CHROME_DIRECT_DISCARD_AND_STALE_PREVIEW',JSON.stringify({source:'87343642026ad0114a3e1ca234cd9a3c049bf1b5',locales:['en','ar'],viewports:[1280,640],headless:false,actualVendorAndOfficialIsolatedSqlite:true,explicitActionRequests:actions,unrelatedActionRequests:otherActions,retainedBytes:true,stalePreviewSuppressed:true,accessDiagnosisPreserved:true,scope:'catalog loopback fixture with provider-adopted opaque state reference'}));
+  console.log('PASS_HEADED_WINDOWS_CHROME_DIRECT_DISCARD_AND_STALE_PREVIEW',JSON.stringify({source:'ed7eaf70a25fbc522cba8cef54551cd686b97b7a',locales:['en','ar'],viewports:[1280,640],headless:false,actualVendorAndOfficialIsolatedSqlite:true,explicitActionRequests:actions,unrelatedActionRequests:otherActions,retainedBytes:true,stalePreviewSuppressed:true,accessDiagnosisPreserved:true,scope:'catalog loopback fixture with provider-adopted opaque state reference'}));
  }finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));}
  // Probe actual guest execution, not a simulated saved-state file.
  const floppy=join(dirname(cfg),'test-boot.img'),image=Buffer.alloc(1440*1024);
@@ -175,7 +175,7 @@ try{
  const memoryFile=actualSaved.savedState.path,memoryBefore=await sha(memoryFile);assert(Number(actualSaved.savedState.bytes)>1024);
  const nativeReceipt=await native.operation('source-discard-state',{path:cfg,sourceToken:actualSaved.sourceToken,operationId:'actual-saved-'+randomUUID()});
  assert.equal(nativeReceipt.source.runtime,'poweroff');assert.equal(nativeReceipt.maintenance.providerAcknowledged,true);assert.equal(await sha(memoryFile),memoryBefore);
- console.log('PASS_ACTUAL_VBOX_SAVED_MEMORY_DETACH',JSON.stringify({source:'87343642026ad0114a3e1ca234cd9a3c049bf1b5',realGuestExecution:true,vendorSavedMemory:true,retainedMemoryBytes:true,actualProviderAndSqlite:true,guest:'minimal boot fixture; no OS shutdown proof'}));
+ console.log('PASS_ACTUAL_VBOX_SAVED_MEMORY_DETACH',JSON.stringify({source:'ed7eaf70a25fbc522cba8cef54551cd686b97b7a',realGuestExecution:true,vendorSavedMemory:true,retainedMemoryBytes:true,actualProviderAndSqlite:true,guest:'minimal boot fixture; no OS shutdown proof'}));
 }catch(error){console.error('PRIMARY_SOURCE_SESSION_FAILURE',error.stack||String(error));throw error;}finally{
  if(holder){holder.stdin.end();await once(holder,'exit').catch(()=>{});}
  if(native)await native.shutdown().catch(()=>{});if(terminal)await terminal.shutdown().catch(()=>{});if(db)db.close();

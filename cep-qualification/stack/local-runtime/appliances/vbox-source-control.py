@@ -2,7 +2,7 @@
 
 Uses the installed vendor SDK; no registration, fallback hypervisor, lock-file
 deletion, or cold boot. A write lock fences discardSavedState(False), which
-retains the saved-state file. Only the qualified saved-state detachment is admitted.
+retains the saved-state file. Online actions use the provider's shared session.
 """
 import hashlib
 import json
@@ -202,7 +202,7 @@ def main(request):
                     fail("APPLIANCE_SOURCE_PROVIDER_OBSERVATION_CHANGED")
             result["processObservation"] = process
             return result
-        if mode != "discard":
+        if mode not in ("discard", "live-resume-shutdown"):
             fail("APPLIANCE_SOURCE_ACTION_INVALID")
         require_epoch(machine, c, request)
         session = manager.getSessionObject(vbox)
@@ -224,6 +224,29 @@ def main(request):
                 fail("APPLIANCE_SOURCE_DISCARD_READBACK_UNCERTAIN")
             return {"action": mode, "state": after["state"], "savedPath": saved,
                     "savedFileRetained": True, "providerSessionFenced": True}
+        if result["state"] not in ("Paused","Running") or result["sessionState"] != "Locked":
+            fail("APPLIANCE_SOURCE_LIVE_SESSION_REQUIRED")
+        machine.lockMachine(session, c.LockType_Shared)
+        locked = True
+        current = require_epoch(session.machine, c, request)
+        expected = request.get("sessionProcess")
+        if (not expected or current["sessionPID"] != expected.get("pid") or
+                process_observation(current["sessionPID"]) != expected):
+            fail("APPLIANCE_SOURCE_SESSION_PROCESS_CHANGED")
+        console = session.console
+        if console.state != session.machine.state:
+            fail("APPLIANCE_SOURCE_STATE_CHANGED")
+        resumed = current["state"] == "Paused"
+        if resumed:
+            console.resume()
+            if console.state != c.MachineState_Running:
+                fail("APPLIANCE_SOURCE_RESUME_READBACK_UNCERTAIN")
+        if console.state != c.MachineState_Running:
+            fail("APPLIANCE_SOURCE_STATE_CHANGED")
+        if process_observation(current["sessionPID"]) != expected:
+            fail("APPLIANCE_SOURCE_SESSION_PROCESS_CHANGED")
+        console.powerButton()
+        return {"action": mode, "resumed": resumed, "acpiRequested": True, "providerSessionFenced": True}
     finally:
         try:
             if locked:

@@ -97,7 +97,8 @@ async function observeVBoxSession(source,signal){
     source.providerSession=sdk;
     source.sourceActions=[];
     if(sameSaved&&sdk.sessionState==='Unlocked')source.sourceActions.push('source-discard-state');
-    // Live resume/shutdown stays outside this qualified capability.
+    if(['running','paused'].includes(source.runtime)&&sdk.sessionState==='Locked'&&sdk.processObservation&&source.acpi)
+      source.sourceActions.push('source-resume-shutdown');
   }catch(error){
     if(signal?.aborted)throw error;
     source.providerSession=null;source.sourceActions=[];
@@ -161,14 +162,14 @@ export async function inspectNativeSource(input,signal){
 }
 
 const uncertain=code=>Object.assign(fault(code),{uncertain:true});
-const sourceKinds=new Set(['source-discard-state']);
+const sourceKinds=new Set(['source-discard-state','source-resume-shutdown']);
 export async function maintainNativeSource(kind,input,{journal,save,signal}){
   if(!sourceKinds.has(kind)||!/^[a-f0-9]{64}$/.test(input?.sourceToken||''))
     throw fault('APPLIANCE_SOURCE_ACTION_TOKEN_REQUIRED');
   const observe=()=>inspectNativeSource({path:input.path},signal);
   const initial=await observe();
   let state=journal;
-  const action='discard';
+  const action=kind==='source-discard-state'?'discard':'live-resume-shutdown';
   if(!state){
     if(initial.sourceToken!==input.sourceToken)throw fault('APPLIANCE_SOURCE_OBSERVATION_CHANGED');
     if(!initial.sourceActions?.includes(kind)||!initial.providerSession)
@@ -183,9 +184,11 @@ export async function maintainNativeSource(kind,input,{journal,save,signal}){
     save(state);
     try{
       const ack=await sdkRequest(initial,action,{state:sdk.state,lastStateChange:sdk.lastStateChange,
-        descriptorDigest:initial.descriptorDigest,savedPath:state.savedPath,savedIdentity:state.savedIdentity},signal);
+        descriptorDigest:initial.descriptorDigest,savedPath:state.savedPath,savedIdentity:state.savedIdentity,
+        sessionProcess:sdk.processObservation??null},signal);
       if(ack.action!==action||ack.providerSessionFenced!==true||
-        !ack.savedFileRetained||ack.state!=='PoweredOff')
+        (action==='discard'&&(!ack.savedFileRetained||ack.state!=='PoweredOff'))||
+        (action==='live-resume-shutdown'&&ack.acpiRequested!==true))
         throw uncertain('APPLIANCE_SOURCE_PROVIDER_ACK_INVALID');
       state={...state,phase:'ACKNOWLEDGED',ack};save(state);
     }catch(error){
@@ -197,7 +200,7 @@ export async function maintainNativeSource(kind,input,{journal,save,signal}){
     state.machineId!==initial.machineId||!['ISSUED','ACKNOWLEDGED'].includes(state.phase)){
     throw uncertain('APPLIANCE_SOURCE_OPERATION_IDENTITY_CHANGED');
   }
-  const deadline=Date.now()+5000;
+  const deadline=Date.now()+(kind==='source-resume-shutdown'?25000:5000);
   let final=initial;
   do{
     signal?.throwIfAborted();
@@ -221,7 +224,8 @@ export async function maintainNativeSource(kind,input,{journal,save,signal}){
         providerPoweredOffObserved:true,providerAcknowledged:state.phase==='ACKNOWLEDGED',
         observedAfterInterruptedCommand:state.phase!=='ACKNOWLEDGED',
         guestShutdownConsistency:'NOT_ESTABLISHED',mediaGraphPreserved:true,
-        retainedSavedState:state.savedPath}};
+        ...(kind==='source-discard-state'?{retainedSavedState:state.savedPath}:
+          {acpiRequested:state.ack?.acpiRequested??null,resumed:state.ack?.resumed??null})}};
     }
     if(['aborted','aborted-saved','stuck'].includes(final.runtime))
       throw uncertain('APPLIANCE_SOURCE_UNCLEAN_OR_ABORTED_STATE');

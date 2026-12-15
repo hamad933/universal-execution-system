@@ -30,8 +30,8 @@ async function artifactDigest(path) {
 }
 const actionSet = new Set(['import','vpcs-profile','docker-profile','create','start','stop','pause','resume','restart','reconcile',
   'connect','disconnect','capture-start','capture-stop','capture-cancel','snapshot','restore-snapshot','clone-disk','clone-snapshot','export-disk',
-  'export-lab','import-lab','stage-startup-config','run-lifecycle','source-discard-state']);
-const sourceMaintenanceKinds=new Set(['source-discard-state']);
+  'export-lab','import-lab','stage-startup-config','run-lifecycle','source-discard-state','source-resume-shutdown']);
+const sourceMaintenanceKinds=new Set(['source-discard-state','source-resume-shutdown']);
 const retryableImportFailures = new Set(['APPLIANCE_STORAGE_CAPACITY_INSUFFICIENT',
   'APPLIANCE_SOURCE_NOT_AVAILABLE_READ_ONLY','APPLIANCE_SOURCE_LOCK_OWNERSHIP_UNRESOLVED']);
 const qcodes = new Set([
@@ -370,7 +370,8 @@ export class NativeApplianceProvider {
 
   async dispatch(kind,input,signal) {
     switch (kind) {
-      case 'source-discard-state': {
+      case 'source-discard-state':
+      case 'source-resume-shutdown': {
         // Share the existing import serialization boundary: a selected
         // original source cannot be changed by CEP while a copy is staged.
         const job=this.importQueue.then(()=>{
