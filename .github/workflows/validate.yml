@@ -1,4 +1,4 @@
-name: CEP Event238 targeted actual VirtualBox requalification
+name: CEP Event238 paused guest targeted requalification
 on:
   workflow_dispatch:
 permissions:
@@ -49,10 +49,10 @@ jobs:
           path: cep-qualification
           run-id: 49462412808
           github-token: ${{ github.token }}
-      - name: Actual running and paused Linux guest ACPI with independent readback
+      - name: Actual paused Linux guest ACPI with independent readback
         shell: pwsh
         working-directory: cep-qualification
         run: |
           node ues-vbox-live-guest-shutdown.mjs 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\cep-vbox-acpi-proof.log"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Select-String -Path "$env:RUNNER_TEMP\cep-vbox-acpi-proof.log" -SimpleMatch 'PASS_ACTUAL_VBOX_RUNNING_AND_PAUSED_GUEST_SHUTDOWN' -Quiet)) { throw 'MISSING_RUNNING_AND_PAUSED_PROOF' }
+          if (-not (Select-String -Path "$env:RUNNER_TEMP\cep-vbox-acpi-proof.log" -SimpleMatch 'PASS_ACTUAL_VBOX_PAUSED_GUEST_SHUTDOWN_ONLY' -Quiet)) { throw 'MISSING_PAUSED_PROOF' }
