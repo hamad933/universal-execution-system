@@ -1,14 +1,14 @@
-name: CEP native live guest ACPI payload requalification
+name: CEP Event238 exact product qualification
 on:
   workflow_dispatch:
 permissions:
   contents: read
   actions: read
 jobs:
-  windows-native-vbox:
+  windows-source-and-provider:
     if: github.actor == github.repository_owner
     runs-on: windows-2025
-    timeout-minutes: 16
+    timeout-minutes: 10
     steps:
       - shell: pwsh
         run: git config --global core.autocrlf false
@@ -19,7 +19,45 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Exact source and provider prerequisites
+      - name: Exact Event238 source, syntax, parity and provider
+        shell: pwsh
+        working-directory: cep-qualification
+        run: |
+          $env:CEP_APPLIANCE_PYTHON=(Get-Command python).Source
+          node verify-source-session-maintenance.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node ues-native-source-observation.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node ues-event234-native-proof.mjs provider
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Real mounted Product and source diagnostic DOM
+        shell: pwsh
+        working-directory: cep-qualification
+        run: |
+          $env:CEP_APPLIANCE_PYTHON=(Get-Command python).Source
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright-core
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node ues-windows-source-access-dom.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node ues-event234-native-proof.mjs browser
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  windows-native-vbox:
+    if: github.actor == github.repository_owner
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Exact source and actual vendor prerequisites
         shell: pwsh
         working-directory: cep-qualification
         run: |
@@ -33,31 +71,67 @@ jobs:
             if (-not (Test-Path $cli)) { throw 'NATIVE_VBOX_INSTALL_PREREQUISITE_FAILED' }
           }
           $root=Split-Path $cli
-          $sdk=Join-Path $root 'sdk\install'
           $python=(Get-Command python).Source
           & $cli --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $python -m pip install --disable-pip-version-check pywin32
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Write-Host 'Use installed registered COM type library if optional SDK glue is absent'
           "CEP_VBOX_MANAGE=$cli" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
           "CEP_APPLIANCE_PYTHON=$python" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
           "VBOX_INSTALL_PATH=$root" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright-core
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/download-artifact@v4
         with:
           name: cep-acpi-fixture
           path: cep-qualification
           run-id: 49462412808
           github-token: ${{ github.token }}
-      - name: Prepare existing headed Chrome test dependency
+      - name: Actual SDK custody and retained memory regression
         shell: pwsh
         working-directory: cep-qualification
         run: |
-          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright-core
+          node ues-source-session-maintenance.mjs 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\cep-vbox-session-proof.log"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Actual Linux guest running and paused ACPI shutdown via headed Chrome
+          foreach($marker in @('PASS_ACTUAL_VBOX_SDK_SESSION_CUSTODY','PASS_ACTUAL_VBOX_DISCARD_PROVIDER_AND_SQLITE','PASS_HEADED_WINDOWS_CHROME_DIRECT_DISCARD_AND_STALE_PREVIEW','PASS_ACTUAL_VBOX_SAVED_MEMORY_DETACH')) {
+            if (-not (Select-String -Path "$env:RUNNER_TEMP\cep-vbox-session-proof.log" -SimpleMatch $marker -Quiet)) { throw "MISSING_PROOF_$marker" }
+          }
+      - name: Actual running and paused Linux guest ACPI with independent readback
         shell: pwsh
         working-directory: cep-qualification
         run: |
-          node ues-vbox-live-guest-shutdown.mjs
+          node ues-vbox-live-guest-shutdown.mjs 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\cep-vbox-acpi-proof.log"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path "$env:RUNNER_TEMP\cep-vbox-acpi-proof.log" -SimpleMatch 'PASS_ACTUAL_VBOX_RUNNING_AND_PAUSED_GUEST_SHUTDOWN' -Quiet)) { throw 'MISSING_RUNNING_AND_PAUSED_PROOF' }
+  linux-qemu-and-portable:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Exact source and real QEMU prerequisites
+        working-directory: cep-qualification
+        run: |
+          export CEP_APPLIANCE_PYTHON="$(command -v python3)"
+          node verify-source-session-maintenance.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils
+          echo "CEP_QEMU_SYSTEM=$(command -v qemu-system-x86_64)" >> "$GITHUB_ENV"
+          echo "CEP_QEMU_IMG=$(command -v qemu-img)" >> "$GITHUB_ENV"
+          echo "CEP_APPLIANCE_PYTHON=$CEP_APPLIANCE_PYTHON" >> "$GITHUB_ENV"
+      - name: Actual engine and import chain proof
+        working-directory: cep-qualification
+        run: |
+          node ues-event234-components.mjs components
+          node ues-event234-components.mjs qemu
+      - name: Actual isolated API portable lab provider
+        working-directory: cep-qualification
+        run: node ues-event234-native-proof.mjs portable
