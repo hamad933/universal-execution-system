@@ -164,7 +164,7 @@ try{
  assert(ids.map(current).every(x=>x.state==='STOPPED'));
  for(const id of containerIds)assert(!(await inspect(id)).State.Running);
  assert.equal(blob(readFileSync(seed)),'95535136945c735593c446c2ec05d398018e3672');
- console.log('PASS_DOCKER_INTEGRATED_OFFICIAL_PROVIDER',JSON.stringify({source:'db21bf9b2f9dee1669fd41481f9b6193d4d3fc74',route:linux?'REAL_LINUX_DOCKER_WITH_TWO_TEST_ONLY_HOST_LOCATORS':'NATIVE_WINDOWS_DOCKER_DESKTOP',actualProvider:true,actualSqlite:true,actualExecTransport:true,actualEthernetLink:true,threeNetworkEpochs:true,bidirectionalPing:true,stableMac:true,mainContainerRetained:true,mainFilesystemRetained:true,restartReconcile:true,replay:true,liveRelayLossReconcile:true,legacyRelayMigrated:true,interruptedTokenRecovered:true,foreignTokenRejectedAndRetained:true,explicitStop:true,scope:'synthetic authored binding; no UI or Owner original DB'}));
+ console.log('PASS_DOCKER_INTEGRATED_OFFICIAL_PROVIDER',JSON.stringify({source:JSON.parse(readFileSync('source-manifest.json','utf8')).commit,route:linux?'REAL_LINUX_DOCKER_WITH_TWO_TEST_ONLY_HOST_LOCATORS':'NATIVE_WINDOWS_DOCKER_DESKTOP',actualProvider:true,actualSqlite:true,actualExecTransport:true,actualEthernetLink:true,threeNetworkEpochs:true,bidirectionalPing:true,stableMac:true,mainContainerRetained:true,mainFilesystemRetained:true,restartReconcile:true,replay:true,liveRelayLossReconcile:true,legacyRelayMigrated:true,interruptedTokenRecovered:true,foreignTokenRejectedAndRetained:true,explicitStop:true,scope:'synthetic authored binding; no UI or Owner original DB'}));
 }finally{
  clearTimeout(watchdog);
  if(legacyChild&&!legacyChild.killed&&legacyChild.exitCode===null)legacyChild.stdin.end();
