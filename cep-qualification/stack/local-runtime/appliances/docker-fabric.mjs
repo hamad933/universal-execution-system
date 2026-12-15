@@ -1,11 +1,16 @@
 import {readFile} from 'node:fs/promises';
-import {launchLocalDockerTap} from '../terminal/docker-terminal-target.mjs';
+import {launchLocalDockerTap,retireLocalDockerTap} from '../terminal/docker-terminal-target.mjs';
 
 const magic=Buffer.from('CEPTAP1\n');
 
-export async function openDockerFabric(target,profile,instance,address) {
+export async function retireDockerFabric(target,profile,instance,address,ownership) {
   const script=await readFile(new URL('./docker-tap-relay.py',import.meta.url),'utf8');
-  const {child,stop}=await launchLocalDockerTap({target,imageId:profile.relayImageId,name:'cep-tap-'+instance.id,script,address});
+  return retireLocalDockerTap({target,imageId:profile.relayImageId,name:'cep-tap-'+instance.id,script,address,...ownership});
+}
+
+export async function openDockerFabric(target,profile,instance,address,ownership) {
+  const script=await readFile(new URL('./docker-tap-relay.py',import.meta.url),'utf8');
+  const {child,stop,verify}=await launchLocalDockerTap({target,imageId:profile.relayImageId,name:'cep-tap-'+instance.id,script,address,...ownership});
   const relay={
     closed:false,onFrame:null,
     async stop(){
@@ -47,6 +52,8 @@ export async function openDockerFabric(target,profile,instance,address) {
         }
       });
     });
+    relay.receipt=await verify();
+    if(relay.closed)throw Error('APPLIANCE_DOCKER_TAP_CLOSED_BEFORE_ATTACH');
     return relay;
   }catch(error){
     await relay.stop().catch(()=>{error.uncertain=true;});

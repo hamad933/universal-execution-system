@@ -181,31 +181,106 @@ export async function stopLocalDockerTarget(expected){
   return {containerId:current.containerId,state:final.state.Status,finishedAt:final.state.FinishedAt};
 }
 
-export async function launchLocalDockerTap({target,imageId,name,script,address}){
+const tapOwnerLabel='com.cep.appliance.tap';
+const tapEpochLabel='com.cep.appliance.tap-epoch';
+const tapTokenLabel='com.cep.appliance.tap-token';
+
+export function dockerTapReceipt(relay,{target,imageId,name,script,address,epoch,tokens,expectedId=null}){
+  const labels=relay?.Config?.Labels;
+  const token=labels?.[tapTokenLabel];
+  if(!idPattern.test(relay?.Id||'')||relay.Id===target.containerId||
+      (expectedId&&relay.Id!==expectedId)||relay.Name!=='/'+name||relay.Image!==imageId||
+      labels?.[tapOwnerLabel]!==target.containerId||labels?.[tapEpochLabel]!==epoch||
+      !Array.isArray(tokens)||!tokens.includes(token)||!idPattern.test(token||'')||
+      relay.HostConfig?.AutoRemove!==true||relay.HostConfig?.NetworkMode!=='container:'+target.containerId||
+      JSON.stringify(relay.Config?.Entrypoint)!==JSON.stringify(['python3'])||
+      JSON.stringify(relay.Config?.Cmd)!==JSON.stringify(['-u','-c',script,address||''])){
+    throw Error('CONTAINER_TAP_OWNERSHIP_CHANGED');
+  }
+  return {id:relay.Id,daemonId:target.daemonId,containerId:target.containerId,imageId,name,epoch,token};
+}
+
+async function tapByIdentity(id){
+  return daemonRequest('/containers/'+encodeURIComponent(id)+'/json').catch(error=>{
+    if(error.message==='DOCKER_ENGINE_HTTP_404')return null;
+    throw error;
+  });
+}
+
+async function stopExactTap(receipt){
+  const daemon=await describeLocalDocker();
+  if(daemon.daemonId!==receipt.daemonId)throw Error('CONTAINER_TAP_DAEMON_CHANGED');
+  await daemonRequest('/containers/'+receipt.id+'/stop?t=3','POST').catch(error=>{
+    if(!['DOCKER_ENGINE_HTTP_304','DOCKER_ENGINE_HTTP_404'].includes(error.message))throw error;
+  });
+  for(let n=0;n<40;n++){
+    if(!await tapByIdentity(receipt.id))return;
+    await new Promise(resolve=>setTimeout(resolve,250));
+  }
+  throw Error('CONTAINER_TAP_REMOVAL_UNCERTAIN');
+}
+
+export async function retireLocalDockerTap({target,imageId,name,script,address,epoch,previous,token,initialToken}){
+  const daemon=await describeLocalDocker();
+  if(daemon.daemonId!==target.daemonId)throw Error('CONTAINER_TAP_DAEMON_CHANGED');
+  const relay=await tapByIdentity(name);
+  if(!relay)return false;
+  if(previous&&(previous.daemonId!==target.daemonId||previous.containerId!==target.containerId||
+      previous.imageId!==imageId||previous.name!==name||previous.epoch!==epoch||!idPattern.test(previous.id||'')||
+      !idPattern.test(previous.token||'')))throw Error('CONTAINER_TAP_RECEIPT_INVALID');
+  const label=relay.Config?.Labels?.[tapTokenLabel];
+  const receipt=dockerTapReceipt(relay,{target,imageId,name,script,address,epoch,
+    tokens:[previous?.token,token,initialToken].filter(Boolean),
+    expectedId:previous&&label===previous.token?previous.id:null});
+  await stopExactTap(receipt);
+  if(await tapByIdentity(name))throw Error('CONTAINER_TAP_NAME_REUSED');
+  return true;
+}
+
+export async function launchLocalDockerTap({target,imageId,name,script,address,epoch,token}){
   const exact=await resolveDockerTarget(target,{probeShell:false});
   assertSameDockerTarget(target,exact);
   const owner=await daemonRequest('/containers/'+exact.containerId+'/json');
   if(owner.HostConfig?.NetworkMode!=='none'||!owner.Config?.Labels?.[provisionLabel]){
     throw Error('CONTAINER_TAP_REQUIRES_OWNED_ISOLATED_NAMESPACE');
   }
-  await inspectLocalDockerImage(imageId);
-  if(!/^cep-tap-[a-f0-9-]{36}$/.test(name)||typeof script!=='string'||script.length>12000)throw Error('CONTAINER_TAP_INTENT_INVALID');
+  if((await inspectLocalDockerImage(imageId)).daemonId!==target.daemonId)throw Error('CONTAINER_TAP_DAEMON_CHANGED');
+  if(!/^cep-tap-[a-f0-9-]{36}$/.test(name)||typeof script!=='string'||script.length>12000||
+      !/^[a-f0-9-]{36}$/.test(epoch||'')||!idPattern.test(token||''))throw Error('CONTAINER_TAP_INTENT_INVALID');
+  if(await tapByIdentity(name))throw Error('CONTAINER_TAP_NAME_IN_USE');
   const args=['run','--pull=never','--rm','-i','--name',name,'--network','container:'+exact.containerId,
     '--user','0:0','--read-only','--cap-drop','ALL','--cap-add','NET_ADMIN','--device','/dev/net/tun:/dev/net/tun:rwm',
-    '--security-opt','no-new-privileges','--label','com.cep.appliance.tap='+exact.containerId,
+    '--security-opt','no-new-privileges','--label',tapOwnerLabel+'='+exact.containerId,
+    '--label',tapEpochLabel+'='+epoch,'--label',tapTokenLabel+'='+token,
     '--entrypoint','python3',imageId,'-u','-c',script,address||''];
   const child=spawn(executable(),[...daemonArgs,...args],{env:dockerTerminalEnvironment(),windowsHide:true,stdio:['pipe','pipe','pipe']});
-  const stop=async()=>{
-    const relay=await daemonRequest('/containers/'+name+'/json').catch(error=>{
-      if(error.message==='DOCKER_ENGINE_HTTP_404')return null;
-      throw error;
-    });
-    if(!relay)return;
-    if(!idPattern.test(relay.Id)||relay.Name!=='/'+name||relay.Image!==imageId||
-      relay.Config?.Labels?.['com.cep.appliance.tap']!==exact.containerId)throw Error('CONTAINER_TAP_OWNERSHIP_CHANGED');
-    await daemonRequest('/containers/'+relay.Id+'/stop?t=3','POST').catch(error=>{
-      if(!['DOCKER_ENGINE_HTTP_304','DOCKER_ENGINE_HTTP_404'].includes(error.message))throw error;
-    });
+  let receipt=null;
+  const inspect=async()=>{
+    const relay=await tapByIdentity(receipt?.id||name);
+    if(!relay)return null;
+    return {relay,receipt:dockerTapReceipt(relay,{target:exact,imageId,name,script,address,epoch,tokens:[token],expectedId:receipt?.id})};
   };
-  return {child,stop};
+  const verify=async()=>{
+    const observed=await inspect();
+    if(!observed?.relay.State?.Running||observed.relay.State.Paused||observed.relay.State.Restarting)
+      throw Error('CONTAINER_TAP_NOT_RUNNING');
+    receipt=observed.receipt;
+    return receipt;
+  };
+  const stop=async()=>{
+    const observed=await inspect();
+    if(observed){receipt=observed.receipt;await stopExactTap(receipt);return;}
+    // An unacknowledged launch can race the daemon. Never claim cleanup until
+    // the CLI exits and the exact token has been checked again.
+    if(child.exitCode===null&&child.signalCode===null){
+      await new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>{child.off('close',closed);reject(Error('CONTAINER_TAP_LAUNCH_UNCERTAIN'));},5000);
+        const closed=()=>{clearTimeout(timer);resolve();};
+        child.once('close',closed);
+      });
+    }
+    const final=await inspect();
+    if(final){receipt=final.receipt;await stopExactTap(receipt);}
+  };
+  return {child,stop,verify};
 }
