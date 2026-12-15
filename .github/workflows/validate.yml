@@ -1,14 +1,13 @@
-name: CEP Event238 managed QEMU actual provider and display custody
+name: CEP Event238 actual QEMU storage relocation and recovery
 on:
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
 jobs:
-  actual-managed-qemu:
+  linux-storage:
     if: github.actor == github.repository_owner
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
@@ -18,24 +17,58 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - uses: actions/download-artifact@v4
-        with:
-          name: cep-acpi-fixture
-          path: cep-qualification
-          run-id: 49462412808
-          github-token: ${{ github.token }}
-      - name: Exact source and actual engine prerequisites
+      - name: Exact source and real QEMU prerequisites
         working-directory: cep-qualification
         run: |
           export CEP_APPLIANCE_PYTHON="$(command -v python3)"
           node verify-source-session-maintenance.mjs
           npm ci --ignore-scripts --no-audit --no-fund
-          npm install --no-save --ignore-scripts --package-lock=false --no-audit --no-fund playwright-core@1.56.1
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils
           echo "CEP_QEMU_SYSTEM=$(command -v qemu-system-x86_64)" >> "$GITHUB_ENV"
           echo "CEP_QEMU_IMG=$(command -v qemu-img)" >> "$GITHUB_ENV"
-          echo "CEP_APPLIANCE_PYTHON=$CEP_APPLIANCE_PYTHON" >> "$GITHUB_ENV"
-      - name: Two independent real Linux guests, actual managed shutdown and display release replay
+      - name: Actual provider relocation, verified legacy backing repair and interruption
         working-directory: cep-qualification
-        run: node ues-event238-managed-qemu.mjs
+        run: node ues-event238-storage-relocation.mjs
+  windows-storage:
+    if: github.actor == github.repository_owner
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Exact source and actual QEMU prerequisites
+        shell: pwsh
+        working-directory: cep-qualification
+        run: |
+          $env:CEP_APPLIANCE_PYTHON=(Get-Command python).Source
+          node verify-source-session-maintenance.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $paths=@("$env:ProgramFiles\qemu\qemu-img.exe","$env:ProgramFiles\QEMU\qemu-img.exe")
+          $q=Get-Command qemu-img.exe -ErrorAction SilentlyContinue
+          $path=if ($q) {$q.Source} else {$paths | Where-Object {Test-Path $_} | Select-Object -First 1}
+          if (-not $path) {
+            choco install qemu -y --no-progress --limit-output
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $path=$paths | Where-Object {Test-Path $_} | Select-Object -First 1
+          }
+          if (-not $path) { throw 'QEMU_IMG_PREREQUISITE_MISSING' }
+          $system=Join-Path (Split-Path $path) 'qemu-system-x86_64.exe'
+          if (-not (Test-Path $system)) { throw 'QEMU_SYSTEM_PREREQUISITE_MISSING' }
+          "CEP_QEMU_IMG=$path" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          "CEP_QEMU_SYSTEM=$system" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Actual provider relocation, verified legacy backing repair and interruption
+        shell: pwsh
+        working-directory: cep-qualification
+        run: |
+          node ues-event238-storage-relocation.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
