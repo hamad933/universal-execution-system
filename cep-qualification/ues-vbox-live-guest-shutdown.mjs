@@ -12,6 +12,7 @@ import {CepSqlitePersistenceProvider} from './stack/local-runtime/persistence/sq
 import {ConptyTerminalManager} from './stack/local-runtime/terminal/conpty-terminal-manager.mjs';
 import {NativeApplianceProvider} from './stack/local-runtime/persistence/native-appliance-provider.mjs';
 assert.equal(process.platform,'win32');
+process.env.TZ='Asia/Aden';assert.equal(new Date('2026-01-01T00:00:00Z').getTimezoneOffset(),-180);
 const root=await realpath(await mkdtemp(join(tmpdir(),'cep-vbox-guest-acpi-')));
 const cli=process.env.CEP_VBOX_MANAGE,python=process.env.CEP_APPLIANCE_PYTHON||'python',iso=resolve('cep-acpi-fixture.iso');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -84,10 +85,10 @@ try{
   const replay=await native.operation('source-resume-shutdown',intents.at(-1));assert(replay.idempotentReplay);assert.deepEqual(replay.maintenance,receipt.maintenance);
   assert.equal(await sha(disk),diskBefore);assert.equal(await sha(iso),isoBefore);
   await page.close();
-  console.log('PASS_ACTUAL_VBOX_LIVE_GUEST_ACPI_SHUTDOWN',JSON.stringify({source:'ed7eaf70a25fbc522cba8cef54551cd686b97b7a',runtime,locale:lang,viewport:width,bootIdentity:boot,guestAcpiEvent:true,guestSyncAndPoweroffMarker:true,noColdBoot:true,actualProvider:true,actualIsolatedSqlite:true,actualHeadedChrome:true,wrongSessionRejected:true,replay:true,mediaPreserved:true,guestScope:'minimal Linux initramfs; product receipt does not claim guest consistency'}));
+  console.log('PASS_ACTUAL_VBOX_LIVE_GUEST_ACPI_SHUTDOWN',JSON.stringify({source:'365ed2d6aa4a678062548f2ceed17f8df686369a',runtime,locale:lang,viewport:width,bootIdentity:boot,guestAcpiEvent:true,guestSyncAndPoweroffMarker:true,noColdBoot:true,actualProvider:true,actualIsolatedSqlite:true,actualHeadedChrome:true,wrongSessionRejected:true,replay:true,mediaPreserved:true,guestScope:'minimal Linux initramfs; product receipt does not claim guest consistency'}));
  }
  assert.equal(intents.length,2);assert.equal(unexpected,0);assert.deepEqual(errors,[]);assert.deepEqual(db.connection.prepare('PRAGMA foreign_key_check').all(),[]);
- console.log('PASS_ACTUAL_VBOX_RUNNING_AND_PAUSED_GUEST_SHUTDOWN',JSON.stringify({source:'ed7eaf70a25fbc522cba8cef54551cd686b97b7a',cases:2,providerStateReadback:true,guestIndependentEvidence:true,noSavedStateResumeClaim:true}));
+ console.log('PASS_ACTUAL_VBOX_RUNNING_AND_PAUSED_GUEST_SHUTDOWN',JSON.stringify({source:'365ed2d6aa4a678062548f2ceed17f8df686369a',cases:2,providerStateReadback:true,guestIndependentEvidence:true,noSavedStateResumeClaim:true}));
 }catch(e){console.error('PRIMARY_GUEST_FAILURE',e.stack||String(e));throw e;}finally{
  if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));
  if(native)await native.shutdown().catch(()=>{});if(terminal)await terminal.shutdown().catch(()=>{});if(db)db.close();

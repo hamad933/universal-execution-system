@@ -65,8 +65,13 @@ export function parseVBoxObservation(output){
   }
   const machineId=(fields.get('UUID')||'').toLowerCase(),state=fields.get('VMState')||'';
   if(!uuidPattern.test(machineId)||!fields.get('CfgFile')||!state)throw fault('APPLIANCE_SOURCE_PROVIDER_OBSERVATION_INVALID');
+  // VBoxManage renders LastStateChange (UTC epoch milliseconds) through
+  // RTTimeSpecToString; its fixed-width buffer can omit the trailing Z.
+  // Never interpret the provider's UTC timestamp in the host's local zone.
+  const rawEpoch=fields.get('VMStateChangeTime')||null;
+  const stateEpoch=rawEpoch&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?$/.test(rawEpoch)?rawEpoch+'Z':rawEpoch;
   return {machineId,configFile:fields.get('CfgFile'),state:states.has(state)?state:'UNKNOWN',rawState:state,
-    stateEpoch:fields.get('VMStateChangeTime')||null,acpi:fields.get('acpi')==='on'};
+    stateEpoch,acpi:fields.get('acpi')==='on'};
 }
 export function parseVmrunList(output){
   const lines=String(output).split(/\r?\n/).map(x=>x.trim()).filter(Boolean);

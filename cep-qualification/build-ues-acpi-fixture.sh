@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 sudo apt-get update -qq
-sudo apt-get install -y --no-install-recommends linux-image-virtual busybox-static grub-common grub-pc-bin xorriso cpio kmod zstd
+sudo apt-get install -y --no-install-recommends linux-image-virtual busybox-static grub-common grub-pc-bin xorriso cpio kmod zstd mtools
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 kernel=$(find /boot -maxdepth 1 -name 'vmlinuz-*-generic' -printf '%f\n' | sort -V | tail -1)
@@ -56,5 +56,5 @@ menuentry "CEP ACPI test guest" {
   initrd /boot/initrd.gz
 }
 EOF
-grub-mkrescue -o "$PWD/cep-acpi-fixture.iso" "$iso"
+grub-mkrescue -d /usr/lib/grub/i386-pc -o "$PWD/cep-acpi-fixture.iso" "$iso"
 sha256sum cep-acpi-fixture.iso
