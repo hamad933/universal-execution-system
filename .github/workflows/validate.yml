@@ -5,7 +5,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  linux-baseline:
+  linux-capture:
     if: github.actor == github.repository_owner
     runs-on: ubuntu-24.04
     timeout-minutes: 14
@@ -24,7 +24,7 @@ jobs:
           path: cep-qualification
           run-id: 49637952594
           github-token: ${{ github.token }}
-      - name: Exact source and real guest capture revision falsifier
+      - name: Exact source and actual capture revision regression
         working-directory: cep-qualification
         run: |
           export CEP_APPLIANCE_PYTHON="$(command -v python3)"
@@ -34,4 +34,48 @@ jobs:
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils
           export CEP_QEMU_SYSTEM="$(command -v qemu-system-x86_64)"
           export CEP_QEMU_IMG="$(command -v qemu-img)"
-          node ues-event242-capture-revision.mjs baseline
+          node ues-event242-capture-revision.mjs
+  windows-capture:
+    if: github.actor == github.repository_owner
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: cep-event240-network-fixture
+          path: cep-qualification
+          run-id: 49637952594
+          github-token: ${{ github.token }}
+      - name: Exact source and actual QEMU capture revision regression
+        shell: pwsh
+        working-directory: cep-qualification
+        run: |
+          $env:CEP_APPLIANCE_PYTHON=(Get-Command python).Source
+          node verify-source-session-maintenance.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $paths=@("$env:ProgramFiles\qemu\qemu-img.exe","$env:ProgramFiles\QEMU\qemu-img.exe")
+          $q=Get-Command qemu-img.exe -ErrorAction SilentlyContinue
+          $path=if ($q) {$q.Source} else {$paths | Where-Object {Test-Path $_} | Select-Object -First 1}
+          if (-not $path) {
+            choco install qemu -y --no-progress --limit-output
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $path=$paths | Where-Object {Test-Path $_} | Select-Object -First 1
+          }
+          if (-not $path) { throw 'QEMU_IMG_PREREQUISITE_MISSING' }
+          $system=Join-Path (Split-Path $path) 'qemu-system-x86_64.exe'
+          if (-not (Test-Path $system)) { throw 'QEMU_SYSTEM_PREREQUISITE_MISSING' }
+          $env:CEP_QEMU_IMG=$path
+          $env:CEP_QEMU_SYSTEM=$system
+          node ues-event242-capture-revision.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
