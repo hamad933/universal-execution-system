@@ -12,7 +12,7 @@ const namedKeys                       = {
 const buttonNames = ['left','middle','right'];
 const keyName = (code       ) => namedKeys[code] || (/^(?:Key[A-Z]|Digit[0-9]|F(?:[1-9]|1[0-2]))$/.test(code) ?
   code.replace(/^(Key|Digit)/,'').toLowerCase() : null);
-                                                                                             
+
 
 export class GuestDisplay {
   timer        = 0;
