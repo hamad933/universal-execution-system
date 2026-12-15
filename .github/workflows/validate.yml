@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        phase: [components, provider, browser]
+        phase: [provider, qemu]
     runs-on: windows-2025
     timeout-minutes: 12
     steps:
@@ -75,6 +75,9 @@ jobs:
           $path = if ($q) { $q.Source } else { $paths | Where-Object { Test-Path $_ } | Select-Object -First 1 }
           if (-not $path) { throw 'QEMU_IMG_PREREQUISITE_MISSING' }
           "CEP_QEMU_IMG=$path" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          $system = Join-Path (Split-Path $path) 'qemu-system-x86_64.exe'
+          if (-not (Test-Path $system)) { throw 'QEMU_SYSTEM_PREREQUISITE_MISSING' }
+          "CEP_QEMU_SYSTEM=$system" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
           & $path --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Real QEMU image chain and checkpoint
@@ -84,4 +87,13 @@ jobs:
         timeout-minutes: 4
         run: |
           node ues-event234-components.mjs qemu
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Real QEMU portable provider and authored Lab
+        if: matrix.phase == 'qemu' && (success() || failure())
+        shell: pwsh
+        working-directory: cep-qualification
+        timeout-minutes: 4
+        run: |
+          if (-not $env:CEP_QEMU_IMG) { throw 'QEMU_IMG_PREREQUISITE_MISSING' }
+          node ues-event234-native-proof.mjs portable
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

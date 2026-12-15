@@ -11,6 +11,8 @@ import {inspectImport,selectGns3Device,stageImport,stageIndependentQemuCopy} fro
 import {readPortableLab,portableQemuProfile,portableDiskName} from './stack/local-runtime/appliances/portable-native-lab.mjs';
 import {EthernetFabric} from './stack/local-runtime/appliances/ethernet-fabric.mjs';
 import {runTool,ovmfFirmware} from './stack/local-runtime/appliances/engine-tools.mjs';
+import {startEngine} from './stack/local-runtime/appliances/native-engine.mjs';
+import {ConptyTerminalManager} from './stack/local-runtime/terminal/conpty-terminal-manager.mjs';
 const source='3dade32edafa8ac7986c88c6804a616aac43b7ec';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const md5=b=>createHash('md5').update(b).digest('hex');
@@ -88,6 +90,28 @@ async function qemu(root){
  const plan=await inspectImport(overlay);const [asset]=await stageImport(plan,{root:storage,rootId:randomUUID(),managed:true,signal:signal(),operationId:'ues-chain-fixture'});assert.equal(asset.virtual,1048576);assert.equal(asset.source.chain.length,2);const target=join(storage,asset.locator);const info=JSON.parse((await runTool(tool,['info','--output=json',target])).stdout);assert(!info['backing-filename']);await runTool(tool,['compare','-f','qcow2','-F','qcow2',overlay,target]);assert.deepEqual([sha(readFileSync(base)),sha(readFileSync(overlay))],before);
  const snap='cep-'+'1'.repeat(32);await runTool(tool,['snapshot','-c',snap,overlay]);const flat=join(root,'flat.qcow2');const result=await stageIndependentQemuCopy({overlay,base,destination:flat,virtual:1048576,snapshot:snap,signal:signal()});assert.equal(result.virtual,1048576);assert.equal(result.digest,sha(readFileSync(flat)));await runTool(tool,['compare','-f','qcow2','-F','qcow2',overlay,flat]);await assert.rejects(stageIndependentQemuCopy({overlay,base,destination:join(root,'bad.qcow2'),virtual:1048576,snapshot:'cep-'+'2'.repeat(32),signal:signal()}),/APPLIANCE_DISK_SNAPSHOT_SOURCE_MISMATCH/);
  pass('REAL_QEMU_IMAGE_CHAIN_AND_CHECKPOINT',{version,virtual:asset.virtual,independent:true,chain:asset.source.chain.length,checkpoint:snap,donorsUnchangedOnImport:true,wrongCheckpointRejected:true});
+ const system=process.env.CEP_QEMU_SYSTEM;assert(system&&existsSync(system),'QEMU_SYSTEM_PREREQUISITE_MISSING');
+ // Original, benign 16-bit BIOS boot fixture. It initializes COM1 and prints a fixed marker.
+ const marker='CEP_EVENT234_BOOT_OK\r\n',code=[0xfa,0x31,0xc0,0x8e,0xd8,0x8e,0xd0,0xbc,0x00,0x7c,0xfb];
+ const out=(port,value)=>code.push(0xba,port&255,port>>8,0xb0,value,0xee);
+ out(0x3f9,0);out(0x3fb,0x80);out(0x3f8,1);out(0x3f9,0);out(0x3fb,3);out(0x3fa,0xc7);out(0x3fc,0x0b);
+ const printStart=code.length;
+ for(const byte of Buffer.from(marker)){code.push(0xba,0xfd,0x03,0xec,0xa8,0x20,0x74,0xfb);out(0x3f8,byte);}
+ code.push(0xb4,0x86,0xb9,0x0f,0x00,0xba,0x40,0x42,0xcd,0x15);const rel=printStart-(code.length+3);code.push(0xe9,rel&255,(rel>>8)&255);
+ assert(code.length<510);const boot=Buffer.alloc(1048576);Buffer.from(code).copy(boot);boot[510]=0x55;boot[511]=0xaa;
+ const bootRaw=join(input,'boot.raw'),bootDisk=join(input,'boot.qcow2');writeFileSync(bootRaw,boot);await runTool(tool,['convert','-f','raw','-O','qcow2',bootRaw,bootDisk]);const beforeBoot=sha(readFileSync(bootDisk));
+ const terminal=new ConptyTerminalManager({archiveRoot:join(root,'boot-transcript')}),fabric=new EthernetFabric();let live;
+ try{
+  const epoch=randomUUID();live=await startEngine({instance:{id:'synthetic-boot',run_id:'RUN-synthetic',node_id:'node-synthetic',name:'Synthetic BIOS marker'},engine:'qemu',specification:{cpus:1,memMiB:128,nic:'e1000',firmware:'bios',ports:[],limitations:[],diskWiring:[{bus:'ide',controller:0,target:0}]},root:storage,assets:[{format:'qcow2',path:bootDisk}],terminal,fabric,epoch});
+  assert.equal((await live.qmp.call('query-uuid')).UUID,epoch);
+  let text='',cursor=0;for(let i=0;i<150&&!text.includes('CEP_EVENT234_BOOT_OK');i++){const r=terminal.output(live.session.id,cursor);text+=Buffer.from(r.dataBase64,'base64').toString('utf8');cursor=r.nextCursor;await sleep(100);}
+  assert(text.includes('CEP_EVENT234_BOOT_OK'),'SYNTHETIC_GUEST_SERIAL_MARKER_MISSING');
+  await live.qmp.call('stop');assert.equal((await live.qmp.call('query-status')).running,false);await live.qmp.call('cont');assert.equal((await live.qmp.call('query-status')).running,true);
+  await live.qmp.call('quit').catch(()=>{});await Promise.race([live.stopped,sleep(5000)]);assert(live.child.exitCode!==null||live.child.signalCode!==null,'QEMU_STOP_UNCONFIRMED');
+  assert.equal(sha(readFileSync(bootDisk)),beforeBoot);
+  pass('REAL_QEMU_ENGINE_SYNTHETIC_BOOT',{version,epoch,serialMarker:true,paused:true,resumed:true,stopped:true,baseUnchanged:true,scope:'actual CEP startEngine QEMU BIOS fixture, no proprietary guest'});
+ }finally{if(live?.child.exitCode===null&&live.child.signalCode===null)live.child.kill();await terminal.shutdown().catch(()=>{});await fabric.shutdown();}
+
 }
 async function main(){const phase=process.argv[2],root=await realpath(mkdtempSync(join(realpathSync(tmpdir()),'CEP234_COMPONENT_')));const timeout=setTimeout(()=>{console.error('EVENT234_COMPONENT_TIMEOUT',phase);process.exit(124)},phase==='qemu'?180000:90000);
  try{if(phase==='components'){await descriptor(root);await network(root);}else if(phase==='qemu')await qemu(root);else throw Error('UNKNOWN_PHASE');clearTimeout(timeout);rmSync(root,{recursive:true,force:true,maxRetries:3});process.exit(0);}catch(e){console.error('EVENT234_COMPONENT_FAILED',phase,e.stack);clearTimeout(timeout);process.exit(1);}}

@@ -14,7 +14,7 @@ const phase=process.argv[2],sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const sha=b=>createHash('sha256').update(b).digest('hex'),blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
 const source='3dade32edafa8ac7986c88c6804a616aac43b7ec';
 const pass=(name,data={})=>console.log('PASS_EVENT234_'+name,JSON.stringify({source,...data}));
-const root=mkdtempSync(join(realpathSync(tmpdir()),'CEP_EVENT234_'));
+const root=await (await import('node:fs/promises')).realpath(mkdtempSync(join(realpathSync(tmpdir()),'CEP_EVENT234_')));
 const children=[];
 function child(cmd,args,options={}){const p=spawn(cmd,args,{stdio:'inherit',windowsHide:true,...options});children.push(p);p.on('error',e=>console.error('CHILD_START_ERROR',e.message));return p;}
 async function until(fn,label,timeout=45000){const deadline=Date.now()+timeout;let last;while(Date.now()<deadline){try{const r=await fn();if(r)return r;}catch(e){last=e.message;}await sleep(200);}throw Error(label+(last?' '+last:''));}
@@ -99,6 +99,28 @@ async function migrateAndApi(){
  const d=new DatabaseSync(dbPath,{readOnly:true});try{assert.equal(d.prepare('SELECT count(*) n FROM native_appliance_profiles').get().n,1);assert.equal(d.prepare('SELECT count(*) n FROM native_appliance_instances').get().n,0);assert.deepEqual(d.prepare('PRAGMA foreign_key_check(native_appliance_profiles)').all(),[]);assert.equal(d.prepare('SELECT state FROM native_appliance_operations WHERE id=?').get(command.operationId).state,'COMMITTED');}finally{d.close();}
  pass('ACTUAL_NATIVE_HTTP_PROVIDER',{profileId,readiness:readiness.profiles[0],replay:true,restartReadback:true,invalidRunRejected:true,originNegative:true,scope:'no actual guest launch'});
 }
+async function portablePositive(){
+ const prior=resolve('../cep-light-prior/cep.sqlite');assert.equal(blob(readFileSync(prior)),'95535136945c735593c446c2ec05d398018e3672');copyFileSync(prior,dbPath);setup();provider().close();
+ const {runTool}=await import('./stack/local-runtime/appliances/engine-tools.mjs');
+ const img=process.env.CEP_QEMU_IMG;assert(img&&existsSync(img),'QEMU_IMG_PREREQUISITE_MISSING');
+ const donor=join(root,'donor');mkdirSync(donor);const contents=[];
+ for(let i=0;i<2;i++){const path=join(donor,'disk-'+i+'.qcow2');await runTool(img,['create','-f','qcow2',path,'1M']);contents.push(readFileSync(path));}
+ const fixture=portableFixture(join(root,'portable'),contents,1048576),digests=fixture.diskPaths.map(p=>sha(readFileSync(p)));
+ const apiChild=await startApi();
+ const input={path:fixture.path,manifestDigest:fixture.manifestDigest,operationId:'ues-real-portable-lab'};
+ const imported=await request('/v1/appliances/action/import-lab',input);
+ assert.equal(imported.devices.length,2);assert.equal(imported.links.length,1);assert(imported.devices.every(d=>d.profileId.startsWith('appliance-')));assert.notEqual(imported.devices[0].profileId,imported.devices[1].profileId);
+ const replay=await request('/v1/appliances/action/import-lab',input);assert.equal(replay.idempotentReplay,true);assert.deepEqual(replay.devices,imported.devices);
+ const catalog=await request('/v1/appliances/catalog');assert.equal(catalog.profiles.length,2);assert(catalog.profiles.every(p=>p.engine==='qemu'&&p.assets.length===1&&p.assets[0].custody==='MANAGED'));
+ const {commitPortableNativeLab}=await import('./dist/adapters/portable-native-lab.js');
+ const {DomainWorkingStateClient}=await import('./dist/adapters/persistence/domain-state-client.js');
+ const authored=await commitPortableNativeLab(imported,input.operationId);assert.equal(authored.reused,false);
+ const reread=await new DomainWorkingStateClient('labs').read(authored.id);assert.equal(reread.payload.definition.portableNative.manifestDigest,fixture.manifestDigest);assert.deepEqual(reread.payload.definition.portableNative.links,imported.links);assert.equal(reread.payload.definition.tasks.length,2);
+ for(const device of imported.devices)assert(reread.payload.definition.tasks.some(t=>t.id===device.id&&t.nativeApplianceProfileId===device.profileId));
+ const again=await commitPortableNativeLab(imported,input.operationId);assert.equal(again.reused,true);assert.equal(again.id,authored.id);assert.deepEqual(fixture.diskPaths.map(p=>sha(readFileSync(p))),digests);
+ await stop(apiChild);const p=new DatabaseSync(dbPath,{readOnly:true});try{assert.equal(p.prepare('SELECT count(*) n FROM native_appliance_profiles').get().n,2);assert.deepEqual(p.prepare('PRAGMA foreign_key_check(native_appliance_profile_assets)').all(),[]);}finally{p.close();}
+ pass('REAL_QEMU_PORTABLE_PROVIDER_AUTHORED_LAB',{profiles:2,authoredId:authored.id,links:1,managed:true,providerReplay:true,authoredReplay:true,donorsUnchanged:true,scope:'synthetic QEMU images imported through actual HTTP and authored Lab adapter; no original guest'});
+}
 async function browser(){
  setup();new DatabaseSync(dbPath).close();const p=provider();p.close();
  await startApi();const ui=child(process.execPath,['tools/serve.mjs','--port','4173','--host','127.0.0.1'],{env:env()});
@@ -146,9 +168,9 @@ async function browser(){
   assert.equal(errors.length,0,JSON.stringify(errors));pass('HEADED_CHROME_CATALOG',{visible,vmFacts,lockFacts,portableFacts,exceptions:errors,scope:'actual configuration menu, register VPCS, VMX saved session and selected lock, portable preview'});
  }finally{ws.close();await stop(proc);}
 }
-const watchdog=setTimeout(()=>{console.error('EVENT234_PHASE_HARD_TIMEOUT',phase);for(const c of children)try{c.kill()}catch{};process.exit(124)},phase==='browser'?150000:phase==='provider'?120000:50000);
+const watchdog=setTimeout(()=>{console.error('EVENT234_PHASE_HARD_TIMEOUT',phase);for(const c of children)try{c.kill()}catch{};process.exit(124)},phase==='browser'?150000:['provider','portable'].includes(phase)?120000:50000);
 try{
-  if(phase==='model')group();else if(phase==='conpty')await conpty();else if(phase==='provider')await migrateAndApi();else if(phase==='browser')await browser();else throw Error('UNKNOWN_PHASE');
+  if(phase==='model')group();else if(phase==='conpty')await conpty();else if(phase==='provider')await migrateAndApi();else if(phase==='portable')await portablePositive();else if(phase==='browser')await browser();else throw Error('UNKNOWN_PHASE');
   for(const c of children.reverse())await stop(c);
   try{rmSync(root,{recursive:true,force:true,maxRetries:3,retryDelay:300});}catch(e){console.log('ISOLATED_TEMP_CLEANUP',e.code);}
   clearTimeout(watchdog);process.exit(0);
