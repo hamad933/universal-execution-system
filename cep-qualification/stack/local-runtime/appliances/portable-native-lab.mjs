@@ -1,5 +1,7 @@
 import {createHash} from 'node:crypto';
-import {readFile,realpath,stat} from 'node:fs/promises';
+import {lstat,open,readFile,realpath,stat,mkdir,link,unlink,writeFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+import {ovmfFirmware} from './engine-tools.mjs';
 import {dirname,join} from 'node:path';
 import {selectedLocalPath} from './local-path-custody.mjs';
 
@@ -9,13 +11,14 @@ const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)
 const validId=value=>typeof value==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,119}$/.test(value);
 const text=value=>typeof value==='string'&&Boolean(value.trim())&&value.length<=180&&!/[\u0000-\u001f]/.test(value);
 export const portableDiskName=(device,slot)=>'device-'+device+'-disk-'+slot+'.qcow2';
+export const portableFirmwareName=device=>'device-'+device+'-uefi-vars.fd';
 const invalid=()=>Error('APPLIANCE_PORTABLE_LAB_MANIFEST_INVALID');
 
 export function portableQemuProfile(specification,diskCount){
   if(!record(specification))throw invalid();
   const {cpus,memMiB,nic,firmware,diskWiring}=specification;
   if(!Number.isSafeInteger(cpus)||cpus<1||cpus>256||!Number.isSafeInteger(memMiB)||memMiB<16||memMiB>1048576||
-      firmware!=='bios'||!['e1000','rtl8139','virtio-net-pci','ne2k_pci'].includes(nic))throw invalid();
+      !['bios','uefi'].includes(firmware)||!['e1000','rtl8139','virtio-net-pci','ne2k_pci'].includes(nic))throw invalid();
   if(!Array.isArray(specification.ports)||specification.ports.length>32)throw invalid();
   const ports=specification.ports.map((port,index)=>{
     if(!record(port)||port.id!=='eth'+index||port.adapter!==0||port.port!==index||(port.medium&&port.medium!=='ethernet'))throw invalid();
@@ -35,6 +38,84 @@ export function portableQemuProfile(specification,diskCount){
   return {cpus,memMiB,nic,firmware,ports,limitations:[],...(wiring?{diskWiring:wiring}:{})};
 }
 
+const firmwareError=()=>Error('APPLIANCE_PORTABLE_LAB_FIRMWARE_STATE_CHANGED');
+const firmwareIdentity=state=>{
+  if(!record(state)||!sha(state.digest)||!sha(state.codeDigest)||!sha(state.templateDigest)||
+      !Number.isSafeInteger(state.bytes)||state.bytes<4096||state.bytes>4194304||state.bytes%4096)throw invalid();
+  return {digest:state.digest,bytes:state.bytes,codeDigest:state.codeDigest,templateDigest:state.templateDigest};
+};
+const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+const identity=info=>[info.dev,info.ino,info.size,info.mtimeMs,info.ctimeMs].join(':');
+async function readExactFirmwareFile(path,size){
+  const before=await lstat(path).catch(cause=>{if(cause.code==='ENOENT')throw firmwareError();throw cause;});
+  if(!before.isFile()||before.size!==size||await realpath(path)!==path)throw firmwareError();
+  const handle=await open(path,'r');
+  try{
+    // Windows path stat and handle stat do not always expose the same
+    // device/file identifiers. Compare each observation within its own route,
+    // and independently prove the selected path yields the exact same bytes.
+    const opened=await handle.stat();
+    if(!opened.isFile()||opened.size!==size)throw firmwareError();
+    const bytes=await handle.readFile();
+    const selected=await readFile(path);
+    if(bytes.length!==size||!bytes.equals(selected)||identity(await handle.stat())!==identity(opened)||
+        identity(await lstat(path))!==identity(before)||await realpath(path)!==path)throw firmwareError();
+    return bytes;
+  }finally{await handle.close();}
+}
+export function firmwarePin(pair,seed){
+  return JSON.stringify({code:pair.code.digest,variables:pair.variables.digest,...(seed?{seed:seed.digest}:{})});
+}
+export function assertPortableFirmwarePair(state,pair){
+  const receipt=firmwareIdentity(state);
+  if(receipt.codeDigest!==pair.code.digest||receipt.templateDigest!==pair.variables.digest||
+      receipt.bytes!==pair.variables.bytes)throw Error('APPLIANCE_PORTABLE_LAB_FIRMWARE_PAIR_MISMATCH');
+  return receipt;
+}
+export async function capturePortableFirmware(cwd,device,seed=null){
+  const pair=await ovmfFirmware();
+  if(seed)assertPortableFirmwarePair(seed,pair);
+  const pin=firmwarePin(pair,seed),pinFile=join(cwd,'uefi-firmware.json');
+  if(await realpath(cwd)!==cwd||
+      (await readExactFirmwareFile(pinFile,Buffer.byteLength(pin))).toString('utf8')!==pin)throw firmwareError();
+  const data=await readExactFirmwareFile(join(cwd,'uefi-vars.fd'),pair.variables.bytes);
+  return {state:{file:portableFirmwareName(device),digest:hash(data),bytes:data.length,
+    codeDigest:pair.code.digest,templateDigest:pair.variables.digest},data};
+}
+export async function readPortableFirmwareBytes(directory,state){
+  const receipt=firmwareIdentity(state);
+  const data=await readExactFirmwareFile(join(directory,state.file),receipt.bytes);
+  if(hash(data)!==receipt.digest)throw firmwareError();
+  return data;
+}
+async function firmwareSeedDirectory(root,create=false){
+  const directory=join(root,'firmware-seeds');
+  if(await realpath(root)!==root)throw firmwareError();
+  if(create)await mkdir(directory,{recursive:true});
+  if(!(await lstat(directory)).isDirectory()||await realpath(directory)!==directory)throw firmwareError();
+  return directory;
+}
+export async function stagePortableFirmwareSeed(directory,state,root,rootId){
+  const receipt=assertPortableFirmwarePair(state,await ovmfFirmware());
+  const data=await readPortableFirmwareBytes(directory,state);
+  const target=join(await firmwareSeedDirectory(root,true),receipt.digest+'.fd');
+  const temporary=target+'.'+randomUUID()+'.tmp';
+  try{
+    await writeFile(temporary,data,{flag:'wx',flush:true});
+    try{await link(temporary,target);}catch(cause){if(cause.code!=='EEXIST')throw cause;}
+    if(hash(await readExactFirmwareFile(target,receipt.bytes))!==receipt.digest)throw firmwareError();
+  }finally{await unlink(temporary).catch(cause=>{if(cause.code!=='ENOENT')throw cause;});}
+  return {rootId,...receipt};
+}
+export async function readManagedFirmwareSeed(root,rootId,seed){
+  if(!record(seed)||seed.rootId!==rootId)throw firmwareError();
+  const receipt=assertPortableFirmwarePair(seed,await ovmfFirmware());
+  const target=join(await firmwareSeedDirectory(root),receipt.digest+'.fd');
+  const data=await readExactFirmwareFile(target,receipt.bytes);
+  if(hash(data)!==receipt.digest)throw firmwareError();
+  return {...receipt,data};
+}
+
 function reviewTopology(bundle){
   if(!record(bundle))throw invalid();
   const {source,title,devices,links}=bundle;
@@ -51,7 +132,13 @@ function reviewTopology(bundle){
           !Number.isSafeInteger(disk.virtual)||disk.virtual<=0)throw invalid();
       return {file:disk.file,digest:disk.digest,bytes:disk.bytes,virtual:disk.virtual};
     });
-    const identity={id:row.id,name:row.name,sourceProfileId:row.sourceProfileId,sourceProfileRevision:row.sourceProfileRevision,specification,disks};
+    let firmwareState;
+    if(specification.firmware==='uefi'){
+      if(!record(row.firmwareState)||row.firmwareState.file!==portableFirmwareName(device))throw invalid();
+      firmwareState={file:row.firmwareState.file,...firmwareIdentity(row.firmwareState)};
+    }else if(row.firmwareState!==undefined)throw invalid();
+    const identity={id:row.id,name:row.name,sourceProfileId:row.sourceProfileId,sourceProfileRevision:row.sourceProfileRevision,specification,disks,
+      ...(firmwareState?{firmwareState}:{})};
     byId.set(row.id,identity);
     return identity;
   });
@@ -89,6 +176,9 @@ export async function readPortableLab(path){
       throw cause;
     });
     if(!observed.isFile()||observed.size!==disk.bytes||await realpath(local)!==local)throw Error('APPLIANCE_PORTABLE_LAB_DISK_CHANGED:'+disk.file);
+  }
+  for(const device of bundle.devices){
+    if(device.firmwareState)await readPortableFirmwareBytes(root,device.firmwareState);
   }
   return {format:'cep-native-lab',file,manifestDigest,bundle,requiresManaged:true};
 }

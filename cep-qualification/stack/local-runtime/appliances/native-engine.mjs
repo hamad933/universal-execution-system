@@ -10,6 +10,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {freemem, totalmem} from 'node:os';
 import {ovmfFirmware,tool,runTool} from './engine-tools.mjs';
 import {startDynamipsConsole} from './dynamips-console.mjs';
+import {assertPortableFirmwarePair,firmwarePin} from './portable-native-lab.mjs';
 
 async function privateListener() {
   let accept;
@@ -137,15 +138,23 @@ async function prepareDisks(cwd, assets) {
   return disks;
 }
 
-async function qemuFirmware(cwd) {
-  const {code,variables}=await ovmfFirmware();
+async function qemuFirmware(cwd,seed) {
+  const pair=await ovmfFirmware(),{code,variables}=pair;
+  if(seed){
+    assertPortableFirmwarePair(seed,pair);
+    if(!Buffer.isBuffer(seed.data)||seed.data.length!==seed.bytes||createHash('sha256').update(seed.data).digest('hex')!==seed.digest)
+      throw Error('APPLIANCE_PORTABLE_LAB_FIRMWARE_STATE_CHANGED');
+  }
   const file=join(cwd,'uefi-vars.fd'),identity=join(cwd,'uefi-firmware.json');
-  const pin=JSON.stringify({code:code.digest,variables:variables.digest});
+  const pin=firmwarePin(pair,seed);
   if(await realpath(cwd)!==cwd)throw Error('APPLIANCE_QEMU_UEFI_INSTANCE_PATH_CHANGED');
   const recorded=await realpath(identity).catch(cause=>{if(cause.code!=='ENOENT')throw cause;return null;});
-  if(recorded&&(recorded!==identity||await readFile(identity,'utf8')!==pin))throw Error('APPLIANCE_QEMU_UEFI_INSTANCE_FIRMWARE_CHANGED');
+  if(recorded&&(recorded!==identity||!(await lstat(identity)).isFile()||await readFile(identity,'utf8')!==pin))throw Error('APPLIANCE_QEMU_UEFI_INSTANCE_FIRMWARE_CHANGED');
   if(!recorded){
-    try{await copyFile(variables.path,file,fsConstants.COPYFILE_EXCL);}catch(cause){if(cause.code!=='EEXIST')throw cause;}
+    try{
+      if(seed)await writeFile(file,seed.data,{flag:'wx',flush:true});
+      else await copyFile(variables.path,file,fsConstants.COPYFILE_EXCL);
+    }catch(cause){if(cause.code!=='EEXIST')throw cause;}
   }
   const state=await lstat(file).catch(cause=>{
     if(cause.code==='ENOENT')throw Error('APPLIANCE_QEMU_UEFI_VARIABLE_STORE_MISSING');
@@ -153,19 +162,19 @@ async function qemuFirmware(cwd) {
   });
   if(!state.isFile()||state.size!==variables.bytes||await realpath(file)!==file)throw Error('APPLIANCE_QEMU_UEFI_VARIABLE_STORE_CHANGED');
   if(!recorded){
-    if(createHash('sha256').update(await readFile(file)).digest('hex')!==variables.digest)throw Error('APPLIANCE_QEMU_UEFI_TEMPLATE_CHANGED');
+    if(createHash('sha256').update(await readFile(file)).digest('hex')!==(seed?.digest??variables.digest))throw Error('APPLIANCE_QEMU_UEFI_TEMPLATE_CHANGED');
     await writeFile(identity,pin,{flag:'wx',flush:true});
   }
   return {code:code.path,variableStore:file,codeDigest:code.digest,templateDigest:variables.digest};
 }
 
-async function qemu({instance, specification, cwd, ports, assets, terminal, binding, storage}) {
+async function qemu({instance, specification, cwd, ports, assets, terminal, binding, storage,firmwareSeed}) {
   const toolPath = await tool('qemu');
   if (!assets.length) throw Error('APPLIANCE_QEMU_DISK_REQUIRED');
   if (specification.memMiB * 1024 ** 2 > Math.min(totalmem(), freemem() - 256 * 1024 ** 2)) {
     throw Error('APPLIANCE_HOST_MEMORY_UNAVAILABLE');
   }
-  const firmware=specification.firmware==='uefi'?await qemuFirmware(cwd):null;
+  const firmware=specification.firmware==='uefi'?await qemuFirmware(cwd,firmwareSeed):null;
   const disks = await prepareDisks(cwd, assets);
   const args = ['-machine',firmware?'q35,accel=tcg':'pc,accel=tcg','-cpu','max','-smp',String(specification.cpus),'-m',String(specification.memMiB),
     '-uuid',binding.epoch,'-nodefaults','-display','none','-vga','std',
@@ -359,7 +368,7 @@ async function consoleEngine({engine, instance, specification, cwd, ports, asset
   }finally{if(!cleanupStarted)await recovery?.dispose();}
 }
 
-export async function startEngine({instance, engine, specification, root, assets, terminal, fabric, epoch,vpcsMacIndex}) {
+export async function startEngine({instance, engine, specification, root, assets, terminal, fabric, epoch,vpcsMacIndex,firmwareSeed}) {
   if (!['qemu','dynamips','vpcs'].includes(engine)) throw Error('APPLIANCE_ENGINE_LIFECYCLE_UNAVAILABLE:' + engine);
   if (specification.limitations?.length) throw Error(specification.limitations[0]);
   const cwd = join(root, 'instances', instance.id);
@@ -373,7 +382,7 @@ export async function startEngine({instance, engine, specification, root, assets
       ports.push(endpoint);
       fabric.attachToLinks(endpoint);
     }
-    const input = {engine, instance, specification, cwd, ports, assets, terminal, binding, storage:fabric,vpcsMacIndex};
+    const input = {engine, instance, specification, cwd, ports, assets, terminal, binding, storage:fabric,vpcsMacIndex,firmwareSeed};
     return engine === 'qemu' ? await qemu(input) : await consoleEngine(input);
   } catch (error) {
     for (const port of ports) fabric.removePort(port);

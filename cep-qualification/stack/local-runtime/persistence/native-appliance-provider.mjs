@@ -10,8 +10,8 @@ import {selectedLocalPath} from '../appliances/local-path-custody.mjs';
 import {inspectImport, readAssetLocation, resolveVariantMedia, selectGns3Device, stageImport, stageIndependentQemuCopy} from '../appliances/catalog-import.mjs';
 import {engineStatus,ovmfFirmware,runTool,tool} from '../appliances/engine-tools.mjs';
 import {dynamipsStartupPath,frameOf,startEngine} from '../appliances/native-engine.mjs';
-import {openDockerFabric} from '../appliances/docker-fabric.mjs';
-import {portableDiskName,portableLabSchema,portableQemuProfile,readPortableLab} from '../appliances/portable-native-lab.mjs';
+import {openDockerFabric,retireDockerFabric} from '../appliances/docker-fabric.mjs';
+import {portableDiskName,portableLabSchema,portableQemuProfile,readPortableLab,capturePortableFirmware,assertPortableFirmwarePair,stagePortableFirmwareSeed,readManagedFirmwareSeed} from '../appliances/portable-native-lab.mjs';
 import {canonicalJson} from './sqlite-persistence-provider.mjs';
 import {inspectLocalDockerImage,observeProvisionedDockerTarget,provisionLocalDockerTarget,stopLocalDockerTarget} from '../terminal/docker-terminal-target.mjs';
 
@@ -122,6 +122,7 @@ export class NativeApplianceProvider {
           if(engine==='qemu'&&specification.firmware==='uefi')await ovmfFirmware();
           const {root,rootId} = await this.storage();
           await Promise.all(assets.map(asset => readAssetLocation(asset,root,rootId)));
+          if(specification.portableFirmware)await readManagedFirmwareSeed(root,rootId,specification.portableFirmware);
         }
         return {profileId,revision:profile.revision,status:'READY'};
       } catch (failure) {
@@ -149,14 +150,15 @@ export class NativeApplianceProvider {
 
   describe(row) {
     const live = this.active.get(row.id);
+    const usable=live&&!this.dockerChannelBroken(live);
     const recorded = parse(row.runtime_json);
     const profile = this.profile(row.profile_id);
     const disks=profile.engine==='qemu'&&row.state==='STOPPED'?this.assets(profile.id):[];
     return {id:row.id, profileId:row.profile_id, runId:row.run_id, definitionId:row.definition_id,
       definitionRevision:row.definition_revision, nodeId:row.node_id, name:row.name, revision:row.revision,
       engine:profile.engine, ports:profile.specification.ports,
-      state:row.state !== 'STOPPED' && !live ? 'UNRECONCILED' : row.state,
-      runtime:recorded, capabilities:live ? {serial:!live.container, container:!!live.container, display:!!live.qmp,
+      state:row.state !== 'STOPPED' && !usable ? 'UNRECONCILED' : row.state,
+      runtime:recorded, capabilities:usable ? {serial:!live.container, container:!!live.container, display:!!live.qmp,
         pause:!!live.qmp, resizeSerial:profile.engine !== 'qemu'} : {start:row.state === 'STOPPED',diskCopy:disks.length===1&&disks[0].format!=='iso',
         startupConfig:row.state==='STOPPED'&&profile.engine==='dynamips'&&profile.specification.platform==='2691'}};
   }
@@ -335,7 +337,8 @@ export class NativeApplianceProvider {
     },e => {
       const interrupted=controller.signal.reason?.code==='APPLIANCE_IMPORT_INTERRUPTED';
       if(interrupted)e=controller.signal.reason;
-      this.recordOperation(id,(interrupted||e.uncertain) ? 'UNCERTAIN' : 'FAILED',{code:e.code || e.message,
+      const recovery=kind==='reconcile'?parse(this.connection.prepare('SELECT result_json FROM native_appliance_operations WHERE id=?').get(id)?.result_json)?.relayRecovery:null;
+      this.recordOperation(id,(interrupted||e.uncertain) ? 'UNCERTAIN' : 'FAILED',{code:e.code || e.message,...(recovery?{relayRecovery:recovery}:{}),
         ...(e.instances?{instances:e.instances}:{}),...(e.recoverySnapshot?{recoverySnapshot:e.recoverySnapshot}:{})});
       throw e;
     }).finally(() => this.operations.delete(id));
@@ -510,11 +513,33 @@ export class NativeApplianceProvider {
       .run(state,runtime ? canonicalJson(runtime) : null,row.id);
   }
 
+  dockerChannelBroken(live){
+    if(!live?.container)return false;
+    const session=this.terminal.session(live.session.id);
+    return live.relay?.closed===true||!session||['completed','unavailable'].includes(session.state);
+  }
+
+  relayRecoveryTokens(row,epoch){
+    return this.connection.prepare(`SELECT id,result_json FROM native_appliance_operations
+      WHERE kind='reconcile' AND state IN ('PENDING','UNCERTAIN','FAILED')
+      AND json_extract(result_json,'$.relayRecovery.instanceId')=?
+      AND json_extract(result_json,'$.relayRecovery.epoch')=?`).all(row.id,epoch)
+      .flatMap(operation=>{
+        const receipt=parse(operation.result_json)?.relayRecovery;
+        const token=digest([epoch,operation.id,'relay-reattach']);
+        return receipt?.token===token?[token]:[];
+      });
+  }
+
   async reconcileDocker(row,previous,operationId) {
-    const profile=this.profile(row.profile_id), authored=parse(row.binding_json);
-    if(profile.specification.dockerImage?.relayImageId)throw error('APPLIANCE_DOCKER_RELAY_REATTACH_UNAVAILABLE',409);
+    const profile=this.profile(row.profile_id), authored=parse(row.binding_json),image=profile.specification.dockerImage;
     const {target,running}=await observeProvisionedDockerTarget(previous.container,'cep-device-'+row.id,authored);
+    const token=digest([previous.epoch,operationId,'relay-reattach']);
+    const recoveryTokens=this.relayRecoveryTokens(row,previous.epoch);
+    if(image?.relayImageId)this.recordOperation(operationId,'PENDING',{relayRecovery:{instanceId:row.id,epoch:previous.epoch,token}});
     if(!running){
+      if(image?.relayImageId)await retireDockerFabric(target,image,row,authored.networkAddress,{epoch:previous.epoch,
+        previous:previous.relay,token,initialToken:previous.relayToken,recoveryTokens});
       return this.connection.transaction(()=>{
         this.update(row,'STOPPED',null);
         const result={instance:this.describe(this.instance(row.id)),observed:'RECORDED_DOCKER_CONTAINER_STOPPED'};
@@ -523,15 +548,22 @@ export class NativeApplianceProvider {
       });
     }
     this.assertRun(authored,row.profile_id);
-    const session=await this.terminal.openContainer(target,authored);
+    let session,relay,ports=[];
     try{
+      if(image?.relayImageId){
+        await retireDockerFabric(target,image,row,authored.networkAddress,{epoch:previous.epoch,previous:previous.relay,token,initialToken:previous.relayToken,recoveryTokens});
+        relay=await openDockerFabric(target,image,row,authored.networkAddress,{epoch:previous.epoch,token});
+      }
+      session=await this.terminal.openContainer(target,authored);
       const current=this.terminal.session(session.id);
-      if(!current||current.state==='completed'||current.state==='unavailable')throw error('APPLIANCE_ENGINE_EXIT_BEFORE_ATTACH');
-      const live={session,container:target,ports:[],binding:{instanceId:row.id,runId:row.run_id,epoch:previous.epoch},
+      if(!current||current.state==='completed'||current.state==='unavailable'||relay?.closed)throw error('APPLIANCE_ENGINE_EXIT_BEFORE_ATTACH');
+      if(relay)ports=[this.fabric.attachStream(row.id,'eth0',relay)];
+      const live={session,container:target,ports,relay,binding:{instanceId:row.id,runId:row.run_id,epoch:previous.epoch},
         displayQueue:Promise.resolve(),heldKeys:new Set(),heldButtons:new Set()};
       this.active.set(row.id,live);
       return this.connection.transaction(()=>{
         this.update(row,'RUNNING',{...previous,container:target,sessionId:current.id,processId:current.processId,
+          ...(relay?{relay:relay.receipt,relayToken:token}:{}),
           reattachment:{previousSessionId:previous.sessionId,attachedAt:now()}});
         const result={instance:this.describe(this.instance(row.id)),observed:'RECORDED_DOCKER_CONTAINER_REATTACHED'};
         this.recordOperation(operationId,'COMMITTED',{ok:true,operationId,...result});
@@ -539,16 +571,25 @@ export class NativeApplianceProvider {
       });
     }catch(failure){
       this.active.delete(row.id);
-      await this.terminal.close(session.id).catch(()=>{});
+      for(const port of ports)this.fabric.removePort(port);
+      if(session)await this.terminal.close(session.id).then(({cleanup})=>{if(!cleanup.exited)failure.uncertain=true;}).catch(()=>{failure.uncertain=true;});
+      if(relay)await relay.stop().catch(()=>{failure.uncertain=true;});
       throw failure;
     }
   }
 
   async applyLifecycle(action,row,input) {
-    const live = this.active.get(row.id);
+    let live = this.active.get(row.id);
     if (action === 'snapshot' || action === 'restore-snapshot') return this.diskSnapshot(action,row,input);
     if (action === 'clone-disk' || action === 'clone-snapshot' || action === 'export-disk') return this.diskCopy(action,row,input);
     if (action === 'stage-startup-config') return this.stageStartupConfig(row,input);
+    if(action==='reconcile'&&this.dockerChannelBroken(live)){
+      if(input.epoch!==live.binding.epoch)throw error('APPLIANCE_INSTANCE_EPOCH_MISMATCH',409);
+      if(live.relay)await live.relay.stop();
+      const {cleanup}=await this.terminal.close(live.session.id);
+      if(!cleanup.exited)throw Object.assign(error('APPLIANCE_DOCKER_CHANNEL_DETACH_UNCERTAIN',409),{uncertain:true});
+      this.clearLive(row.id,live);live=null;
+    }
     if (action === 'reconcile' && !live) {
       const previous = parse(row.runtime_json);
       if(!previous||previous.epoch!==input.epoch)throw error('APPLIANCE_INSTANCE_EPOCH_MISMATCH',409);
@@ -566,7 +607,7 @@ export class NativeApplianceProvider {
     if (action === 'reconcile') throw error('APPLIANCE_RECOVERY_LIVE_INSTANCE',409);
     if (action === 'start') {
       this.assertRun(parse(row.binding_json),row.profile_id);
-      if (live && ['RUNNING','PAUSED'].includes(row.state)) return {instance:this.describe(row), alreadyActive:true};
+      if (live&&!this.dockerChannelBroken(live)&&['RUNNING','PAUSED'].includes(row.state)) return {instance:this.describe(row), alreadyActive:true};
       if (row.state !== 'STOPPED') throw error('APPLIANCE_INSTANCE_RECONCILIATION_REQUIRED',409);
       return this.start(row);
     }
@@ -676,7 +717,7 @@ export class NativeApplianceProvider {
           await mkdir(dirname(target),{recursive:true});await rename(temporary,target);
         }
         const stored=existing??await stat(target);
-        const {name,source,descriptor,variant,...specification}=profile.specification;
+        const {name,source,descriptor,variant,portableFirmware,...specification}=profile.specification;
         const result=this.connection.transaction(()=>this.keepProfile({engine:'qemu',name:input.name.trim(),
           sourceKey:cloneSource,revision:row.revision,profile:specification,
           native:{kind:snapshot?'LINKED_IMMUTABLE_CHECKPOINT':'FULL_DISK_CLONE',...provenance}},[{...copy,id,rootId,locator,
@@ -747,7 +788,8 @@ export class NativeApplianceProvider {
       for(const [deviceIndex,device] of devices.entries()){
         signal.throwIfAborted();
         const profile=this.profile(device.profileId),assets=this.assets(device.profileId),disks=[];
-        if(profile.specification.firmware==='uefi')throw error('APPLIANCE_PORTABLE_LAB_FIRMWARE_STATE_UNAVAILABLE');
+        const cwd=join(root,'instances',device.id);
+        const firmware=profile.specification.firmware==='uefi'?await capturePortableFirmware(cwd,deviceIndex,profile.specification.portableFirmware):null;
         if(!assets.length||assets.length>8||assets.some(asset=>asset.format==='iso')){
           throw error('APPLIANCE_PORTABLE_LAB_WRITABLE_DISKS_REQUIRED');
         }
@@ -760,7 +802,13 @@ export class NativeApplianceProvider {
           const copy=await stageIndependentQemuCopy({base,overlay,destination:join(staging,file),virtual:asset.virtual_length,signal});
           disks.push({file,digest:copy.digest,bytes:copy.bytes,virtual:copy.virtual});
         }
-        entries.push({id:device.nodeId,name:device.name,sourceProfileId:profile.id,sourceProfileRevision:profile.revision,specification,disks});
+        if(firmware){
+          const final=await capturePortableFirmware(cwd,deviceIndex,profile.specification.portableFirmware);
+          if(canonicalJson(final.state)!==canonicalJson(firmware.state))throw error('APPLIANCE_PORTABLE_LAB_FIRMWARE_STATE_CHANGED');
+          await writeFile(join(staging,firmware.state.file),firmware.data,{flag:'wx',flush:true});
+        }
+        entries.push({id:device.nodeId,name:device.name,sourceProfileId:profile.id,sourceProfileRevision:profile.revision,specification,disks,
+          ...(firmware?{firmwareState:firmware.state}:{})});
       }
       if(canonicalJson(this.portableLabLinks(run.runId,devices))!==canonicalJson(links))throw error('APPLIANCE_PORTABLE_LAB_TOPOLOGY_CHANGED',409);
       const title=validName(input.name)?input.name.trim():source.definitionId;
@@ -786,10 +834,17 @@ export class NativeApplianceProvider {
       signal.throwIfAborted();
       if(await artifactDigest(join(dirname(reviewed.file),disk.file))!==disk.digest)throw error('APPLIANCE_PORTABLE_LAB_DISK_CHANGED');
     }
+    const firmwareDevices=reviewed.bundle.devices.filter(device=>device.firmwareState);
+    if(firmwareDevices.length){
+      const pair=await ovmfFirmware();
+      for(const device of firmwareDevices)assertPortableFirmwarePair(device.firmwareState,pair);
+    }
     for(const [index,device] of reviewed.bundle.devices.entries()){
+      signal.throwIfAborted();
+      const portableFirmware=device.firmwareState?await stagePortableFirmwareSeed(dirname(reviewed.file),device.firmwareState,root,rootId):null;
       const plan={file:reviewed.file,descriptorDigest:reviewed.manifestDigest,engine:'qemu',format:'cep-native-lab',
         portableStandalone:true,requiresManaged:true,name:device.name,sourceKey:'cep-native-lab:'+digest([input.operationId,device.id]),
-        revision:reviewed.manifestDigest,profile:device.specification,native:{kind:portableLabSchema,source:reviewed.bundle.source,nodeId:device.id},
+        revision:reviewed.manifestDigest,profile:{...device.specification,...(portableFirmware?{portableFirmware}:{})},native:{kind:portableLabSchema,source:reviewed.bundle.source,nodeId:device.id},
         diskFiles:device.disks.map(disk=>join(dirname(reviewed.file),disk.file)),expectedAssets:device.disks.map(disk=>disk.digest)};
       const assets=await stageImport(plan,{root,rootId,managed:true,signal,operationId:digest([input.operationId,index]),
         assetIdentity:(id,custody)=>this.assetIdentity(id,custody),assetReceipt:id=>this.admittedAssetReceipt(id)});
@@ -837,6 +892,7 @@ export class NativeApplianceProvider {
     const assets = await Promise.all(this.assets(profile.id).map(async asset => ({
       format:asset.format,path:await readAssetLocation(asset,root,rootId),
     })));
+    const firmwareSeed=profile.specification.portableFirmware?await readManagedFirmwareSeed(root,rootId,profile.specification.portableFirmware):null;
     const reservation = ['qemu','dynamips'].includes(profile.engine) ? profile.specification.memMiB * 1024 ** 2 : 0;
     if (reservation && reservation + this.pendingMemoryBytes > freemem() - 256 * 1024 ** 2) {
       throw error('APPLIANCE_HOST_MEMORY_UNAVAILABLE');
@@ -851,13 +907,18 @@ export class NativeApplianceProvider {
         if (!image) throw error('APPLIANCE_DOCKER_IMAGE_REQUIRED');
         const authored=parse(row.binding_json);
         const container=await provisionLocalDockerTarget({...image,name:'cep-device-' + row.id},authored);
-        let relay;
+        const relayToken=image.relayImageId?digest([epoch,'relay-start']):null;
+        this.update(row,'STARTING',{epoch,engine:'docker',container,relayToken});
+        let relay,session,ports=[];
         try{
-          if(image.relayImageId)relay=await openDockerFabric(container,image,row,authored.networkAddress);
-          const session=await this.terminal.openContainer(container,authored);
-          const ports=relay?[this.fabric.attachStream(row.id,'eth0',relay)]:[];
-          live={session,container,ports,relay,binding:{instanceId:row.id,runId:row.run_id,epoch}};
+          if(image.relayImageId)relay=await openDockerFabric(container,image,row,authored.networkAddress,{epoch,token:relayToken});
+          session=await this.terminal.openContainer(container,authored);
+          if(relay?.closed)throw error('APPLIANCE_DOCKER_TAP_CLOSED_BEFORE_ATTACH');
+          ports=relay?[this.fabric.attachStream(row.id,'eth0',relay)]:[];
+          live={session,container,ports,relay,relayToken,binding:{instanceId:row.id,runId:row.run_id,epoch}};
         }catch(error){
+          for(const port of ports)this.fabric.removePort(port);
+          if(session)await this.terminal.close(session.id).then(({cleanup})=>{if(!cleanup.exited)error.uncertain=true;}).catch(()=>{error.uncertain=true;});
           if(relay)await relay.stop().catch(()=>{error.uncertain=true;});
           await stopLocalDockerTarget(container).catch(()=>{error.uncertain=true;});
           throw error;
@@ -870,7 +931,7 @@ export class NativeApplianceProvider {
           if(vpcsMacIndex>255)throw error('APPLIANCE_VPCS_RUN_MAC_SPACE_EXHAUSTED',409);
         }
         live = await startEngine({instance:row,engine:profile.engine,specification:profile.specification,root,assets,
-          terminal:this.terminal,fabric:this.fabric,epoch,vpcsMacIndex});
+          terminal:this.terminal,fabric:this.fabric,epoch,vpcsMacIndex,firmwareSeed});
         live.binding = live.session.deviceBinding;
       }
       live.displayQueue = Promise.resolve();
@@ -881,13 +942,14 @@ export class NativeApplianceProvider {
       if (!current || ['unavailable','completed'].includes(current.state)) throw error('APPLIANCE_ENGINE_EXIT_BEFORE_ATTACH');
       this.update(row,'RUNNING',{epoch,sessionId:current.id,processId:current.processId,
         executable:live.toolPath ?? null,startedAt:current.createdAt,engine:profile.engine,qmp:live.features ?? null,
-        ...(live.container ? {container:live.container} : {}),...(live.startup?{startup:live.startup}:{}),
+        ...(live.container ? {container:live.container,relayToken:live.relayToken??null,...(live.relay?{relay:live.relay.receipt}:{})} : {}),...(live.startup?{startup:live.startup}:{}),
         ...(live.firmware?{firmware:live.firmware}:{}),
         ...(live.consoleEndpoint ? {consoleEndpoint:live.consoleEndpoint} : {})});
       return {instance:this.describe(this.instance(row.id))};
     } catch (e) {
       if (live) await this.stop(row,live);
       else if (!e.uncertain) this.update(row,'STOPPED',null);
+      else if(profile.engine==='docker'&&parse(this.instance(row.id).runtime_json)?.container)this.update(row,'UNRECONCILED',parse(this.instance(row.id).runtime_json));
       else if(Number.isSafeInteger(e.processId))this.update(row,'UNRECONCILED',{epoch,engine:profile.engine,processId:e.processId});
       throw e;
     } finally {
@@ -1142,7 +1204,8 @@ export class NativeApplianceProvider {
     await Promise.allSettled([...this.operations.values()].map(operation => operation.promise));
     const failures = await Promise.allSettled([...this.active].map(async ([id,live])=>{
       const row=this.instance(id);
-      if(!restart||!live.container||live.relay||row.state!=='RUNNING')return this.stop(row,live);
+      if(!restart||!live.container||row.state!=='RUNNING')return this.stop(row,live);
+      if(live.relay)await live.relay.stop();
       const {cleanup}=await this.terminal.close(live.session.id);
       if(!cleanup.exited)throw error('APPLIANCE_DOCKER_CHANNEL_DETACH_UNCERTAIN',409);
       this.clearLive(id,live);

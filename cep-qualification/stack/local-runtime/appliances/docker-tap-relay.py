@@ -19,13 +19,18 @@ def write_all(fd, data):
         view = view[os.write(fd, view):]
 
 
-def run(address):
+def run(address, mac):
+    parts = mac.split(':')
+    if len(parts) != 6 or parts[0] != '02' or any(len(p) != 2 for p in parts):
+        raise ValueError('invalid CEP TAP MAC')
+    hwaddr = bytes.fromhex(''.join(parts))
     name = b"ceptap0"
     ip = ipaddress.IPv4Interface(address) if address else None
     tap = os.open("/dev/net/tun", os.O_RDWR)
     try:
         fcntl.ioctl(tap, 0x400454CA, device_request(name, struct.pack("h", 0x0002 | 0x1000)))
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as interface:
+            fcntl.ioctl(interface, 0x8924, device_request(name, struct.pack('H', 1) + hwaddr))
             if ip:
                 fcntl.ioctl(interface, 0x8916, device_request(name, struct.pack("H", socket.AF_INET) + b"\0\0" + ip.ip.packed))
                 fcntl.ioctl(interface, 0x891C, device_request(name, struct.pack("H", socket.AF_INET) + b"\0\0" + ip.netmask.packed))
@@ -61,4 +66,4 @@ def run(address):
 
 
 if __name__ == "__main__":
-    run(sys.argv[1] if len(sys.argv) > 1 else "")
+    run(sys.argv[1], sys.argv[2])

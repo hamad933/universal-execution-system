@@ -1,6 +1,6 @@
 {
-  "commit": "889dc9f2769164b53afa1382a31e05d1829e5b6e",
-  "tree": "4f7d23042ef41aab84d43dccd6d73dd257437d08",
+  "commit": "9f7c5dd8ba8513b0dc5103a269a0136761f09e4f",
+  "tree": "6bdc29561596d9b6f661404d333c713036875603",
   "files": [
     {
       "path": ".gitattributes",
@@ -2074,13 +2074,13 @@
     },
     {
       "path": "stack/local-runtime/appliances/docker-fabric.mjs",
-      "blob": "1a9512582c2e3f17afbdd264b0bd950520f7036a",
-      "size": 2368
+      "blob": "1a5e55e291c5098e140f724c2c9a1b026e93a7a3",
+      "size": 2968
     },
     {
       "path": "stack/local-runtime/appliances/docker-tap-relay.py",
-      "blob": "3c8f96afd66394a85ae4ac852926c0f10c2c17b1",
-      "size": 2523
+      "blob": "ae2fa11a5627e9bb2a1467b70f891afb82584937",
+      "size": 2804
     },
     {
       "path": "stack/local-runtime/appliances/dynamips-console.mjs",
@@ -2109,13 +2109,13 @@
     },
     {
       "path": "stack/local-runtime/appliances/native-engine.mjs",
-      "blob": "950db6ae95a2e1f32bb287ea7e8ede786280bb85",
-      "size": 19221
+      "blob": "b3a1d8a7393c2d493c37ae43c90a201dda5d5fc5",
+      "size": 19731
     },
     {
       "path": "stack/local-runtime/appliances/portable-native-lab.mjs",
-      "blob": "9bc008d84ddc7fa30fa3ee73564a3dee8ee0180d",
-      "size": 5740
+      "blob": "16a310d9ea2c5caeda87765c7d63991273936a9c",
+      "size": 10895
     },
     {
       "path": "stack/local-runtime/audit/audit-event-provider.mjs",
@@ -2179,8 +2179,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/native-appliance-provider.mjs",
-      "blob": "8249db53549c55f513e2bd8216cc465dc6dbf442",
-      "size": 68107
+      "blob": "239bf556f7592dfdff10af1670d67b2b5c0d5b19",
+      "size": 73022
     },
     {
       "path": "stack/local-runtime/persistence/native-knowledge-admission.mjs",
@@ -2529,8 +2529,8 @@
     },
     {
       "path": "stack/local-runtime/terminal/docker-terminal-target.mjs",
-      "blob": "a017169d5c8e9551d81fda80dfbd6e8c838c1e9f",
-      "size": 11864
+      "blob": "97cf12c0fa2969d8390ee62d27cf3708518bde45",
+      "size": 16325
     },
     {
       "path": "stack/local-runtime/terminal/powershell-readline-profile.mjs",
