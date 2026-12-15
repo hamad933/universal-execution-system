@@ -1,6 +1,6 @@
 {
-  "commit": "7ee15d1d6ea056b7a02abe4f64e1437810206f5b",
-  "tree": "4adfe32ad0f27a3252b032ca0d6b7b0f2f9a56f5",
+  "commit": "0845662d68ad8485d55dbbb315161f8256228bcf",
+  "tree": "623eb8b13172bfbf779c0a8db5981f268206502e",
   "files": [
     {
       "path": ".gitattributes",
@@ -2264,8 +2264,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/original-db-writer-lock.mjs",
-      "blob": "90813acb80cb7a54206fee95400a3e9b87290dc2",
-      "size": 3623
+      "blob": "0773c4a1191401b34206016114e562edbd3c49b2",
+      "size": 5515
     },
     {
       "path": "stack/local-runtime/persistence/release-candidate-provider.mjs",
