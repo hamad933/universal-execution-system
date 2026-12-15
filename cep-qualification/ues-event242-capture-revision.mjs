@@ -108,7 +108,7 @@ try{
    assert.match(first.error?.message||'',/APPLIANCE_CAPTURE_LINK_CHANGED|APPLIANCE_LINK_REVISION_CONFLICT/);
    assert.equal(native.links(runId).find(x=>x.id===linkId).capture,null);
    assert.deepEqual(await captureFiles(),[]);
-   await assert.rejects(op('capture-start',first.input),/APPLIANCE_CAPTURE_LINK_CHANGED|APPLIANCE_LINK_REVISION_CONFLICT/);
+   await assert.rejects(async()=>op('capture-start',first.input),/APPLIANCE_CAPTURE_LINK_CHANGED|APPLIANCE_LINK_REVISION_CONFLICT/);
    // New explicit capture is bound to the new link, and real guest traffic is
    // captured and sealed via the official SQLite operation receipt.
    await op('capture-start',{linkId,runId,expectedRevision:updated.revision,maxBytes:1024*1024});
