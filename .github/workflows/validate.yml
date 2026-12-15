@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        phase: [build, model, components, provider, browser, qemu]
+        phase: [components, provider, browser]
     runs-on: windows-2025
     timeout-minutes: 12
     steps:

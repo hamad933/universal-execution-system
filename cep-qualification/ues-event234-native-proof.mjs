@@ -74,7 +74,7 @@ async function migrateAndApi(){
  assert.equal(vmPreview.sourceState.savedState,'REFERENCED_FILE_PRESENT');assert.equal(vmPreview.sourceState.executionStateTransfer,false);
  assert.equal(vmPreview.sourceState.route,'INDEPENDENT_DISK_COPY');assert.equal(vmPreview.profile.diskWiring[0].bus,'scsi');
  const override=(await request('/v1/appliances/preview',{path:vmx,options:{firmware:'uefi'}})).preview;assert.equal(override.profile.firmware,'uefi');
- const portable=portableFixture(join(root,'portable-fixture'));const bundle=(await request('/v1/appliances/preview',{path:portable.path})).preview;
+ const portable=portableFixture(join(root,'portable-fixture'));console.log('EVENT234_PATH_IDENTITY',JSON.stringify({requested:portable.requestedPath,canonical:portable.path,actual:await (await import('node:fs/promises')).realpath(portable.path)}));if(resolve(portable.requestedPath)!==portable.path){const alias=await request('/v1/appliances/preview',{path:portable.requestedPath},422);assert.equal(alias.code,'APPLIANCE_PORTABLE_LAB_PATH_CHANGED');pass('PATH_ALIAS_REJECTED',{requested:portable.requestedPath,canonical:portable.path,scope:'strict existing identity check, not missing file'});}const bundle=(await request('/v1/appliances/preview',{path:portable.path})).preview;
  assert.equal(bundle.manifestDigest,portable.manifestDigest);assert.equal(bundle.bundle.devices.length,2);
  const wrong=await request('/v1/appliances/action/import-lab',{path:portable.path,manifestDigest:'0'.repeat(64),operationId:'ues-portable-wrong-revision'},409);assert.equal(wrong.code,'APPLIANCE_PORTABLE_LAB_REVISION_CHANGED');
  writeFileSync(portable.diskPaths[0],Buffer.alloc(4096,66));

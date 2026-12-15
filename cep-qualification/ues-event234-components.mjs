@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdirSync,mkdtempSync,readFileSync,writeFileSync,rmSync,realpathSync,existsSync} from 'node:fs';
-import {stat,readFile,writeFile,mkdir,rm} from 'node:fs/promises';
+import {stat,readFile,writeFile,mkdir,rm,realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -25,7 +25,7 @@ export function vmxFixture(dir){
  return path;
 }
 export function portableFixture(dir,contents=null,virtual=1048576){
- mkdirSync(dir,{recursive:true});
+ mkdirSync(dir,{recursive:true});const requestedDir=dir;dir=realpathSync.native(dir);
  const diskPaths=[],devices=[];
  for(let i=0;i<2;i++){
   const file=portableDiskName(i,0),path=join(dir,file),bytes=contents?.[i]??Buffer.alloc(4096,i+1);writeFileSync(path,bytes);diskPaths.push(path);
@@ -33,7 +33,7 @@ export function portableFixture(dir,contents=null,virtual=1048576){
  }
  const body={schema:'cep.native-lab.qemu.v1',source:{runId:'RUN-ues-fixture',definitionId:'LAB-ues-fixture',definitionRevision:'1',definitionDigest:'sha256:'+'b'.repeat(64)},title:'UES Portable Lab',devices,links:[{sourceLinkId:'link-1',endpoints:[{nodeId:'node-1',portId:'eth0'},{nodeId:'node-2',portId:'eth0'}]}]};
  const path=join(dir,'fixture.cep-lab.json'),text=JSON.stringify(body);writeFileSync(path,text);
- return {path,body,diskPaths,manifestDigest:sha(text)};
+ return {path,requestedPath:join(requestedDir,'fixture.cep-lab.json'),body,diskPaths,manifestDigest:sha(text)};
 }
 async function network(root){
  const fabric=new EthernetFabric(),sockets=[],ports=[],seen=[];
@@ -65,7 +65,7 @@ async function descriptor(root){
  const vmx=vmxFixture(join(root,'vm'));
  const plan=await inspectImport(vmx);assert.equal(plan.sourceState.savedState,'REFERENCED_FILE_PRESENT');assert.equal(plan.sourceState.executionStateTransfer,false);assert.equal(plan.sourceState.route,'INDEPENDENT_DISK_COPY');assert.equal(plan.profile.diskWiring[0].model,'lsilogic');
  mkdirSync(vmx+'.lck');const locked=await inspectImport(vmx);assert.equal(locked.sourceState.route,'RESOLVE_SELECTED_SOURCE_LOCK');assert.equal(locked.sourceState.locks.length,1);rmSync(vmx+'.lck',{recursive:true});rmSync(join(root,'vm','fixture.vmss'));const missing=await inspectImport(vmx);assert.equal(missing.sourceState.savedState,'REFERENCED_FILE_MISSING');
- const portability=portableFixture(join(root,'portable'));const read=await readPortableLab(portability.path);assert.equal(read.manifestDigest,portability.manifestDigest);assert.equal(read.bundle.devices.length,2);assert.equal(read.bundle.links.length,1);
+ const portability=portableFixture(join(root,'portable'));console.log('EVENT234_PATH_IDENTITY',JSON.stringify({tmp:tmpdir(),requested:portability.requestedPath,canonical:portability.path,asyncCanonical:await realpath(portability.path),syncCanonical:realpathSync(portability.path)}));const read=await readPortableLab(portability.path);assert.equal(read.manifestDigest,portability.manifestDigest);assert.equal(read.bundle.devices.length,2);assert.equal(read.bundle.links.length,1);
  const invalid=structuredClone(portability.body);invalid.links.push({sourceLinkId:'link-2',endpoints:invalid.links[0].endpoints});writeFileSync(portability.path,JSON.stringify(invalid));await assert.rejects(readPortableLab(portability.path),/APPLIANCE_PORTABLE_LAB_MANIFEST_INVALID/);
  invalid.links.pop();invalid.devices[0].disks[0].file='../device-0-disk-0.qcow2';writeFileSync(portability.path,JSON.stringify(invalid));await assert.rejects(readPortableLab(portability.path),/APPLIANCE_PORTABLE_LAB_MANIFEST_INVALID/);
  writeFileSync(portability.path,JSON.stringify(portability.body));rmSync(portability.diskPaths[0]);await assert.rejects(readPortableLab(portability.path),/APPLIANCE_PORTABLE_LAB_DISK_MISSING/);
@@ -89,6 +89,6 @@ async function qemu(root){
  const snap='cep-'+'1'.repeat(32);await runTool(tool,['snapshot','-c',snap,overlay]);const flat=join(root,'flat.qcow2');const result=await stageIndependentQemuCopy({overlay,base,destination:flat,virtual:1048576,snapshot:snap,signal:signal()});assert.equal(result.virtual,1048576);assert.equal(result.digest,sha(readFileSync(flat)));await runTool(tool,['compare','-f','qcow2','-F','qcow2',overlay,flat]);await assert.rejects(stageIndependentQemuCopy({overlay,base,destination:join(root,'bad.qcow2'),virtual:1048576,snapshot:'cep-'+'2'.repeat(32),signal:signal()}),/APPLIANCE_DISK_SNAPSHOT_SOURCE_MISMATCH/);
  pass('REAL_QEMU_IMAGE_CHAIN_AND_CHECKPOINT',{version,virtual:asset.virtual,independent:true,chain:asset.source.chain.length,checkpoint:snap,donorsUnchangedOnImport:true,wrongCheckpointRejected:true});
 }
-async function main(){const phase=process.argv[2],root=mkdtempSync(join(realpathSync(tmpdir()),'CEP234_COMPONENT_'));const timeout=setTimeout(()=>{console.error('EVENT234_COMPONENT_TIMEOUT',phase);process.exit(124)},phase==='qemu'?180000:90000);
+async function main(){const phase=process.argv[2],root=await realpath(mkdtempSync(join(realpathSync(tmpdir()),'CEP234_COMPONENT_')));const timeout=setTimeout(()=>{console.error('EVENT234_COMPONENT_TIMEOUT',phase);process.exit(124)},phase==='qemu'?180000:90000);
  try{if(phase==='components'){await descriptor(root);await network(root);}else if(phase==='qemu')await qemu(root);else throw Error('UNKNOWN_PHASE');clearTimeout(timeout);rmSync(root,{recursive:true,force:true,maxRetries:3});process.exit(0);}catch(e){console.error('EVENT234_COMPONENT_FAILED',phase,e.stack);clearTimeout(timeout);process.exit(1);}}
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))await main();
