@@ -162,6 +162,124 @@ export async function provisionLocalDockerTarget({imageId,daemonId,name}={},auth
   catch(error){throw Error('CONTAINER_CREATED_BUT_NOT_OPENED:'+name+':'+String(error.message||error));}
 }
 
+
+const nativeLaunchLabel='com.cep.appliance.launch-intent';
+const nativeProvisionEntry=['/bin/sh','-c'];
+const nativeProvisionCommand=['while :; do sleep 3600; done'];
+const nativeLaunchToken=(intent,epoch)=>createHash('sha256').update(JSON.stringify([intent,epoch])).digest('hex');
+
+function validateNativeDockerLaunch(launch,authored){
+  if(launch?.protocol!=='CEP_DOCKER_RECONNECT_V1'||!/^[-a-f0-9]{36}$/.test(launch.epoch)||
+      !imagePattern.test(launch.imageId||'')||!namePattern.test(launch.name||'')||typeof launch.daemonId!=='string'||!launch.daemonId||
+      launch.intent!==provisionIntent(launch.daemonId,launch.imageId,launch.name,authored)||
+      launch.token!==nativeLaunchToken(launch.intent,launch.epoch))throw Error('CONTAINER_NATIVE_LAUNCH_INTENT_INVALID');
+  for(const identity of [launch.prior,launch.identity].filter(Boolean)){
+    if(!idPattern.test(identity.id||'')||typeof identity.created!=='string'||typeof identity.startedAt!=='string'||typeof identity.running!=='boolean')
+      throw Error('CONTAINER_NATIVE_LAUNCH_IDENTITY_INVALID');
+  }
+}
+
+function nativeDockerIdentity(owner){
+  if(!idPattern.test(owner?.Id||'')||typeof owner.Created!=='string'||typeof owner.State?.StartedAt!=='string'||
+      typeof owner.State?.Running!=='boolean'||owner.State.Paused||owner.State.Restarting)
+    throw Error('CONTAINER_NATIVE_LAUNCH_STATE_UNAVAILABLE');
+  return {id:owner.Id,created:owner.Created,startedAt:owner.State.StartedAt,running:owner.State.Running};
+}
+
+function verifyNativeDockerOwner(owner,launch,{preDispatch=false}={}){
+  const identity=nativeDockerIdentity(owner);
+  if(owner.Name!=='/'+launch.name||owner.Image!==launch.imageId||owner.Config?.Labels?.[provisionLabel]!==launch.intent||
+      owner.HostConfig?.NetworkMode!=='none'||owner.HostConfig?.AutoRemove===true||
+      JSON.stringify(owner.Config?.Entrypoint)!==JSON.stringify(nativeProvisionEntry)||
+      JSON.stringify(owner.Config?.Cmd)!==JSON.stringify(nativeProvisionCommand))
+    throw Error('CONTAINER_NATIVE_LAUNCH_CUSTODY_CHANGED');
+  if(!launch.prior&&owner.Config?.Labels?.[nativeLaunchLabel]!==launch.token)
+    throw Error('CONTAINER_NATIVE_LAUNCH_TOKEN_CHANGED');
+  for(const expected of [launch.prior,launch.identity].filter(Boolean)){
+    if(expected.id!==identity.id||expected.created!==identity.created||
+      ((expected.running||preDispatch)&&expected.startedAt!==identity.startedAt)||
+      (preDispatch&&expected.running!==identity.running))
+      throw Error('CONTAINER_NATIVE_LAUNCH_IDENTITY_CHANGED');
+  }
+  return identity;
+}
+
+async function nativeDockerLaunchOwner(launch,authored,options){
+  validateNativeDockerLaunch(launch,authored);
+  const daemon=await describeLocalDocker();
+  if(daemon.daemonId!==launch.daemonId)throw Error('CONTAINER_NATIVE_LAUNCH_DAEMON_CHANGED');
+  const owner=await tapByIdentity(launch.name);
+  if(!owner)return null;
+  return {owner,identity:verifyNativeDockerOwner(owner,launch,options)};
+}
+
+// Read-only admission: capture an existing exact retained container or bind
+// a new create to an epoch-specific label. The caller durably records this
+// intent before any Docker create/start effect.
+export async function prepareNativeDockerLaunch({imageId,daemonId,name},authored,epoch){
+  if(!imagePattern.test(imageId||'')||!namePattern.test(name||''))throw Error('CONTAINER_LOCAL_IMAGE_AND_NAME_REQUIRED');
+  const image=await inspectLocalDockerImage(imageId);
+  if(image.daemonId!==daemonId)throw Error('CONTAINER_LOCAL_IMAGE_CHANGED');
+  const intent=provisionIntent(daemonId,imageId,name,authored);
+  const launch={protocol:'CEP_DOCKER_RECONNECT_V1',epoch,daemonId,imageId,name,intent,token:nativeLaunchToken(intent,epoch),phase:'PREPARED',prior:null};
+  validateNativeDockerLaunch(launch,authored);
+  const owner=await tapByIdentity(name);
+  if(owner){
+    launch.prior=nativeDockerIdentity(owner);
+    verifyNativeDockerOwner(owner,launch,{preDispatch:true});
+  }
+  return launch;
+}
+
+export async function dispatchNativeDockerLaunch(launch,authored,record){
+  if(typeof record!=='function')throw Error('CONTAINER_NATIVE_LAUNCH_RECORD_REQUIRED');
+  let found=await nativeDockerLaunchOwner(launch,authored,{preDispatch:true});
+  if(launch.prior&&!found)throw Error('CONTAINER_NATIVE_LAUNCH_RETAINED_OWNER_MISSING');
+  let dispatched=false;
+  try{
+    if(!found){
+      // An ambiguous create response is reconciled by exact name AND the
+      // epoch-specific intent label, never by a same-name object alone.
+      dispatched=true;
+      let created;
+      try{
+        created=await daemonRequest('/containers/create?name='+encodeURIComponent(launch.name),'POST',{
+          Image:launch.imageId,Labels:{[provisionLabel]:launch.intent,[nativeLaunchLabel]:launch.token},
+          Entrypoint:nativeProvisionEntry,Cmd:nativeProvisionCommand,HostConfig:{NetworkMode:'none'}
+        });
+      }catch(failure){
+        found=await nativeDockerLaunchOwner(launch,authored);
+        if(!found)throw failure;
+      }
+      if(!found)found=await nativeDockerLaunchOwner(launch,authored);
+      if(!found||(created&&created.Id!==found.identity.id))throw Error('CONTAINER_NATIVE_LAUNCH_CREATE_UNCONFIRMED');
+    }
+    // Publish actual immutable ID/creation and pre-start state before start.
+    record({...launch,identity:found.identity,phase:'CREATED_OR_RETAINED'});
+    dispatched=true;
+    return await startLocalDockerTarget({id:found.identity.id,imageId:launch.imageId,daemonId:launch.daemonId,engineName:'/'+launch.name});
+  }catch(failure){
+    if(dispatched)failure.uncertain=true;
+    throw failure;
+  }
+}
+
+// Recovery is observation-only: no create, restart or stop is issued merely
+// because an acknowledgement was lost. A stopped exact owner is reported
+// stopped, and an unproved/mismatched owner is never adopted.
+export async function observeNativeDockerLaunch(launch,authored){
+  const found=await nativeDockerLaunchOwner(launch,authored);
+  if(!found)return {running:false,observed:'DOCKER_NATIVE_LAUNCH_OWNER_ABSENT'};
+  if(!found.identity.running)return {running:false,observed:'DOCKER_NATIVE_LAUNCH_OWNER_STOPPED'};
+  const target=await resolveDockerTarget({containerId:found.identity.id});
+  if(target.daemonId!==launch.daemonId||target.imageId!==launch.imageId||target.name!=='/'+launch.name||
+      target.startedAt!==found.identity.startedAt)throw Error('CONTAINER_NATIVE_LAUNCH_OBSERVATION_CHANGED');
+  const confirmed=await nativeDockerLaunchOwner(launch,authored);
+  if(!confirmed?.identity.running||confirmed.identity.id!==target.containerId||confirmed.identity.startedAt!==target.startedAt)
+    throw Error('CONTAINER_NATIVE_LAUNCH_OBSERVATION_CHANGED');
+  return {running:true,target,observed:'EXACT_DOCKER_NATIVE_LAUNCH_REATTACHED'};
+}
+
 export async function inspectLocalDockerImage(imageId){
   if(!imagePattern.test(imageId||''))throw Error('CONTAINER_IMMUTABLE_LOCAL_IMAGE_REQUIRED');
   const daemon=await describeLocalDocker();
