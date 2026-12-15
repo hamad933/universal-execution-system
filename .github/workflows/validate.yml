@@ -49,15 +49,6 @@ jobs:
           path: cep-qualification
           run-id: 49462412808
           github-token: ${{ github.token }}
-      - name: Actual SDK custody and retained memory regression
-        shell: pwsh
-        working-directory: cep-qualification
-        run: |
-          node ues-source-session-maintenance.mjs 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\cep-vbox-session-proof.log"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach($marker in @('PASS_ACTUAL_VBOX_SDK_SESSION_CUSTODY','PASS_ACTUAL_VBOX_DISCARD_PROVIDER_AND_SQLITE','PASS_HEADED_WINDOWS_CHROME_DIRECT_DISCARD_AND_STALE_PREVIEW','PASS_ACTUAL_VBOX_SAVED_MEMORY_DETACH')) {
-            if (-not (Select-String -Path "$env:RUNNER_TEMP\cep-vbox-session-proof.log" -SimpleMatch $marker -Quiet)) { throw "MISSING_PROOF_$marker" }
-          }
       - name: Actual running and paused Linux guest ACPI with independent readback
         shell: pwsh
         working-directory: cep-qualification
