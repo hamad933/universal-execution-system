@@ -124,6 +124,11 @@ export class GuestDisplay {
     else this.release();
   }
 
+  setInputAllowed(allowed:boolean) {
+    this.captureButton.disabled=!allowed;
+    if(!allowed)this.release();
+  }
+
   async refresh(generation:number) {
     try {
       const {frame} = await applianceRequest<{frame:GuestFrame}>('frame',{...this.binding,previous:this.previous});

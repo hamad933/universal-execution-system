@@ -9,7 +9,8 @@ export type DeviceInstance = {
 };
 export type ApplianceProfile = {
   id:string; engine:string; revision:string; specification:{name:string;variant:string|null;limitations:string[];
-    ports?:{id:string;adapter:number;port:number}[];dockerImage?:{relayImageId?:string}};
+    descriptor?:{projectId?:string;sourceNodeId?:string;sourceRevision?:string}|null;
+    platform?:string;ports?:{id:string;adapter:number;port:number}[];dockerImage?:{relayImageId?:string}};
   assets:{id:string;format:string}[]; availability:string;
 };
 
@@ -91,7 +92,7 @@ export class NativeApplianceDisplayAdapter {
 
   descriptor() {
     return {id:'NativeApplianceDisplayAdapter',contract:RUNTIME_ADAPTER_CONTRACT,label:'Device',
-      sessionOwner:'NativeApplianceProvider',capabilities:['runtime.framebuffer','runtime.display-input'],
+      sessionOwner:'NativeApplianceProvider',capabilities:['runtime.framebuffer','runtime.display-input','runtime.reattach'],
       runtimeTruth:'DEVICE',display:true,connected:this.connected};
   }
 

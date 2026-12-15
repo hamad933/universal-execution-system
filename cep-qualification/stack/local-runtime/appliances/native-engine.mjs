@@ -2,13 +2,14 @@ import {spawn} from 'node:child_process';
 import {randomUUID, createHash} from 'node:crypto';
 import {constants as fsConstants} from 'node:fs';
 import {createServer} from 'node:net';
-import {access,copyFile,lstat,mkdir,mkdtemp,readFile,rename,rmdir,unlink,writeFile} from 'node:fs/promises';
+import {access,copyFile,lstat,mkdir,mkdtemp,readFile,rename,realpath,rmdir,unlink,writeFile} from 'node:fs/promises';
 import {once} from 'node:events';
 import {createInterface} from 'node:readline';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {freemem, totalmem} from 'node:os';
-import {tool, runTool} from './engine-tools.mjs';
+import {ovmfFirmware,tool,runTool} from './engine-tools.mjs';
+import {startDynamipsConsole} from './dynamips-console.mjs';
 
 async function privateListener() {
   let accept;
@@ -136,19 +137,59 @@ async function prepareDisks(cwd, assets) {
   return disks;
 }
 
+async function qemuFirmware(cwd) {
+  const {code,variables}=await ovmfFirmware();
+  const file=join(cwd,'uefi-vars.fd'),identity=join(cwd,'uefi-firmware.json');
+  const pin=JSON.stringify({code:code.digest,variables:variables.digest});
+  if(await realpath(cwd)!==cwd)throw Error('APPLIANCE_QEMU_UEFI_INSTANCE_PATH_CHANGED');
+  const recorded=await realpath(identity).catch(cause=>{if(cause.code!=='ENOENT')throw cause;return null;});
+  if(recorded&&(recorded!==identity||await readFile(identity,'utf8')!==pin))throw Error('APPLIANCE_QEMU_UEFI_INSTANCE_FIRMWARE_CHANGED');
+  if(!recorded){
+    try{await copyFile(variables.path,file,fsConstants.COPYFILE_EXCL);}catch(cause){if(cause.code!=='EEXIST')throw cause;}
+  }
+  const state=await lstat(file).catch(cause=>{
+    if(cause.code==='ENOENT')throw Error('APPLIANCE_QEMU_UEFI_VARIABLE_STORE_MISSING');
+    throw cause;
+  });
+  if(!state.isFile()||state.size!==variables.bytes||await realpath(file)!==file)throw Error('APPLIANCE_QEMU_UEFI_VARIABLE_STORE_CHANGED');
+  if(!recorded){
+    if(createHash('sha256').update(await readFile(file)).digest('hex')!==variables.digest)throw Error('APPLIANCE_QEMU_UEFI_TEMPLATE_CHANGED');
+    await writeFile(identity,pin,{flag:'wx',flush:true});
+  }
+  return {code:code.path,variableStore:file,codeDigest:code.digest,templateDigest:variables.digest};
+}
+
 async function qemu({instance, specification, cwd, ports, assets, terminal, binding, storage}) {
   const toolPath = await tool('qemu');
   if (!assets.length) throw Error('APPLIANCE_QEMU_DISK_REQUIRED');
   if (specification.memMiB * 1024 ** 2 > Math.min(totalmem(), freemem() - 256 * 1024 ** 2)) {
     throw Error('APPLIANCE_HOST_MEMORY_UNAVAILABLE');
   }
+  const firmware=specification.firmware==='uefi'?await qemuFirmware(cwd):null;
   const disks = await prepareDisks(cwd, assets);
-  const args = ['-machine','pc,accel=tcg','-cpu','max','-smp',String(specification.cpus),'-m',String(specification.memMiB),
+  const args = ['-machine',firmware?'q35,accel=tcg':'pc,accel=tcg','-cpu','max','-smp',String(specification.cpus),'-m',String(specification.memMiB),
     '-uuid',binding.epoch,'-nodefaults','-display','none','-vga','std',
     '-usb','-device','usb-tablet','-monitor','none','-no-user-config','-no-shutdown'];
+  if(firmware)args.push('-drive','if=pflash,unit=0,format=raw,readonly=on,file='+qemuFile(firmware.code),
+    '-drive','if=pflash,unit=1,format=raw,file='+qemuFile(firmware.variableStore));
   args.push('-boot',disks.some(disk => disk.cd) ? 'order=dc,strict=on' : 'order=c,strict=on');
-  disks.forEach(({path,cd}, index) => args.push('-drive',
-    'file=' + qemuFile(path) + ',index=' + index + ',media=' + (cd ? 'cdrom,format=raw,readonly=on' : 'disk,format=qcow2')));
+  const controllers = new Set();
+  disks.forEach(({path,cd},index) => {
+    const slot = specification.diskWiring?.[index];
+    const disk = 'file=' + qemuFile(path);
+    if (!cd && slot?.bus === 'scsi') {
+      const id = 'cep-scsi' + slot.controller;
+      if (!controllers.has(id)) {
+        args.push('-device','lsi53c895a,id=' + id);
+        controllers.add(id);
+      }
+      args.push('-drive',disk+',if=none,format=qcow2,id=cep-drive'+index,
+        '-device',`scsi-hd,drive=cep-drive${index},bus=${id}.0,scsi-id=${slot.target},lun=0,bootindex=${index+1}`);
+    } else {
+      const driveIndex = slot?.bus === 'ide' && !cd ? slot.controller * 2 + slot.target : index;
+      args.push('-drive',disk+',index='+driveIndex+',media='+(cd?'cdrom,format=raw,readonly=on':'disk,format=qcow2'));
+    }
+  });
   ports.forEach((port, index) => {
     args.push('-netdev','socket,id=net' + index + ',udp=127.0.0.1:' + port.fabricPort + ',localaddr=127.0.0.1:' + port.enginePort,
       '-device',specification.nic + ',netdev=net' + index + ',mac=' + macFor(instance.id, specification.ports[index].id) + ',romfile=');
@@ -185,7 +226,8 @@ async function qemu({instance, specification, cwd, ports, assets, terminal, bind
     if (verification.UUID !== binding.epoch || !observed.running) throw Error('APPLIANCE_QMP_PROCESS_IDENTITY_MISMATCH');
     const transport = await serialTransport(serial, child);
     const session = terminal.openDevice({executable:toolPath,label:instance.name,cwd}, binding, transport);
-    return {session, qmp:live, child, stopped, args, toolPath, features, ports, cwd, observed};
+    return {session,qmp:live,child,stopped,args,toolPath,features,ports,cwd,observed,
+      firmware:firmware?{mode:'UEFI',machine:'q35',codeDigest:firmware.codeDigest,templateDigest:firmware.templateDigest}:null};
   } catch (error) {
     if (child?.pid && child.exitCode === null && child.signalCode === null) {
       const stopped = once(child,'exit');
@@ -283,31 +325,36 @@ async function c2691RomRecovery(cwd) {
 
 async function consoleEngine({engine, instance, specification, cwd, ports, assets, terminal, binding, storage,vpcsMacIndex}) {
   const executable = await tool(engine);
-  let args,recovery,session;
+  let args,recovery,session,device,seedStartup;
   if (engine === 'vpcs') {
     const [port] = ports;
     if (!port) throw Error('APPLIANCE_VPCS_PORT_REQUIRED');
     args = ['-i','1','-u','-s',String(port.enginePort),'-c',String(port.fabricPort),'-t','127.0.0.1',
       '-m',String(vpcsMacIndex)];
   } else {
-    if (assets.length !== 1 || assets[0].format !== 'ios') throw Error('APPLIANCE_DYNAMIPS_IOS_REQUIRED');
-    if(specification.platform==='2691')recovery=await c2691RomRecovery(cwd);
-    args = ['-P',specification.platform,'-r',String(specification.memMiB),'-n',String(specification.nvram),
-      '-m',macFor(instance.id,'chassis'),'--noctrl','--sparse-mem'];
-    if (specification.idlePc) args.push('--idle-pc',specification.idlePc);
-    ports.forEach((port, index) => args.push('-s','0:' + index + ':udp:' + port.enginePort + ':127.0.0.1:' + port.fabricPort));
-    if(recovery)args.push(...recovery.args);
-    args.push(assets[0].path);
+    if (assets[0]?.format !== 'ios') throw Error('APPLIANCE_DYNAMIPS_IOS_REQUIRED');
+    if(specification.platform==='2691'&&assets.length===1)recovery=await c2691RomRecovery(cwd);
+    else if(specification.platform==='7200'&&assets.length===2&&assets[1].format==='ios-startup'){
+      const nvram=await lstat(join(cwd,'c7200_i0_nvram')).catch(error=>{if(error.code!=='ENOENT')throw error;return null;});
+      if(nvram&&!nvram.isFile())throw Error('APPLIANCE_DYNAMIPS_NVRAM_PATH_CHANGED');
+      if(!nvram)seedStartup=assets[1].path;
+    }else throw Error('APPLIANCE_DYNAMIPS_STARTUP_MEDIA_UNAVAILABLE');
   }
   let cleanupStarted=false;
   try{
-    await Promise.all(ports.map(port => storage.releaseReservation(port)));
-    session=terminal.openDevice({executable,args,label:instance.name,cwd},binding);
+    const releasePorts = () => Promise.all(ports.map(port => storage.releaseReservation(port)));
+    if (engine === 'dynamips') {
+      device = await startDynamipsConsole({executable,cwd,specification,ports,asset:assets[0].path,
+        mac:macFor(instance.id,'chassis'),recovery,seedStartup,releasePorts});
+      args = device.args;
+    } else await releasePorts();
+    session=terminal.openDevice({executable,args,label:instance.name,cwd},binding,device?.transport);
     const startup=recovery?await recovery.confirm():null;
     cleanupStarted=true;await recovery?.dispose();
-    return {session,args,toolPath:executable,ports,cwd,startup};
+    return {session,args,toolPath:executable,ports,cwd,startup,consoleEndpoint:device?.endpoint};
   }catch(cause){
     if(session&&!(await terminal.close(session.id)).ok)throw Object.assign(cause,{uncertain:true,processId:session.processId});
+    if (!session && device) device.transport.kill();
     throw cause;
   }finally{if(!cleanupStarted)await recovery?.dispose();}
 }
@@ -322,7 +369,7 @@ export async function startEngine({instance, engine, specification, root, assets
   const ports = [];
   try {
     for (const port of specification.ports) {
-      const endpoint = await fabric.reserve(instance.id, port.id);
+      const endpoint = await fabric.reserve(instance.id, port.id,port.medium);
       ports.push(endpoint);
       fabric.attachToLinks(endpoint);
     }

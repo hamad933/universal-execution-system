@@ -53,6 +53,7 @@ export class OperationalTerminalHost {
   mounting:Promise<any>=Promise.resolve();
   groupPrefs:any=null;
   groupLoaded=false;
+  previousGroupLayout:string|null=null;
   renderedGroups=new Map<string,HTMLElement>();
   focusedGroup:string|null=null;
   dragGroup:{group:string;tab?:string}|null=null;
@@ -156,6 +157,47 @@ export class OperationalTerminalHost {
   _tabLabel(tab){try{const session=this.owner.readRuntimeSession(tab.presentationId);return session?.profile?.label||session?.label||tab.runtimeIdentity?.deviceOrToolId||tab.runtimeSessionId;}catch{return T('جلسة غير متاحة','Unavailable session');}}
   _focusTab(presentationId){presentationId=this.sessionRouter?.()?.logicalId(presentationId)||presentationId;queueMicrotask(()=>this.root.querySelector(`[data-tab="${CSS.escape(presentationId)}"]`)?.focus({preventScroll:true}));}
   _focusInput(presentationId){queueMicrotask(()=>this.root.querySelector(`[data-terminal-form="${CSS.escape(presentationId)}"] input`)?.focus());}
+  searchSessions(invoker:HTMLElement) {
+    const workspace=(globalThis as any).CEPFoundation?.workspace;
+    if (!workspace?.picker) return;
+    const router=this.sessionRouter?.();
+    const all=this.owner.tabsSnapshot();
+    const sessions=router?.logicalTabs(all)||all;
+    workspace.picker(T('بحث في الجلسات','Find a session'),
+      `<label>${T('اسم الجهاز أو الجلسة','Device or session name')} <input type="search" data-session-search></label><div data-session-matches></div>`,
+      {invoker,onMount:(host:HTMLElement)=>{
+        const field=host.querySelector<HTMLInputElement>('[data-session-search]');
+        const matches=host.querySelector('[data-session-matches]');
+        const buttons=sessions.map(tab=>{
+          const button=document.createElement('button');
+          button.type='button';button.className='btn';button.dir='auto';
+          button.textContent=this._tabLabel(tab);
+          const logical=router?.logicalId(tab.presentationId)||tab.presentationId;
+          const searchable=[button.textContent,tab.runtimeSessionId,tab.runtimeIdentity?.deviceOrToolId,tab.runtimeIdentity?.runId]
+            .filter(Boolean).join(' ').toLocaleLowerCase();
+          button.onclick=()=>{
+            const selected=router?.presentationFor(logical)||tab.presentationId;
+            if (!this.owner.tab(selected)) return;
+            workspace.closeMenu();
+            const group=this.owner.terminalGroups.groupOf(logical);
+            if (group) group.minimized=false;
+            if (this.focusedGroup && this.focusedGroup!==group?.id) this.focusedGroup=null;
+            this.owner.selectTab(selected);
+            this.saveGroups();
+            this.render({focusTab:logical,revealTab:true});
+          };
+          return {button,searchable};
+        });
+        const filter=()=>{
+          const query=field.value.trim().toLocaleLowerCase();
+          matches.replaceChildren(...buttons.filter(item=>item.searchable.includes(query)).map(item=>item.button));
+          if (!matches.childElementCount) matches.textContent=T('لا توجد جلسة مطابقة','No matching session');
+        };
+        field.addEventListener('input',filter);
+        filter();
+        field.focus();
+      }});
+  }
   _visibleTabs(snapshot){if(snapshot.chrome.layout==='split'){const index=snapshot.tabs.findIndex(tab=>tab.presentationId===snapshot.activePresentationId),start=Math.max(0,Math.min(index-1,snapshot.tabs.length-2));return snapshot.tabs.slice(start,start+2);}return snapshot.tabs.filter(tab=>tab.presentationId===snapshot.activePresentationId);}
   _keyboardResize(edge,key){
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key))return false;
@@ -175,6 +217,16 @@ export class OperationalTerminalHost {
       const scope='surface:'+this.groupPrefs.context.surface;
       if(this.groupPrefs.resolve('operationalGroupLayout').preferredValue!==value)this.groupPrefs.set('operationalGroupLayout',value,scope);
     }
+  }
+  rememberGroupLayout(previous:string){
+    this.previousGroupLayout=previous;
+    for(const button of this.root.querySelectorAll('[data-group-undo]'))button.disabled=false;
+  }
+  changeGroupLayout(change:()=>boolean){
+    const previous=this.owner.terminalGroups.toPreference();
+    if(!change())return false;
+    this.rememberGroupLayout(previous);
+    return true;
   }
   render(options:{focusTab?:string;focusInput?:string;revealTab?:boolean}={}){
     if(this.motion?.active)return this.owner.snapshot();
@@ -225,7 +277,10 @@ export class OperationalTerminalHost {
       for(const [id,display] of this.guestDisplays)if(groups.groupOf(id)?.id!==this.focusedGroup)display.setActive(false);
     }else{
       this.focusedGroup=null;
-      mountTerminalGroupTree(layout,tree,mount,()=>this.saveGroups());
+      mountTerminalGroupTree(layout,tree,mount,previous=>{
+        if(previous)this.rememberGroupLayout(previous);
+        this.saveGroups();
+      },()=>groups.toPreference());
       for(const group of groups.groups.values())if(group.geometry&&group.tabs.some(tab=>attached.has(tab)))mount(layout,group.id);
     }
     for(const id of this.renderedGroups.keys())if(!groups.groups.has(id))this.renderedGroups.delete(id);
@@ -284,7 +339,7 @@ export class OperationalTerminalHost {
     const intent=this.dragGroup,groups=this.owner.terminalGroups;
     this.clearGroupDrag();
     if(!target||!intent)return;
-    const changed=intent.tab?groups.move(intent.tab,target):groups.moveGroup(intent.group,target);
+    const changed=this.changeGroupLayout(()=>intent.tab?groups.move(intent.tab,target):groups.moveGroup(intent.group,target));
     if(!changed)return;
     const logical=groups.groups.get(groups.current)?.active;
     const actual=this.sessionRouter?.()?.presentationFor(logical)||logical;
@@ -331,14 +386,34 @@ export class OperationalTerminalHost {
       focus.textContent=this.focusedGroup===group.id?T('استعادة المجموعات','Restore groups'):T('تركيز المجموعة','Focus group');
       focus.onclick=()=>{this.focusedGroup=this.focusedGroup===group.id?null:group.id;this.render({focusTab:activeId});};
       controls.append(focus);
+      const undo=document.createElement('button');
+      undo.type='button';undo.className='btn';undo.dataset.groupUndo='true';undo.disabled=!this.previousGroupLayout;
+      undo.textContent=T('التراجع عن التخطيط','Undo layout');
+      undo.onclick=()=>{
+        if(!this.previousGroupLayout||!groups.restore(this.previousGroupLayout))return;
+        this.previousGroupLayout=null;this.focusedGroup=null;this.render({focusTab:activeId});
+      };
+      const reset=document.createElement('button');
+      reset.type='button';reset.className='btn';reset.dataset.groupReset='true';
+      reset.textContent=T('إعادة ضبط التخطيط','Reset layout');
+      reset.onclick=()=>{
+        const router=this.sessionRouter?.(),tabs=this.owner.tabsSnapshot();
+        const logical=router?.logicalTabs(tabs)||tabs;
+        const ids=logical.map(tab=>router?.logicalId(tab.presentationId)||tab.presentationId);
+        if(this.changeGroupLayout(()=>groups.resetAttached(ids,group.active))){
+          this.focusedGroup=null;this.render({focusTab:activeId});
+        }
+      };
+      controls.append(undo,reset);
     }
-    if(group&&controls&&group.tabs.length>1){
+    const attachedPeer=group&&Array.from(root.querySelectorAll<HTMLElement>('[data-tab]'))
+      .find(tab=>tab.dataset.tab!==group.active)?.dataset.tab;
+    if(group&&controls&&attachedPeer){
       const split=document.createElement('button');
       split.type='button';split.className='btn';split.dataset.groupSplitVertical='true';
       split.textContent=T('تقسيم رأسي','Split below');
       split.onclick=()=>{
-        const tab=group.tabs.find(id=>id!==group.active);
-        if(tab&&groups.move(tab,{group:group.id,edge:'bottom'}))this.render();
+        if(this.changeGroupLayout(()=>groups.move(attachedPeer,{group:group.id,edge:'bottom'})))this.render();
       };
       controls.append(split);
     }
@@ -383,6 +458,9 @@ export class OperationalTerminalHost {
     const localRouter=this.sessionRouter?.();
     if(group){
       snapshot.tabs=snapshot.tabs.filter(tab=>group.tabs.includes(localRouter?.logicalId(tab.presentationId)||tab.presentationId));
+      const order=new Map(group.tabs.map((id,index)=>[id,index]));
+      const indexOf=tab=>order.get(localRouter?.logicalId(tab.presentationId)||tab.presentationId);
+      snapshot.tabs.sort((a,b)=>indexOf(a)-indexOf(b));
       snapshot.activePresentationId=localRouter?.presentationFor(group.active)||group.active;
       snapshot.chrome={...snapshot.chrome,layout:'single',placement:group.geometry?'floating':'bottom',
         lifecycle:group.minimized?'minimized':'open',geometry:group.geometry?this.owner._geometry(group.geometry):snapshot.chrome.geometry};
@@ -404,7 +482,7 @@ export class OperationalTerminalHost {
 
     const routeStatus=root.querySelector('[data-terminal-route-status]');if(router&&active){const identity=router.identity(active.presentationId),logical=router.logicalId(active.presentationId);routeStatus.title=JSON.stringify(identity);
       const activeTab=root.querySelector('[data-tab="'+CSS.escape(logical)+'"]');if(activeTab)activeTab.title=JSON.stringify(identity);
-      if(router.contextRootFor(active.presentationId)){
+      if(router.contextRootFor(active.presentationId)&&!this.readOnly){
         const activeMode=router.mode(active.presentationId);
         const modes=document.createElement('span');modes.setAttribute('role','group');modes.setAttribute('aria-label',T('وضع الطرفية','Terminal mode'));
         for(const [mode,label,invoke] of [
@@ -425,7 +503,7 @@ export class OperationalTerminalHost {
           manage.onclick=()=>void router.requestDevice(active.presentationId,{manage:true,invoker:manage}).catch(this.onError);
           modes.append(manage);
         }
-        if(activeMode==='container'||activeMode==='device'){
+        if((activeMode==='container'||activeMode==='device')&&!this.owner.providerDescriptor(active.providerId)?.display){
           const clear=document.createElement('button');clear.type='button';clear.className='btn';
           clear.textContent=T('مسح العرض','Clear view');clear.dataset.clearTerminalProjection='true';
           clear.onclick=()=>void this.renderer.clearPresentation(logical).catch(this.onError);
@@ -434,11 +512,28 @@ export class OperationalTerminalHost {
         activeTab?.parentElement?.append(modes);
       }
       const failure=router.failures?.get(logical);if(failure){routeStatus.hidden=false;const output=document.createElement('output');output.dataset.terminalRouteError='true';output.setAttribute('role','alert');output.textContent=failure;routeStatus.append(output);const retry=document.createElement('button');retry.type='button';retry.className='btn';const container=router.failureModes.get(logical)==='container';retry.textContent=container?T('ربط حاوية محلية','Bind local container'):T('إعادة محاولة PowerShell','Retry PowerShell');retry.dataset.retryRealRoute='true';retry.onclick=()=>void (container?router.requestContainer(active.presentationId,{rebind:true}):router.requestReal(active.presentationId)).then(result=>{if(result?.ok===false&&result.code)this.onError(Error(result.code));}).catch(this.onError);routeStatus.append(retry);}}
-    root.querySelectorAll('[data-tab]').forEach(button=>{button.onclick=()=>{this.owner.selectTab(actualId(button.dataset.tab));this.render({focusTab:button.dataset.tab,revealTab:true})};button.onkeydown=event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const tabs=logicalTabs,current=tabs.findIndex(tab=>logicalId(tab.presentationId)===button.dataset.tab),next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(current+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;this.owner.selectTab(tabs[next].presentationId);this.render({focusTab:tabs[next].presentationId,revealTab:true})}});
+    root.querySelectorAll('[data-tab]').forEach(button=>{button.onclick=()=>{this.owner.selectTab(actualId(button.dataset.tab));this.render({focusTab:button.dataset.tab,revealTab:true})};button.onkeydown=event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const tabs=logicalTabs,current=tabs.findIndex(tab=>logicalId(tab.presentationId)===button.dataset.tab),rtl=getComputedStyle(button).direction==='rtl',step=((event.key==='ArrowRight')!==rtl)?1:-1,next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(current+step+tabs.length)%tabs.length;this.owner.selectTab(tabs[next].presentationId);this.render({focusTab:tabs[next].presentationId,revealTab:true})}});
+    if (root.querySelector('[data-tab]') && (globalThis as any).CEPFoundation?.workspace?.picker) {
+      const search=document.createElement('button');
+      search.className='btn';search.type='button';search.dataset.findSession='true';
+      search.textContent=T('بحث في الجلسات','Find session');
+      search.onclick=()=>this.searchSessions(search);
+      root.querySelector('.operational-head')?.append(search);
+    }
+    if(active&&this.owner.providerDescriptor(active.providerId)?.display){
+      for(const button of root.querySelectorAll<HTMLButtonElement>('[data-terminal-copy],[data-terminal-copy-plain]')){
+        button.disabled=true;
+        button.title=T('لا يدعم عرض الإطار نسخ نص الطرفية','Text copy requires a console channel');
+      }
+    }
+    if(this.readOnly){
+      const detach=root.querySelector<HTMLButtonElement>('[data-detach-window]');
+      if(detach)detach.disabled=true;
+    }
     root.querySelectorAll('[data-close-tab]').forEach(button=>button.onclick=()=>{if(router)router.closeLogical(button.dataset.closeTab);else this.owner.closeTab(button.dataset.closeTab);const next=this.owner.activeTab()?.presentationId||null;this.render({focusTab:next});if(!next)this._restoreFocus()});
     const activeLogicalIndex=logicalTabs.findIndex(t=>logicalId(t.presentationId)===logicalId(snapshot.activePresentationId));for(const button of (root.querySelectorAll('[data-step-tab],[data-reorder]') as NodeListOf<HTMLButtonElement>)){const delta=Number(button.dataset.stepTab||button.dataset.reorder);button.disabled=activeLogicalIndex<0||(delta<0?activeLogicalIndex===0:activeLogicalIndex===logicalTabs.length-1);if(document.documentElement.dir==='rtl')button.style.transform='scaleX(-1)';}
     root.querySelectorAll('[data-step-tab]').forEach(button=>button.onclick=()=>{const index=logicalTabs.findIndex(t=>logicalId(t.presentationId)===logicalId(snapshot.activePresentationId)),tab=logicalTabs[(index+Number(button.dataset.stepTab)+logicalTabs.length)%logicalTabs.length];if(tab){this.owner.selectTab(tab.presentationId);this.render({focusTab:tab.presentationId,revealTab:true})}});
-    root.querySelectorAll('[data-reorder]').forEach(button=>button.onclick=()=>{const id=active?.presentationId;if(id){if(group){this.owner.terminalGroups.shift(group.id,Number(button.dataset.reorder));this.saveGroups();}else if(router)router.reorderLogical(id,Number(button.dataset.reorder));else this.owner.reorderTab(id,Number(button.dataset.reorder));}this.render({focusTab:id})});
+    root.querySelectorAll('[data-reorder]').forEach(button=>button.onclick=()=>{const id=active?.presentationId;if(id){if(group){this.changeGroupLayout(()=>this.owner.terminalGroups.shift(group.id,Number(button.dataset.reorder)));this.saveGroups();}else if(router)router.reorderLogical(id,Number(button.dataset.reorder));else this.owner.reorderTab(id,Number(button.dataset.reorder));}this.render({focusTab:id})});
     root.querySelector('[data-chrome="minimize"]')?.addEventListener('click',()=>{if(group){group.minimized=!group.minimized;this.saveGroups();}else if(this.owner.snapshot().chrome.lifecycle==='minimized')this.owner.restoreChrome();else this.owner.minimizeChrome();this.render({focusTab:this.owner.activeTab()?.presentationId||null})});
     root.querySelector('[data-terminal-actions]')?.addEventListener('click',event=>this.onActionsRequest(event.currentTarget));
     root.querySelector('[data-chrome="close"]')?.addEventListener('click',()=>{if(!group)return this.closePresentation();for(const tab of [...group.tabs]){if(router)router.closeLogical(tab);else this.owner.closeTab(tab);}this.render();this.saveGroups();});
@@ -448,10 +543,10 @@ export class OperationalTerminalHost {
       strip.addEventListener('wheel',event=>{if(strip.scrollWidth<=strip.clientWidth)return;const delta=event.deltaX||event.deltaY;if(!delta)return;event.preventDefault();strip.scrollBy({left:delta*(event.deltaX?1:getComputedStyle(strip).direction==='rtl'?-1:1)});},{passive:false});
       strip.addEventListener('keydown',event=>{if(event.target!==strip||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();if(event.key==='Home')strip.scrollLeft=0;else if(event.key==='End')strip.scrollLeft=getComputedStyle(strip).direction==='rtl'?-strip.scrollWidth:strip.scrollWidth;else strip.scrollBy({left:event.key==='ArrowLeft'?-100:100});});
     }
-    root.querySelectorAll('[data-placement]').forEach(button=>button.onclick=()=>{if(group){if(button.dataset.placement==='bottom')this.owner.terminalGroups.dock(group.id);
-      else this.owner.terminalGroups.moveGroup(group.id,{geometry:group.geometry||this.owner.snapshot().chrome.geometry});
+    root.querySelectorAll('[data-placement]').forEach(button=>button.onclick=()=>{if(group){this.changeGroupLayout(()=>button.dataset.placement==='bottom'?
+      this.owner.terminalGroups.dock(group.id):this.owner.terminalGroups.moveGroup(group.id,{geometry:group.geometry||this.owner.snapshot().chrome.geometry}));
       this.saveGroups();}else{this.owner.setLayout('single');this.owner.setPlacement(button.dataset.placement);}this.render({focusTab:this.owner.activeTab()?.presentationId||null})});
-    root.querySelector('[data-layout="split"]')?.addEventListener('click',()=>{try{if(logicalTabs.length<2)throw Error('OPERATIONAL_SPLIT_REQUIRES_SECOND_TAB');const groups=this.owner.terminalGroups;const from=group||groups.groupOf(logicalId(active.presentationId));const picked=logicalTabs.find(tab=>logicalId(tab.presentationId)!==logicalId(active.presentationId));if(!groups.move(logicalId(picked.presentationId),{group:from.id,edge:'right'}))throw Error('OPERATIONAL_SPLIT_TARGET_UNAVAILABLE');this.owner.setPlacement('bottom');this.owner.setLayout('single');this.saveGroups();this.lastError=''}catch(error){this.lastError=String(error?.message||error);this.onError(error)}this.render({focusTab:this.owner.activeTab()?.presentationId||null})});
+    root.querySelector('[data-layout="split"]')?.addEventListener('click',()=>{try{if(logicalTabs.length<2)throw Error('OPERATIONAL_SPLIT_REQUIRES_SECOND_TAB');const groups=this.owner.terminalGroups;const from=group||groups.groupOf(logicalId(active.presentationId));const picked=logicalTabs.find(tab=>logicalId(tab.presentationId)!==logicalId(active.presentationId));if(!this.changeGroupLayout(()=>groups.move(logicalId(picked.presentationId),{group:from.id,edge:'right'})))throw Error('OPERATIONAL_SPLIT_TARGET_UNAVAILABLE');this.owner.setPlacement('bottom');this.owner.setLayout('single');this.saveGroups();this.lastError=''}catch(error){this.lastError=String(error?.message||error);this.onError(error)}this.render({focusTab:this.owner.activeTab()?.presentationId||null})});
     for(const button of root.querySelectorAll('[data-terminal-copy],[data-terminal-copy-plain]')){button.addEventListener('pointerdown',event=>event.preventDefault());button.onclick=()=>this.copySelection(button.hasAttribute('data-terminal-copy-plain'),{logicalPresentationId:logicalId(active?.presentationId)});}
     root.querySelectorAll('[data-terminal-font]').forEach(button=>button.onclick=()=>this.renderer.setFontSize?.(this.renderer.fontSize+Number(button.dataset.terminalFont)));
     root.querySelector('[data-geometry]')?.addEventListener('click',()=>{if(group&&group.geometry){this.editGroupGeometry(root,group);return;}this.onGeometryRequest?.(this.owner.snapshot().chrome.geometry);});
@@ -463,6 +558,7 @@ export class OperationalTerminalHost {
     for(const [id,display] of this.guestDisplays)if(!group||group.tabs.includes(id))display.setActive(!minimized&&!root.hidden&&visibleIds.has(id));
     const mounts=[];for(const tab of visible){let session=null;try{session=this.owner.readRuntimeSession(tab.presentationId)}catch{}const provider=this.owner.providerDescriptor(tab.providerId)||{};if(session&&provider.display){const id=logicalId(tab.presentationId),panel=this.retainedPanels.get(id);
       if(panel&&!this.guestDisplays.has(id))this.guestDisplays.set(id,new GuestDisplay(panel,session.deviceBinding));
+      this.guestDisplays.get(id)?.setInputAllowed(!this.readOnly);
       this.guestDisplays.get(id)?.setActive(!minimized&&!root.hidden);continue;}
       if(session&&typeof this.renderer.mount==='function')mounts.push(this.renderer.mount({root:root,session,provider,prompt:this.owner.runtimePrompt(tab.presentationId),focus:!!focusInput&&logicalId(focusInput)===logicalId(tab.presentationId),providerRuntime:this.owner.providerRuntime?.(tab.providerId)||null,presentationId:tab.presentationId,logicalPresentationId:logicalId(tab.presentationId),readOnly:!this._inputState(tab).enabled,onModeCommand:input=>this.sessionRouter?.()?.nativeCommand(input),onCompleteCommand:(id,draft,accept)=>this.sessionRouter?.()?.completeCommand(id,draft,accept),routeInput:input=>{if(!this._inputState(this.owner.tab(input.presentationId)).enabled)return {ok:false,code:'READ_ONLY_PRESENTATION'};const t=this.owner.tab(input.presentationId);if(group)this.owner.selectTab(input.presentationId);return this.routeInput?.({...input,runtimeSessionId:t?.runtimeSessionId,runtimeIdentity:t?.runtimeIdentity,invocationId:input.invocationId||mintOperationalInputInvocationId('operational-xterm')})},routeResize:size=>{const t=this.owner.tab(size.presentationId);return this.routeResize?.({...size,runtimeSessionId:t?.runtimeSessionId})}}).catch(error=>{this.lastError=String(error?.message||error);this.onError(error)}))}
     this.bindGroup(root,group,active?.presentationId);

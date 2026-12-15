@@ -25,6 +25,12 @@ import {readApplianceReadiness,                       } from '../native-applianc
 
 
 
+
+
+
+
+
+
 const clone=   (value  )  =>value==null?value:structuredClone(value);
 const freeze=   (value  )  =>{if(value&&typeof value==='object'&&!Object.isFrozen(value)){for(const child of Object.values(value))freeze(child);Object.freeze(value)}return value};
 const uniq=list=>new Set(list).size===list.length;

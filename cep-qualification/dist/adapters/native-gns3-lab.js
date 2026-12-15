@@ -4,6 +4,19 @@ import {applianceRequest,                     } from './native-appliance-runtime
 
 
 
+
+export function compatibleGns3Profile(project        ,node                         ,profile                 ,revision        ) {
+  if (node.engine!==profile.engine||profile.availability!=='COMPATIBILITY_PROBE_REQUIRED') return false;
+  const origin=profile.specification.descriptor;
+  if(origin?.sourceNodeId&&(origin.projectId!==project.projectId||origin.sourceNodeId!==node.sourceNodeId||
+      revision&&origin.sourceRevision!==revision))return false;
+  const platform=node.technical?.platform;
+  if(node.engine==='dynamips'&&platform&&platform.replace(/^c/i,'')!==profile.specification.platform)return false;
+  const ports=profile.specification.ports??[];
+  return project.links.flatMap(link=>link.endpoints).filter(end=>end.sourceNodeId===node.sourceNodeId)
+    .every(end=>ports.some(port=>port.adapter===end.adapter&&port.port===end.port));
+}
+
 export async function commitGns3Lab(preview                                                                             ,
   {mode='reuse',targetId,profiles={}}                 ={}) {
   const {format,file,revision,project} = preview;
@@ -31,7 +44,7 @@ export async function commitGns3Lab(preview                                     
     const {profiles:catalog}=await applianceRequest                               ('catalog');
     for(const [sourceId,profileId] of Object.entries(profiles)){
       const node=slots.get('gns3-node-'+sourceId),profile=catalog.find(candidate=>candidate.id===profileId);
-      if(!node||profile?.engine!==node.engine||profile.availability!=='COMPATIBILITY_PROBE_REQUIRED')throw Error('GNS3_LAB_APPLIANCE_PROFILE_UNAVAILABLE');
+      if(!node||!profile||!compatibleGns3Profile(project,node,profile,revision))throw Error('GNS3_LAB_APPLIANCE_PROFILE_UNAVAILABLE');
     }
   }
   const definition = {id,revision:'1',title:project.name || project.projectId,environment:{capabilities:[]},

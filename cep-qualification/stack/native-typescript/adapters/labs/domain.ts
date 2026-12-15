@@ -16,13 +16,19 @@ export interface LabEnvironment {capabilities?:string[];revision?:string;}
 export interface GNS3LabSource {
   file:string;revision:string;
   project:{projectId:string;name:string;
-    nodes:{sourceNodeId:string;name:string;engine:string;x:number;y:number}[];
+    nodes:{sourceNodeId:string;name:string;engine:string;x:number;y:number;technical?:{platform?:string};
+      dependencies?:{kind:string;locator:string;state:string;bytes?:number;digest?:string;custody?:string;reason?:string}[]}[];
     links:{sourceLinkId:string;endpoints:{sourceNodeId:string;adapter:number;port:number}[]}[]};
 }
 export type LabSessionStatus='PENDING'|'IN_PROGRESS'|'COMPLETED'|'FAILED'|'UNAVAILABLE'|'CLOSED';
 export interface LabSessionArtifact {id:string;taskId?:string;kind:'NOTE'|'OUTPUT_REFERENCE'|'EVIDENCE_REFERENCE';content:string;}
 export interface LabSessionRecord {id:string;requestId?:string;relationBasis?:{domain:string;objectId:string;revisionId:string;digest:string}[];definitionSnapshot?:LabDefinition;createdAt?:string;updatedAt?:string;labRef:{id:string;revision:string};scenarioRef?:{id:string;revision:string};enterpriseRef?:{id:string;revision:string};status:LabSessionStatus;taskStates:Record<string,{status:Exclude<LabSessionStatus,'CLOSED'>;evidence?:string}>;artifacts:LabSessionArtifact[];provenance:'LOCAL_USER_RECORDED_NOT_RUN_EXECUTION';}
-export interface LabDefinition {id:string;revision:string;title?:string;purpose?:string;digest?:string;requiredTools?:{id:string;name?:string;revision?:string;simulated?:boolean}[];environment?:LabEnvironment;tasks:LabTask[];dependencies?:LabEdge[];knowledgeLinks?:{id:string;revision?:string}[];expectedSignals?:string[];resultSchema?:Record<string,unknown>;completion?:string;safety?:Record<string,unknown>;gns3Source?:GNS3LabSource;}
+export interface PortableNativeLabSource {
+  manifestDigest:string;
+  source:{runId:string;definitionId:string;definitionRevision:string;definitionDigest:string};
+  links:{sourceLinkId:string;endpoints:{nodeId:string;portId:string}[]}[];
+}
+export interface LabDefinition {id:string;revision:string;title?:string;purpose?:string;digest?:string;requiredTools?:{id:string;name?:string;revision?:string;simulated?:boolean}[];environment?:LabEnvironment;tasks:LabTask[];dependencies?:LabEdge[];knowledgeLinks?:{id:string;revision?:string}[];expectedSignals?:string[];resultSchema?:Record<string,unknown>;completion?:string;safety?:Record<string,unknown>;gns3Source?:GNS3LabSource;portableNative?:PortableNativeLabSource;}
 interface LabExecutionContext {tools?:Record<string,{revision?:string}>;environmentBinding?:LabEnvironment;executionContext?:string;scenarioRef?:{id:string;revision:string};}
 interface LabOperation {expectedVersion?:number;route?:string;op?:string;task?:Partial<LabTask>;taskId?:string;edge?:Partial<LabEdge>;edgeId?:string;patch?:Partial<LabTask>&Partial<LabEdge>;gns3Source?:GNS3LabSource;}
 const clone=<T>(value:T):T=>value==null?value:structuredClone(value);

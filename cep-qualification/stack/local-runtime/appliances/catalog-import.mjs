@@ -1,7 +1,7 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {createReadStream} from 'node:fs';
-import {access, mkdir, open, readFile, readdir, realpath, rename, rm, stat, statfs, writeFile} from 'node:fs/promises';
+import {access, link, mkdir, open, readFile, readdir, realpath, rename, rm, stat, statfs, unlink, writeFile} from 'node:fs/promises';
 import {once} from 'node:events';
 import {basename, dirname, extname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -13,6 +13,11 @@ const xmlHelper = fileURLToPath(new URL('./import-descriptor.py', import.meta.ur
 const hash = value => createHash('sha256').update(value).digest('hex');
 const nativeSpecs = ['qemu', 'dynamips', 'docker', 'iou'];
 const maxDescriptor = 4 * 1024 * 1024;
+const c7200Cards = new Map([
+  ['C7200-IO-2FE',{prefix:'FastEthernet',count:2,medium:'ethernet'}],
+  ['PA-8T',{prefix:'Serial',count:8,medium:'serial'}],
+  ['PA-GE',{prefix:'GigabitEthernet',count:1,medium:'ethernet'}],
+]);
 
 async function sourceFile(path) {
   if (typeof path !== 'string' || !isAbsolute(path) || path.startsWith('\\\\') || path.slice(2).includes(':')) {
@@ -54,12 +59,97 @@ function vmx(text) {
   const disks = [...options].filter(([key, value]) =>
     /^(scsi|ide|sata|nvme)\d+:\d+\.filename$/.test(key) && /\.vmdk$/i.test(value) &&
     options.get(key.replace(/filename$/, 'present'))?.toLowerCase() !== 'false');
-  if (options.get('checkpoint.vmstate')) throw Error('VMX_SUSPENDED_STATE_REQUIRES_COLD_SOURCE');
   if (options.get('encryption.encryptedkey')) throw Error('VMX_ENCRYPTED_STATE_UNSUPPORTED');
   const network = [...options].filter(([key, value]) => /^ethernet\d+\.present$/.test(key) && /^true$/i.test(value));
   return {name: options.get('displayname'), disks: disks.map(([, value]) => value), nicCount: network.length,
+    diskSlots: disks.map(([key, locator]) => {
+      const [,bus,controller,target] = /^(scsi|ide|sata|nvme)(\d+):(\d+)\.filename$/.exec(key);
+      return {slot:`${bus}${controller}:${target}`,locator,bus,controller:Number(controller),target:Number(target),
+        model:options.get(bus + controller + '.virtualdev') || (bus==='scsi' ? 'lsilogic' : null)};
+    }),
+    savedStateReference:options.get('checkpoint.vmstate') || null,
     memMiB: Number(options.get('memsize') ?? 1024), cpus: Number(options.get('numvcpus') ?? 1),
     firmware: options.get('firmware') ?? 'BIOS'};
+}
+
+async function inspectMachineState(file, spec, diskFiles, provider) {
+  const selected = [file, ...diskFiles].map(path => basename(path).toLowerCase());
+  const entries = await readdir(dirname(file));
+  const locks = entries.filter(name => selected.some(owned => name.toLowerCase() === owned + '.lck'));
+  const reference = spec.savedStateReference;
+  let savedState = 'NONE_REFERENCED';
+  if (reference) {
+    try {
+      await relativeMedia(file, reference);
+      savedState = 'REFERENCED_FILE_PRESENT';
+    } catch (cause) {
+      savedState = cause.code === 'ENOENT' ? 'REFERENCED_FILE_MISSING' : 'REFERENCE_UNRESOLVED';
+    }
+  }
+  return {provider, runtime:'UNOBSERVED', savedState, reference, locks,
+    route:locks.length ? 'RESOLVE_SELECTED_SOURCE_LOCK' : 'INDEPENDENT_DISK_COPY',
+    executionStateTransfer:false};
+}
+
+async function projectDependency(descriptor, kind, locators, signal) {
+  for (const locator of locators) {
+    try {
+      const path = await relativeMedia(descriptor, locator);
+      const info = await stat(path);
+      if (kind === 'startup' && info.size > maxDescriptor) throw Error('GNS3_STARTUP_CONFIG_TOO_LARGE');
+      return {kind,locator,bytes:info.size,state:'AVAILABLE',
+        ...(kind === 'startup' ? {digest:await fingerprint(path,signal)} : {})};
+    } catch (cause) {
+      if (cause.code !== 'ENOENT') return {kind,locator,state:'UNRESOLVED',reason:cause.message};
+    }
+  }
+  return {kind,locator:locators[0],state:'MISSING'};
+}
+
+async function projectDependencies(file, body, mapped, signal) {
+  if (!mapped.nodes.length) return;
+  const originals = new Map(body.topology.nodes.map(node => [node.node_id,node]));
+  const projectsDirectory = dirname(dirname(file));
+  const sharedImages = basename(projectsDirectory).toLowerCase() === 'projects' ? join(dirname(projectsDirectory),'images') : null;
+  const resolvedImages = new Map();
+  await Promise.all(mapped.nodes.map(async node => {
+    signal?.throwIfAborted();
+    const props = originals.get(node.sourceNodeId).properties ?? {};
+    const files = [];
+    const scoped = /^[a-f0-9-]{36}$/i.test(node.sourceNodeId);
+    if (scoped && node.engine === 'dynamips' && Number.isSafeInteger(props.dynamips_id) && props.dynamips_id >= 0) {
+      const config = 'i' + props.dynamips_id + '_startup-config.cfg';
+      files.push(projectDependency(file,'startup',[`project-files/dynamips/${node.sourceNodeId}/configs/${config}`],signal));
+    }
+    if (scoped && node.engine === 'vpcs') {
+      const config = typeof props.startup_script === 'string' && /^[^\\/:]+\.vpc$/i.test(props.startup_script) ? props.startup_script : 'startup.vpc';
+      files.push(projectDependency(file,'startup',[`project-files/vpcs/${node.sourceNodeId}/${config}`],signal));
+    }
+    for (const name of [props.image,props.hda_disk_image,props.hdb_disk_image].filter(value => typeof value === 'string' && value)) {
+      const locators = /[\\/:]/.test(name) ? [name] : ['project-files/images/' + name,'project-files/images/' + node.engine + '/' + name,name];
+      files.push(projectDependency(file,'media',locators,signal).then(async dependency => {
+        const expected = typeof props.image_md5sum === 'string' ? props.image_md5sum.toLowerCase() : '';
+        if (node.engine !== 'dynamips' || name !== props.image || !/^[a-f0-9]{32}$/.test(expected)) return dependency;
+        const useShared = dependency.state === 'MISSING' && sharedImages && /^[a-zA-Z0-9_.-]+\.image$/i.test(name);
+        if (dependency.state !== 'AVAILABLE' && !useShared) return dependency;
+        const anchor = useShared ? join(sharedImages, 'descriptor') : file;
+        const locator = useShared ? 'IOS/' + name : dependency.locator;
+        const key = JSON.stringify([anchor, locator, expected]);
+        if (!resolvedImages.has(key)) resolvedImages.set(key,(async () => {
+          const checked = useShared ? await projectDependency(anchor, 'media', [locator], signal) : dependency;
+          if (checked.state !== 'AVAILABLE') return checked;
+          const path = await relativeMedia(anchor,locator), md5=createHash('md5'), sha=createHash('sha256');
+          await withReadCustody([path],async () => {
+            for await (const bytes of createReadStream(path,{signal})) { md5.update(bytes); sha.update(bytes); }
+          });
+          if (md5.digest('hex') !== expected) return {...checked,state:'UNRESOLVED',reason:'GNS3_DECLARED_MEDIA_CHECKSUM_MISMATCH'};
+          return {...checked,...(useShared ? {custody:'GNS3_LOCAL_IMAGE_ROOT'} : {}),digest:sha.digest('hex')};
+        })());
+        return resolvedImages.get(key);
+      }));
+    }
+    if (files.length) node.dependencies = await Promise.all(files);
+  }));
 }
 
 function project(body) {
@@ -71,7 +161,8 @@ function project(body) {
     identities.add(node.node_id);
     const raw = node.properties ?? {};
     const technical = Object.fromEntries(['image','hda_disk_image','hdb_disk_image','ram','cpus','adapters','adapter_type',
-      'platform','nvram','idlepc','linked_clone','usage'].filter(key => typeof raw[key] === 'number' ||
+      'platform','nvram','idlepc','linked_clone','usage','npe','midplane','disk0','disk1',
+      'slot0','slot1','slot2','slot3','slot4','slot5','slot6'].filter(key => typeof raw[key] === 'number' ||
       typeof raw[key] === 'string' && raw[key].length <= 1200 || typeof raw[key] === 'boolean')
       .map(key => [key,raw[key]]));
     return {sourceNodeId: node.node_id, name: String(node.name ?? ''), engine: node.node_type,
@@ -118,7 +209,14 @@ function profileFor(options, engine) {
     adapter: 0, port: index,
   }));
   const limitations = [];
-  if (engine === 'qemu' && (firmware !== 'bios' || !['e1000','rtl8139','virtio-net-pci','ne2k_pci'].includes(nic))) {
+  const diskWiring = engine==='qemu'&&Array.isArray(options.diskSlots)&&options.diskSlots.every(slot=>slot?.bus) ?
+    options.diskSlots.map(({bus,controller,target,model})=>({bus,controller,target,model})) : null;
+  if (diskWiring?.some(slot => !Number.isSafeInteger(slot.controller)||slot.controller<0||slot.controller>3||
+      !Number.isSafeInteger(slot.target)||slot.target<0||slot.target>6||
+      (slot.bus==='ide' ? slot.controller>1||slot.target>1 : !(slot.bus==='scsi'&&slot.model==='lsilogic')))) {
+    limitations.push('APPLIANCE_QEMU_SOURCE_DISK_CONTROLLER_UNAVAILABLE');
+  }
+  if (engine === 'qemu' && (!['bios','uefi'].includes(firmware) || !['e1000','rtl8139','virtio-net-pci','ne2k_pci'].includes(nic))) {
     limitations.push('APPLIANCE_QEMU_HARDWARE_MAPPING_UNAVAILABLE');
   }
   if (engine === 'dynamips' && (platform !== '2691' || nicCount > 2 || !Number.isSafeInteger(nvram) ||
@@ -126,7 +224,42 @@ function profileFor(options, engine) {
     limitations.push('APPLIANCE_DYNAMIPS_HARDWARE_MAPPING_UNAVAILABLE');
   }
   if (engine === 'iou') limitations.push('APPLIANCE_IOU_RUNTIME_UNAVAILABLE');
-  return {cpus, memMiB, nic, firmware, platform, nvram, idlePc, ports, limitations};
+  return {cpus, memMiB, nic, firmware, platform, nvram, idlePc, ports, limitations,
+    ...(diskWiring ? {diskWiring} : {})};
+}
+
+export async function selectGns3Device(plan,{sourceNodeId,projectRevision},signal) {
+  signal?.throwIfAborted();
+  if(!plan.project||plan.revision!==projectRevision)throw Error('GNS3_PROJECT_SOURCE_REVISION_CHANGED');
+  const node=plan.project.nodes.find(item=>item.sourceNodeId===sourceNodeId);
+  if(node?.engine!=='dynamips'||node.technical.platform!=='c7200')throw Error('GNS3_NATIVE_HARDWARE_MAPPING_UNAVAILABLE');
+  const {technical}=node;
+  const slots=Array.from({length:7},(_,adapter)=>({adapter,card:technical['slot'+adapter]})).filter(slot=>slot.card);
+  if(technical.npe!=='npe-400'||technical.midplane!=='vxr'||slots[0]?.card!=='C7200-IO-2FE'||
+      slots.some(slot=>!c7200Cards.has(slot.card))||!Number.isSafeInteger(technical.nvram)||technical.nvram<64||technical.nvram>4096||
+      technical.idlepc&&!/^0x[0-9a-f]{8}$/i.test(technical.idlepc)||
+      [technical.disk0,technical.disk1].some(size=>size!==undefined&&(!Number.isSafeInteger(size)||size<0||size>256))) {
+    throw Error('GNS3_NATIVE_HARDWARE_MAPPING_UNAVAILABLE');
+  }
+  const ports=slots.flatMap(({adapter,card})=>{
+    const {prefix,count,medium}=c7200Cards.get(card);
+    return Array.from({length:count},(_,port)=>({id:adapter+'/'+port,adapter,port,medium,label:prefix+adapter+'/'+port}));
+  });
+  const connected=plan.project.links.flatMap(link=>link.endpoints).filter(endpoint=>endpoint.sourceNodeId===sourceNodeId);
+  if(connected.some(endpoint=>!ports.some(port=>port.adapter===endpoint.adapter&&port.port===endpoint.port))) {
+    throw Error('GNS3_NATIVE_PORT_MAPPING_UNAVAILABLE');
+  }
+  const media=node.dependencies?.find(dependency=>dependency.kind==='media');
+  const startup=node.dependencies?.find(dependency=>dependency.kind==='startup');
+  if(media?.state!=='AVAILABLE'||startup?.state!=='AVAILABLE'||!media.digest||!startup.digest)throw Error('GNS3_NATIVE_DEVICE_DEPENDENCIES_UNAVAILABLE');
+  const imageAnchor=media.custody==='GNS3_LOCAL_IMAGE_ROOT'?join(dirname(dirname(dirname(plan.file))),'images','descriptor'):plan.file;
+  const [image,config]=await Promise.all([relativeMedia(imageAnchor,media.locator),relativeMedia(plan.file,startup.locator)]);
+  const profile=profileFor({memMiB:technical.ram,platform:'2691',nvram:technical.nvram,idlePc:technical.idlepc},'dynamips');
+  return {file:plan.file,format:'gns3-device',engine:'dynamips',name:node.name,descriptorDigest:plan.descriptorDigest,
+    sourceKey:'gns3-device:'+plan.project.projectId+':'+sourceNodeId,revision:plan.revision,diskFiles:[image,config],requiresManaged:true,
+    expectedAssets:[media.digest,startup.digest],
+    profile:{...profile,platform:'7200',ports,hardware:{slots,npe:technical.npe,midplane:technical.midplane,disk0:technical.disk0??0,disk1:technical.disk1??0}},
+    native:{projectId:plan.project.projectId,sourceNodeId,sourceRevision:plan.revision}};
 }
 
 export async function inspectImport(path, options = {}, signal) {
@@ -134,7 +267,11 @@ export async function inspectImport(path, options = {}, signal) {
   const ext = extname(file).toLowerCase();
   if (ext === '.gns3') {
     const text = await textDescriptor(file);
-    return {file, format: 'gns3', revision: hash(text), project: project(JSON.parse(text))};
+    const body = JSON.parse(text), mapped = project(body);
+    await projectDependencies(file,body,mapped,signal);
+    const available = mapped.nodes.flatMap(node => (node.dependencies ?? []).filter(item => item.digest)
+      .map(item => [node.sourceNodeId,item.locator,item.digest]));
+    return {file, format: 'gns3', descriptorDigest:hash(text),revision:hash(available.length ? JSON.stringify([text,available]) : text), project:mapped};
   }
   if (ext === '.gns3a') {
     const text = await textDescriptor(file);
@@ -157,23 +294,34 @@ export async function inspectImport(path, options = {}, signal) {
   let diskFiles = [file];
   let archiveBytes = null;
   let sourceSpec = null;
+  let sourceState = null;
+  let descriptorDigest = null;
   if (['.vmx','.vbox','.ovf','.ova'].includes(ext)) {
-    if ((await readdir(dirname(file))).some(name => /\.lck$/i.test(name))) throw Error('APPLIANCE_SOURCE_LOCK_PRESENT');
-    sourceSpec = ext === '.vmx' ? vmx(await textDescriptor(file)) : await xmlInspection(file, null, signal);
+    if (ext === '.vmx') {
+      const text = await textDescriptor(file);
+      descriptorDigest = hash(text);
+      sourceSpec = vmx(text);
+    } else {
+      if (ext === '.vbox') descriptorDigest = hash(await textDescriptor(file));
+      else if ((await readdir(dirname(file))).some(name => /\.lck$/i.test(name))) throw Error('APPLIANCE_SOURCE_LOCK_PRESENT');
+      sourceSpec = await xmlInspection(file, null, signal);
+    }
     if (!sourceSpec.disks.length) throw Error('APPLIANCE_SOURCE_DISK_REQUIRED');
-    profile = {...sourceSpec, ...options};
+    profile = {...sourceSpec, ...options, diskSlots:sourceSpec.diskSlots};
     if (ext === '.ova') {
       archiveBytes = sourceSpec.archiveBytes;
       diskFiles = sourceSpec.disks;
     } else {
       diskFiles = await Promise.all(sourceSpec.disks.map(locator => relativeMedia(file, locator)));
     }
+    if (ext === '.vmx' || ext === '.vbox') sourceState = await inspectMachineState(file,sourceSpec,diskFiles,ext === '.vmx' ? 'vmware' : 'virtualbox');
   }
   const format = formats.get(ext) ?? ext.slice(1);
   const engine = format === 'ios' ? 'dynamips' : format === 'iou' ? 'iou' : 'qemu';
   if (!formats.has(ext) && !sourceSpec) throw Error('APPLIANCE_IMPORT_FORMAT_UNSUPPORTED');
   return {file, format, engine, diskFiles, archiveBytes, name: options.name || sourceSpec?.name || basename(file, ext),
-    profile: profileFor(profile, engine), native: sourceSpec, requiresManaged: !!sourceSpec};
+    profile: profileFor(profile, engine), native: sourceSpec, requiresManaged: !!sourceSpec,
+    ...(sourceState ? {sourceState,descriptorDigest} : {})};
 }
 
 async function withReadCustody(paths, work) {
@@ -240,8 +388,8 @@ export async function resolveVariantMedia(plan, variant, selected, customVariant
     profile:{...variant.profile,imageSlots:variant.images},diskFiles:files};
 }
 
-async function diskInfo(path, executable, signal) {
-  const format = formats.get(extname(path).toLowerCase());
+async function diskInfo(path, executable, signal, {allowBacking = false, declaredFormat, verifiedVmdk = null} = {}) {
+  const format = declaredFormat ?? formats.get(extname(path).toLowerCase());
   if (!format) throw Error('APPLIANCE_DISK_FORMAT_UNKNOWN');
   const before = await stat(path);
   if(format==='ios'){
@@ -252,30 +400,144 @@ async function diskInfo(path, executable, signal) {
         throw Error('APPLIANCE_IOS_STANDALONE_ELF_REQUIRED');
     }finally{await source.close();}
   }
-  if (['iso','ios','iou'].includes(format)) return {format, bytes:before.size, virtual:before.size};
+  if (['iso','ios','iou','ios-startup'].includes(format)) return {format, bytes:before.size, virtual:before.size};
   const report = JSON.parse((await runTool(executable, ['info','--output=json','-f',format,path], {signal})).stdout);
   const specific = report['format-specific']?.data;
-  if (report['dirty-flag'] || report.encrypted || report['backing-filename'] ||
-      (format === 'vmdk' && (specific?.['parent-cid'] !== 4294967295 ||
+  const backing = report['backing-filename'];
+  if (report['dirty-flag'] || report.encrypted || specific?.['data-file'] ||
+      (backing && !(allowBacking && format === 'qcow2') && !verifiedVmdk) ||
+      (format === 'vmdk' && !verifiedVmdk && (specific?.['parent-cid'] !== 4294967295 ||
         specific?.extents?.some(extent => resolve(dirname(path), extent.filename) !== path)))) {
     throw Error('APPLIANCE_DISK_REQUIRES_COHERENT_STANDALONE_SOURCE');
   }
-  return {format, bytes: before.size, virtual: report['virtual-size']};
+  if (verifiedVmdk && (!specific?.extents?.length || specific.cid !== verifiedVmdk.cid ||
+      specific['parent-cid'] !== verifiedVmdk.parentCid ||
+      specific.extents.some(extent => !verifiedVmdk.extentPaths.includes(resolve(dirname(path),extent.filename))))) {
+    throw Error('APPLIANCE_VMDK_FORMAT_GRAPH_MISMATCH');
+  }
+  const virtual = report['virtual-size'];
+  if (!Number.isSafeInteger(virtual) || virtual < 0) throw Error('APPLIANCE_DISK_GEOMETRY_INVALID');
+  return {format, bytes: before.size, virtual,
+    ...(backing ? {backing,backingFormat:report['backing-filename-format']} : {})};
 }
 
-export async function stageIndependentQemuCopy({overlay,base,destination,virtual,signal}) {
+async function backingPath(scope, descriptor, locator) {
+  if (!/^[^:]+$/.test(locator) || isAbsolute(locator) || locator.includes('\0')) {
+    throw Error('APPLIANCE_DISK_CHAIN_BACKING_SELECTION_REQUIRED');
+  }
+  const candidate = resolve(dirname(descriptor),locator);
+  const rel = relative(scope,candidate);
+  if (rel==='..'||rel.startsWith('..'+sep)||isAbsolute(rel)) throw Error('APPLIANCE_DISK_CHAIN_BACKING_SELECTION_REQUIRED');
+  let actual;
+  try { actual=await sourceFile(candidate); }
+  catch (cause) {
+    if (cause.code==='ENOENT') throw Error('APPLIANCE_DISK_CHAIN_BACKING_MISSING:' + basename(candidate));
+    throw cause;
+  }
+  if (actual!==candidate) throw Error('APPLIANCE_DISK_CHAIN_BACKING_IDENTITY_CHANGED');
+  return actual;
+}
+
+async function readVmdkDescriptor(path) {
+  const handle=await open(path,'r');
+  let text;
+  try {
+    const header=Buffer.alloc(512);
+    const first=await handle.read(header,0,header.length,0);
+    const sparse=header.subarray(0,4).toString('ascii')==='KDMV';
+    const offset=sparse?Number(header.readBigUInt64LE(28))*512:0;
+    const limit=sparse?Number(header.readBigUInt64LE(36))*512:(await handle.stat()).size;
+    if(first.bytesRead<48||!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>1024**2||sparse&&!offset) {
+      throw Error('APPLIANCE_VMDK_DESCRIPTOR_UNSUPPORTED');
+    }
+    const bytes=Buffer.alloc(limit);
+    if((await handle.read(bytes,0,limit,offset)).bytesRead!==limit)throw Error('APPLIANCE_VMDK_DESCRIPTOR_TRUNCATED');
+    text=bytes.toString('utf8').split('\0',1)[0];
+  }finally{await handle.close();}
+  const cid=/^CID\s*=\s*([a-f0-9]{8})\s*$/im.exec(text)?.[1];
+  const parentCid=/^parentCID\s*=\s*([a-f0-9]{8})\s*$/im.exec(text)?.[1];
+  const parent=/^parentFileNameHint\s*=\s*"([^"\r\n]+)"\s*$/im.exec(text)?.[1];
+  if(!cid||!parentCid||(/^ffffffff$/i.test(parentCid)===Boolean(parent)))throw Error('APPLIANCE_VMDK_PARENT_DESCRIPTOR_INVALID');
+  const extents=[];
+  for(const line of text.split(/\r?\n/)){
+    if(!/^\s*(RW|RDONLY|NOACCESS)\s/i.test(line))continue;
+    const match=/^\s*(?:RW|RDONLY)\s+\d+\s+(SPARSE|FLAT)\s+"([^"\r\n]+)"(?:\s+\d+)?\s*$/i.exec(line);
+    if(!match)throw Error('APPLIANCE_VMDK_EXTENT_UNSUPPORTED');
+    extents.push(match[2]);
+  }
+  if(!extents.length||extents.length>512)throw Error('APPLIANCE_VMDK_EXTENT_COUNT_INVALID');
+  return {cid:parseInt(cid,16),parentCid:parseInt(parentCid,16),parent,extents};
+}
+
+async function observedDisk(path,info) {
+  const observed=await stat(path,{bigint:true});
+  return {path,...info,stamp:[observed.dev,observed.ino,observed.size,observed.mtimeNs,observed.ctimeNs].join(':')};
+}
+
+async function vmdkChain(source,executable,signal) {
+  const scope=dirname(source),chain=new Map(),descriptors=new Map();
+  let path=source,child;
+  while(path){
+    signal?.throwIfAborted();
+    if(descriptors.has(path)||descriptors.size>=32)throw Error('APPLIANCE_DISK_CHAIN_CYCLE_OR_DEPTH');
+    const descriptor=await readVmdkDescriptor(path);
+    if(child&&child.parentCid!==descriptor.cid)throw Error('APPLIANCE_VMDK_PARENT_CID_MISMATCH');
+    const extentPaths=await Promise.all(descriptor.extents.map(locator=>backingPath(scope,path,locator)));
+    const parent=descriptor.parent?await backingPath(scope,path,descriptor.parent):null;
+    descriptors.set(path,{...descriptor,extentPaths});
+    path=parent;
+    child=descriptor;
+  }
+  for (const [file,descriptor] of descriptors) {
+    const info=await diskInfo(file,executable,signal,{verifiedVmdk:descriptor});
+    chain.set(file,await observedDisk(file,info));
+    for(const extent of descriptor.extentPaths)if(!chain.has(extent)&&!descriptors.has(extent)){
+      chain.set(extent,await observedDisk(extent,{format:'vmdk-extent',bytes:(await stat(extent)).size}));
+    }
+  }
+  return [...chain.values()];
+}
+
+async function diskChain(source, executable, signal, allowBacking, sourceFormat) {
+  if (allowBacking&&extname(source).toLowerCase()==='.vmdk') return vmdkChain(source,executable,signal);
+  const chain = [];
+  const visited = new Set();
+  const scope = dirname(source);
+  let path = source, declaredFormat=sourceFormat;
+  while (path) {
+    signal?.throwIfAborted();
+    if (visited.has(path) || visited.size >= 32) throw Error('APPLIANCE_DISK_CHAIN_CYCLE_OR_DEPTH');
+    visited.add(path);
+    const info = await diskInfo(path, executable, signal, {allowBacking,declaredFormat});
+    chain.push(await observedDisk(path,info));
+    if (!info.backing) break;
+    declaredFormat = info.backingFormat;
+    if (!['qcow2','raw','vmdk','vdi','vpc','vhdx'].includes(declaredFormat)) {
+      throw Error('APPLIANCE_DISK_CHAIN_BACKING_SELECTION_REQUIRED');
+    }
+    path=await backingPath(scope,path,info.backing);
+  }
+  return chain;
+}
+
+export async function stageIndependentQemuCopy({overlay,base,destination,virtual,signal,snapshot=null}) {
   const executable=await tool('image');
   return withReadCustody([overlay,base],async()=>{
     const report=JSON.parse((await runTool(executable,['info','--output=json','-f','qcow2',overlay],{signal})).stdout);
     const backing=report['full-backing-filename']??report['backing-filename'];
     if(report['dirty-flag']||report.encrypted||report['virtual-size']!==virtual||
         !backing||await realpath(resolve(dirname(overlay),backing))!==base)throw Error('APPLIANCE_CLONE_BACKING_IDENTITY_CHANGED');
+    if(snapshot&&(!/^cep-[a-f0-9]{32}$/.test(snapshot)||!report.snapshots?.some(item=>item.name===snapshot))) {
+      throw Error('APPLIANCE_DISK_SNAPSHOT_SOURCE_MISMATCH');
+    }
     const [sourceSize,baseSize,capacity]=await Promise.all([stat(overlay),stat(base),statfs(dirname(destination),{bigint:true})]);
     if(capacity.bavail*capacity.bsize<BigInt(sourceSize.size+baseSize.size+16*1024*1024))throw Error('APPLIANCE_STORAGE_CAPACITY_INSUFFICIENT');
-    await runTool(executable,['convert','-f','qcow2','-O','qcow2',overlay,destination],{signal,timeout:3600000});
+    const selected=snapshot?['-l','snapshot.name='+snapshot]:[];
+    await runTool(executable,['convert','-f','qcow2','-O','qcow2',...selected,overlay,destination],{signal,timeout:3600000});
     const copied=await diskInfo(destination,executable,signal);
     if(copied.virtual!==virtual)throw Error('APPLIANCE_CONVERSION_READBACK_MISMATCH');
-    await runTool(executable,['compare','-f','qcow2','-F','qcow2',overlay,destination],{signal,timeout:3600000});
+    if(snapshot)await runTool(executable,['check','-f','qcow2',destination],{signal,timeout:3600000});
+    else await runTool(executable,['compare','-f','qcow2','-F','qcow2',overlay,destination],{signal,timeout:3600000});
     const handle=await open(destination,'r+');
     try{await handle.sync();}finally{await handle.close();}
     return {...copied,digest:await fingerprint(destination,signal)};
@@ -293,53 +555,119 @@ async function prepareImportStage(root,operationId) {
   const prior=exactClaim?await readFile(exactClaim,'utf8'):null;
   if(prior!==null){
     if(prior!==operationId||await realpath(claim)!==claim)throw Error('APPLIANCE_IMPORT_STAGE_OWNER_CHANGED');
-    await rm(stage,{recursive:true});await mkdir(stage);
-  }else if((await readdir(stage)).length)throw Error('APPLIANCE_IMPORT_STAGE_OWNER_REQUIRED');
-  await writeFile(claim,operationId,{flag:'wx'});
+  } else {
+    if ((await readdir(stage)).length) throw Error('APPLIANCE_IMPORT_STAGE_OWNER_REQUIRED');
+    await writeFile(claim,operationId,{flag:'wx'});
+  }
   return {stage,claim};
 }
 
-export async function stageImport(plan, {root, rootId, managed, signal,operationId=randomUUID()}) {
+async function removeStageFile(path) {
+  await unlink(path).catch(cause => { if (cause.code !== 'ENOENT') throw cause; });
+}
+
+async function importStageReceipt(stage, slot, identity, signal) {
+  const file = join(stage,'verified-' + slot + '.json');
+  const temporary = join(stage,'admitted-' + slot + '.' + identity.targetFormat);
+  const actual = await realpath(file).catch(cause => { if (cause.code === 'ENOENT') return null; throw cause; });
+  if (actual && actual !== file) throw Error('APPLIANCE_IMPORT_STAGE_PATH_CHANGED');
+  const saved = actual ? JSON.parse(await readFile(file,'utf8')) : null;
+  const staged = await realpath(temporary).catch(cause => { if (cause.code === 'ENOENT') return null; throw cause; });
+  if (staged && staged !== temporary) throw Error('APPLIANCE_IMPORT_STAGE_PATH_CHANGED');
+  const valid = saved && staged && JSON.stringify(saved.identity) === JSON.stringify(identity) &&
+    /^[a-f0-9]{64}$/.test(saved.digest) && await fingerprint(staged,signal) === saved.digest;
+  if (!valid) await Promise.all([removeStageFile(file),removeStageFile(temporary),removeStageFile(file + '.tmp')]);
+  return {temporary, file, digest:valid ? saved.digest : null};
+}
+
+export async function stageImport(plan, {root, rootId, managed, signal,operationId=randomUUID(),assetIdentity=id=>id}) {
   if (plan.project || plan.variants) throw Error('APPLIANCE_DISK_IMPORT_REQUIRED');
   if (plan.requiresManaged && !managed) throw Error('APPLIANCE_IMPORT_MANAGED_CONVERSION_REQUIRED');
   const imageTool = plan.engine === 'qemu' ? await tool('image') : null;
-  return withReadCustody([plan.file, ...(plan.archiveBytes ? [] : plan.diskFiles)], async () => {
+  if (plan.sourceState?.locks.length) throw Error('APPLIANCE_SOURCE_LOCK_OWNERSHIP_UNRESOLVED');
+  const formatAt=slot=>plan.format==='gns3-device'&&slot===1?'ios-startup':undefined;
+  const observed = plan.archiveBytes ? [] : await Promise.all(plan.diskFiles.map((source,slot) => diskChain(source, imageTool, signal, managed,formatAt(slot))));
+  if(plan.portableStandalone&&observed.some(chain=>chain.length!==1||chain[0].format!=='qcow2')){
+    throw Error('APPLIANCE_PORTABLE_LAB_STANDALONE_QCOW_REQUIRED');
+  }
+  return withReadCustody([plan.file, ...observed.flatMap(chain => chain.map(entry => entry.path))], async () => {
+    if(plan.descriptorDigest&&hash(await textDescriptor(plan.file))!==plan.descriptorDigest)throw Error('APPLIANCE_SOURCE_DESCRIPTOR_CHANGED');
+    if (plan.sourceState) {
+      if ((await inspectMachineState(plan.file,plan.native,plan.diskFiles,plan.sourceState.provider)).locks.length) {
+        throw Error('APPLIANCE_SOURCE_LOCK_OWNERSHIP_UNRESOLVED');
+      }
+    }
     let custody;
     try {
       if (managed) custody=await prepareImportStage(root,operationId);
       const stage=custody?.stage;
+      // A process crash can leave an incomplete archive extraction. The archive
+      // reader writes its declared members exclusively, so clear only those
+      // operation-owned extraction names before opening the source again.
+      if (plan.archiveBytes) await Promise.all(plan.diskFiles.map(file=>removeStageFile(join(stage,file))));
       const diskFiles = plan.archiveBytes ? (await xmlInspection(plan.file, stage, signal)).disks.map(file => join(stage, file)) : plan.diskFiles;
       const results = [];
+      const fingerprints = new Map();
       for (const [slot, source] of diskFiles.entries()) {
-        const info = await diskInfo(source, imageTool, signal);
-        const sourceDigest = await fingerprint(source, signal);
-        const targetFormat = managed && !['ios','iou','iso'].includes(info.format) ? 'qcow2' : info.format;
-        const id = hash(JSON.stringify([targetFormat, info.format, sourceDigest]));
+        const chain = await diskChain(source, imageTool, signal, managed && !plan.archiveBytes,formatAt(slot));
+        if (observed[slot] && JSON.stringify(observed[slot]) !== JSON.stringify(chain)) throw Error('APPLIANCE_DISK_CHAIN_CHANGED');
+        const [info] = chain;
+        const members = await Promise.all(chain.map(entry => {
+          if (!fingerprints.has(entry.path)) fingerprints.set(entry.path, fingerprint(entry.path, signal));
+          return fingerprints.get(entry.path);
+        }));
+        const sourceDigest = members.length === 1 ? members[0] : hash(JSON.stringify(members));
+        if(plan.expectedAssets&&plan.expectedAssets[slot]!==sourceDigest){
+          throw Error(plan.portableStandalone?'APPLIANCE_PORTABLE_LAB_DISK_CHANGED':'GNS3_NATIVE_DEVICE_DEPENDENCY_CHANGED');
+        }
+        const targetFormat = managed && !['ios','iou','iso','ios-startup'].includes(info.format) ? 'qcow2' : info.format;
+        const contentId = hash(JSON.stringify([targetFormat, info.format, sourceDigest]));
+        const id = assetIdentity(contentId,{rootId:managed?rootId:null,externalPath:managed?null:source,format:targetFormat});
         if (managed) {
-          const capacity = await statfs(stage);
-          if (capacity.bavail * capacity.bsize < info.bytes + 16 * 1024 * 1024) throw Error('APPLIANCE_STORAGE_CAPACITY_INSUFFICIENT');
           const locator = join('images', id, 'base.' + targetFormat);
           const target = join(root, locator);
-          let status;
+          const stageIdentity = {sourceDigest,targetFormat,virtual:info.virtual};
+          const prepared = await importStageReceipt(stage,slot,stageIdentity,signal);
+          let status, published = false;
           try { status = await stat(target); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+          if (status && await realpath(target) !== target) throw Error('APPLIANCE_ASSET_IDENTITY_CHANGED');
           if (!status) {
-            const temporary = join(stage, 'admitted-' + slot + '.' + targetFormat);
-            if (targetFormat === 'qcow2') {
-              await runTool(imageTool, ['convert','-f',info.format,'-O','qcow2',source,temporary], {signal, timeout:3600000});
-              if ((await diskInfo(temporary, imageTool, signal)).virtual !== info.virtual) throw Error('APPLIANCE_CONVERSION_READBACK_MISMATCH');
-            } else {
-              await (await import('node:fs/promises')).copyFile(source, temporary);
-              if (await fingerprint(temporary, signal) !== sourceDigest) throw Error('APPLIANCE_COPY_READBACK_MISMATCH');
+            if (!prepared.digest) {
+              const capacity = await statfs(stage);
+              if (capacity.bavail * capacity.bsize < chain.reduce((bytes,entry) => bytes + entry.bytes, 16 * 1024 * 1024)) {
+                throw Error('APPLIANCE_STORAGE_CAPACITY_INSUFFICIENT');
+              }
+              if (targetFormat === 'qcow2') {
+                await runTool(imageTool, ['convert','-f',info.format,'-O','qcow2',source,prepared.temporary], {signal,timeout:3600000});
+                if ((await diskInfo(prepared.temporary,imageTool,signal)).virtual !== info.virtual) throw Error('APPLIANCE_CONVERSION_READBACK_MISMATCH');
+                if (chain.length > 1) await runTool(imageTool,['compare','-f',info.format,'-F','qcow2',source,prepared.temporary],{signal,timeout:3600000});
+              } else {
+                await (await import('node:fs/promises')).copyFile(source,prepared.temporary);
+              }
+              const handle = await open(prepared.temporary,'r+');
+              try { await handle.sync(); } finally { await handle.close(); }
+              prepared.digest = await fingerprint(prepared.temporary,signal);
+              if (targetFormat !== 'qcow2' && prepared.digest !== sourceDigest) throw Error('APPLIANCE_COPY_READBACK_MISMATCH');
+              const receipt = await open(prepared.file + '.tmp','wx');
+              try { await receipt.writeFile(JSON.stringify({identity:stageIdentity,digest:prepared.digest})); await receipt.sync(); }
+              finally { await receipt.close(); }
+              await rename(prepared.file + '.tmp',prepared.file);
             }
-            const handle = await open(temporary, 'r+');
-            try { await handle.sync(); } finally { await handle.close(); }
+            signal.throwIfAborted();
             await mkdir(dirname(target), {recursive:true});
-            await rename(temporary, target);
+            if (await realpath(dirname(target)) !== dirname(target)) throw Error('APPLIANCE_ASSET_IDENTITY_CHANGED');
+            try { await link(prepared.temporary,target); published = true; }
+            catch (cause) { if (cause.code !== 'EEXIST') throw cause; }
             status = await stat(target);
           }
-          const digest = await fingerprint(target, signal);
+          if (!status.isFile() || await realpath(target) !== target) throw Error('APPLIANCE_ASSET_IDENTITY_CHANGED');
+          const digest = published ? prepared.digest : await fingerprint(target,signal);
+          if ((prepared.digest && prepared.digest !== digest) || (targetFormat !== 'qcow2' && digest !== sourceDigest)) {
+            throw Error('APPLIANCE_ASSET_CONTENT_CHANGED');
+          }
           results.push({id, format:targetFormat, bytes:status.size, virtual:info.virtual, rootId, locator,
-            source:{path:plan.file, sourceDigest, digest, modified:status.mtimeMs}});
+            source:{path:plan.file, sourceDigest, digest, modified:status.mtimeMs,
+              ...(chain.length > 1 ? {chain:chain.map((entry,index) => ({path:entry.path,format:entry.format,digest:members[index]}))} : {})}});
         } else {
           const status = await stat(source);
           results.push({...info, id, rootId:null, locator:source,
@@ -352,7 +680,7 @@ export async function stageImport(plan, {root, rootId, managed, signal,operation
         const {stage,claim}=custody;
         if(await realpath(stage)!==stage||await realpath(claim)!==claim||await readFile(claim,'utf8')!==operationId)
           throw Error('APPLIANCE_IMPORT_STAGE_OWNER_CHANGED');
-        await rm(stage,{recursive:true});
+        if (plan.archiveBytes || signal.reason?.code !== 'APPLIANCE_IMPORT_INTERRUPTED') await rm(stage,{recursive:true});
       }
     }
   });

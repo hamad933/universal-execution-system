@@ -66,6 +66,24 @@ function importedCableIntent(source                        ,bindings            
   });
 }
 
+function portableCableIntent(source                                  ,bindings                      ,profiles                             ) {
+  return (source?.links??[]).filter(link=>link.endpoints.every(endpoint=>Object.hasOwn(bindings,endpoint.nodeId))).map(link=>{
+    if(link.endpoints.some(endpoint=>!profiles.get(bindings[endpoint.nodeId])?.specification.ports?.find(port=>port.id===endpoint.portId))){
+      throw Error('APPLIANCE_PORTABLE_LAB_ENDPOINT_UNAVAILABLE');
+    }
+    return link;
+  });
+}
+
+export async function exportNativeLab(entry,name       ,operationId       ) {
+  const {runtime}=entry,source=runtime.sourceLatest;
+  const binding={surface:'labs',runSlot:entry.slot,runId:runtime.runId,definitionId:source.definitionId,
+    definitionRevision:source.definitionRevision,environmentDigest:source.environmentDigest};
+  const instances=await applianceInstanceList(runtime.runId);
+  const deviceRevisions=Object.fromEntries(instances.map(device=>[device.id,device.revision]));
+  return applianceAction                                                        ('export-lab',{binding,name,deviceRevisions},operationId);
+}
+
 export async function openNativeRunPicker({surface,workspace,domain,selected,slot,runs,open,invoker,environment=false}) {
   const node=selected(),targetId=node?.id;
   const versions=await applianceRequest                               ('catalog');
@@ -87,7 +105,7 @@ export async function openNativeRunPicker({surface,workspace,domain,selected,slo
             label.append(check,document.createTextNode((item.title||item.label||item.id)+' · '+(profile?.engine||T('الملف غير جاهز','Profile unavailable'))));
             field.append(label);
           }
-          if(surface==='labs'&&domain.definition?.gns3Source?.project.links.length){
+          if(surface==='labs'&&(domain.definition?.gns3Source?.project.links.length||domain.definition?.portableNative?.links.length)){
             const label=document.createElement('label'),include=document.createElement('input');
             include.type='checkbox';include.name='importedWires';include.checked=true;
             label.append(include,document.createTextNode(T('توصيل المنافذ المستوردة للأجهزة المحددة','Connect imported ports for selected devices')));
@@ -128,7 +146,10 @@ export async function openNativeRunPicker({surface,workspace,domain,selected,slo
             if(failed.length)throw Error(failed.join('\n'));
             if(selected()?.id!==targetId)throw Error('NODE_SELECTION_CHANGED');
             const base=await slot(node);
-            const nativeLinks=environment&&options.has('importedWires')?importedCableIntent(persisted.payload.definition?.gns3Source,bindings,groupProfiles):[];
+            const nativeLinks=environment&&options.has('importedWires')?[
+              ...importedCableIntent(persisted.payload.definition?.gns3Source,bindings,groupProfiles),
+              ...portableCableIntent(persisted.payload.definition?.portableNative,bindings,groupProfiles),
+            ]:[];
             const members=devices.map(device=>[device.id,bindings[device.id]]).sort(([a],[b])=>a<b?-1:a>b?1:0);
             const groupKey=JSON.stringify(nativeLinks.length?{members,nativeLinks}:members);
             const scopeDigest=environment?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(groupKey))),
@@ -170,15 +191,18 @@ export async function openNativeRunPicker({surface,workspace,domain,selected,slo
   return {ok:true,status:'NATIVE_RUN_PREPARATION_PICKER'};
 }
 
-export async function openNativeLabBatchPicker({domain,workspace,invoker,refresh}) {
-  const sourceId=domain.definition.id, version=domain.version;
+export async function openNativeApplianceBatchPicker({surface,domain,workspace,invoker,refresh}) {
+  const enterprise=surface==='enterprise';
+  const currentSource=()=>enterprise ? domain.enterpriseId : domain.definition.id;
+  const sourceId=currentSource(), version=domain.version;
   const {profiles}=await applianceRequest                               ('catalog');
   const available=profiles.filter(item=>item.availability==='COMPATIBILITY_PROBE_REQUIRED');
-  if(domain.definition.id!==sourceId||domain.version!==version)throw Error('LAB_SOURCE_CHANGED');
+  const sourceChanged=()=>currentSource()!==sourceId||domain.version!==version;
+  if(sourceChanged())throw Error('APPLIANCE_AUTHORING_SOURCE_CHANGED');
   workspace.picker(T('إضافة أجهزة','Add devices'),`<form data-appliance-batch>
     <label>${T('ملف الجهاز','Appliance profile')} <select name="profile" required></select></label>
     <label>${T('اسم جهاز في كل سطر','One device name per line')} <textarea name="names" required rows="4"></textarea></label>
-    <button class="btn" type="submit">${T('إضافة إلى المختبر','Add to Lab')}</button><output role="status"></output></form>`,{
+    <button class="btn" type="submit">${enterprise?T('إضافة إلى النموذج','Add to model'):T('إضافة إلى المختبر','Add to Lab')}</button><output role="status"></output></form>`,{
     invoker,onMount:root=>{
       const form                =root.querySelector('form');
       const select=form.elements.namedItem('profile')                     ;
@@ -191,14 +215,20 @@ export async function openNativeLabBatchPicker({domain,workspace,invoker,refresh
         const action=form.querySelector('button');
         action.disabled=true;
         try{
-          if(domain.definition.id!==sourceId||domain.version!==version)throw Error('LAB_SOURCE_CHANGED');
+          if(sourceChanged())throw Error('APPLIANCE_AUTHORING_SOURCE_CHANGED');
           const raw=new FormData(form), profile=available.find(row=>row.id===raw.get('profile'));
           const names=String(raw.get('names')??'').split(/\r?\n/).map(name=>name.trim()).filter(Boolean);
           if(!profile||!names.length||names.some(name=>name.length>100))throw Error('APPLIANCE_BATCH_SELECTION_INVALID');
-          const tasks=names.map(name=>({id:'device-'+crypto.randomUUID(),
-            title:name,runtimeRole:'device',nodeType:'device',deviceType:'network-device',
-            validation:'UNBOUND',expectedSignal:'',toolRefs:[],nativeApplianceProfileId:profile.id}));
-          domain.author({tasks:[...domain.definition.tasks,...tasks],expectedVersion:version});
+          const devices=names.map(name=>({id:'device-'+crypto.randomUUID(),name,runtimeRole:'device',
+            deviceType:'network-device',nativeApplianceProfileId:profile.id}));
+          if(enterprise){
+            const items=devices.map(({name,...device})=>({...device,label:name,type:'Network device',deviceClass:'network-device'}));
+            const receipt=domain.addObjects({items,expectedVersion:version,initializeDraft:true});
+            if(!receipt.ok)throw Error(receipt.code);
+          }else{
+            const tasks=devices.map(({name,...device})=>({...device,title:name,nodeType:'device',validation:'UNBOUND',expectedSignal:'',toolRefs:[]}));
+            domain.author({tasks:[...domain.definition.tasks,...tasks],expectedVersion:version});
+          }
           const saved=await domain.saveDraft();
           if(saved.persisted!==true||saved.readback!==true)throw Error('APPLIANCE_BATCH_SAVE_UNCONFIRMED');
           workspace.closeMenu();

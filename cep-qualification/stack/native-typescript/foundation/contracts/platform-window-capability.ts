@@ -87,7 +87,8 @@ function detachedContextHandoffIsValid(targetUrl,{noteId=null,runtimeSessionId=n
     if(noteId)return parsed.searchParams.get('detachedNoteId')===noteId&&Boolean(parsed.searchParams.get('detachedContextToken'));
     if(runtimeSessionId&&providerId)return parsed.searchParams.get('terminalSessionId')===runtimeSessionId&&
       parsed.searchParams.get('terminalProviderId')===providerId&&
-      (providerId!=='DockerExecRuntimeAdapter'||Boolean(parsed.searchParams.get('detachedContextToken')));
+      (!['DockerExecRuntimeAdapter','NativeApplianceRuntimeAdapter','NativeApplianceDisplayAdapter'].includes(providerId)||
+        Boolean(parsed.searchParams.get('detachedContextToken')));
   }catch{}
   return false;
 }

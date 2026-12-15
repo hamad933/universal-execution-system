@@ -13,6 +13,7 @@ import {RUNTIME_ADAPTER_CONTRACT} from '../foundation/operational.js';
 
 
 
+
 export function applianceEndpoint(route       )        {
   const query = new URLSearchParams(globalThis.location?.search || '');
   const requestedPort = Number(query.get('persistencePort'));
@@ -91,7 +92,7 @@ export class NativeApplianceDisplayAdapter {
 
   descriptor() {
     return {id:'NativeApplianceDisplayAdapter',contract:RUNTIME_ADAPTER_CONTRACT,label:'Device',
-      sessionOwner:'NativeApplianceProvider',capabilities:['runtime.framebuffer','runtime.display-input'],
+      sessionOwner:'NativeApplianceProvider',capabilities:['runtime.framebuffer','runtime.display-input','runtime.reattach'],
       runtimeTruth:'DEVICE',display:true,connected:this.connected};
   }
 

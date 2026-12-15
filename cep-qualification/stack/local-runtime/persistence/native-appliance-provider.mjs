@@ -1,16 +1,18 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {createReadStream} from 'node:fs';
-import {mkdir, readFile, readdir, realpath, rename, stat, statfs, unlink, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, statfs, unlink, writeFile} from 'node:fs/promises';
 import {dirname, extname, isAbsolute, join, resolve} from 'node:path';
 import {isIP} from 'node:net';
+import {freemem} from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
 import {EthernetFabric} from '../appliances/ethernet-fabric.mjs';
-import {inspectImport, readAssetLocation, resolveVariantMedia, stageImport, stageIndependentQemuCopy} from '../appliances/catalog-import.mjs';
-import {engineStatus,runTool,tool} from '../appliances/engine-tools.mjs';
+import {inspectImport, readAssetLocation, resolveVariantMedia, selectGns3Device, stageImport, stageIndependentQemuCopy} from '../appliances/catalog-import.mjs';
+import {engineStatus,ovmfFirmware,runTool,tool} from '../appliances/engine-tools.mjs';
 import {dynamipsStartupPath,frameOf,startEngine} from '../appliances/native-engine.mjs';
 import {openDockerFabric} from '../appliances/docker-fabric.mjs';
+import {portableDiskName,portableLabSchema,portableQemuProfile,readPortableLab} from '../appliances/portable-native-lab.mjs';
 import {canonicalJson} from './sqlite-persistence-provider.mjs';
-import {inspectLocalDockerImage,provisionLocalDockerTarget,stopLocalDockerTarget} from '../terminal/docker-terminal-target.mjs';
+import {inspectLocalDockerImage,observeProvisionedDockerTarget,provisionLocalDockerTarget,stopLocalDockerTarget} from '../terminal/docker-terminal-target.mjs';
 
 const digest = value => createHash('sha256').update(canonicalJson(value)).digest('hex');
 const now = () => new Date().toISOString();
@@ -24,7 +26,10 @@ async function artifactDigest(path) {
   return hash.digest('hex');
 }
 const actionSet = new Set(['import','vpcs-profile','docker-profile','create','start','stop','pause','resume','restart','reconcile',
-  'connect','disconnect','capture-start','capture-stop','capture-cancel','snapshot','restore-snapshot','clone-disk','export-disk','stage-startup-config','run-lifecycle']);
+  'connect','disconnect','capture-start','capture-stop','capture-cancel','snapshot','restore-snapshot','clone-disk','clone-snapshot','export-disk',
+  'export-lab','import-lab','stage-startup-config','run-lifecycle']);
+const retryableImportFailures = new Set(['APPLIANCE_STORAGE_CAPACITY_INSUFFICIENT',
+  'APPLIANCE_SOURCE_NOT_AVAILABLE_READ_ONLY','APPLIANCE_SOURCE_LOCK_OWNERSHIP_UNRESOLVED']);
 const qcodes = new Set([
   'esc','1','2','3','4','5','6','7','8','9','0','minus','equal','backspace','tab',
   ...'abcdefghijklmnopqrstuvwxyz','bracket_left','bracket_right','backslash','ret','caps_lock','semicolon',
@@ -34,6 +39,7 @@ const qcodes = new Set([
 
 export class NativeApplianceProvider {
   active = new Map();
+  pendingMemoryBytes = 0;
   operations = new Map();
   lifecycle = new Map();
   fabric = new EthernetFabric();
@@ -112,6 +118,7 @@ export class NativeApplianceProvider {
             const found = engines.find(item => item.name === name);
             if (!found?.installed) throw error(found?.reason || 'APPLIANCE_ENGINE_MISSING:' + name);
           }
+          if(engine==='qemu'&&specification.firmware==='uefi')await ovmfFirmware();
           const {root,rootId} = await this.storage();
           await Promise.all(assets.map(asset => readAssetLocation(asset,root,rootId)));
         }
@@ -162,15 +169,27 @@ export class NativeApplianceProvider {
   projectLink(id) {
     const link = this.connection.prepare('SELECT * FROM native_appliance_links WHERE id=?').get(id);
     if (!link) return this.fabric.removeLink(id);
-    const endpoints = this.connection.prepare('SELECT * FROM native_appliance_link_ports WHERE link_id=? ORDER BY instance_id,port_id').all(id)
-      .map(row => ({id:row.instance_id + '/' + row.port_id, vlanMode:row.vlan_mode, vlan:row.vlan}));
-    this.fabric.setLink({...link,endpoints});
+    const endpoints = this.connection.prepare(`SELECT p.*,a.specification_json FROM native_appliance_link_ports p
+      JOIN native_appliance_instances i ON i.id=p.instance_id JOIN native_appliance_profiles a ON a.id=i.profile_id
+      WHERE p.link_id=? ORDER BY p.instance_id,p.port_id`).all(id).map(row=>{
+      const medium=parse(row.specification_json).ports.find(port=>port.id===row.port_id)?.medium??'ethernet';
+      return {id:row.instance_id + '/' + row.port_id,vlanMode:row.vlan_mode,vlan:row.vlan,medium};
+    });
+    this.fabric.setLink({...link,endpoints,medium:endpoints[0]?.medium});
   }
 
   links(runId) {
     if (!validId(runId)) throw error('APPLIANCE_RUN_ID_REQUIRED');
     return this.connection.prepare('SELECT * FROM native_appliance_links WHERE run_id=? ORDER BY id').all(runId)
       .map(link => ({...this.fabric.descriptor(link.id), revision:link.revision, runId}));
+  }
+
+  snapshots(runId,instanceId) {
+    if(!validId(runId)||!validId(instanceId)||this.instance(instanceId).run_id!==runId)throw error('APPLIANCE_DISK_COPY_RUN_MISMATCH',409);
+    return this.connection.prepare(`SELECT id,changed_at,result_json FROM native_appliance_operations
+      WHERE kind='snapshot' AND state='COMMITTED' AND json_extract(result_json,'$.instance.id')=?
+      ORDER BY changed_at DESC`).all(instanceId).map(row=>({operationId:row.id,createdAt:row.changed_at,
+      id:parse(row.result_json).snapshot.id}));
   }
 
   async preview(input) {
@@ -188,6 +207,7 @@ export class NativeApplianceProvider {
       }
       return {folder:root,plans};
     }
+    if(typeof input?.path==='string'&&/\.cep-lab\.json$/i.test(input.path))return readPortableLab(input.path);
     return inspectImport(input.path,input.options);
   }
 
@@ -214,14 +234,24 @@ export class NativeApplianceProvider {
     return {id,revision,engine:plan.engine,assetIds:assets.map(asset => asset.id)};
   }
 
+  assetIdentity(contentId,{rootId,externalPath,format}) {
+    const locator=rootId?join('images',contentId,'base.'+format):externalPath;
+    const previous=this.connection.prepare('SELECT root_id,locator FROM native_appliance_assets WHERE id=?').get(contentId);
+    if(!previous||previous.root_id===rootId&&previous.locator===locator)return contentId;
+    // Keep installed references and managed copies of the same bytes independently attributable.
+    return digest([contentId,'custody',rootId,externalPath]);
+  }
+
   async import(input, signal) {
     let plan = await inspectImport(input.path,input.options,signal);
+    if (input.descriptorDigest && input.descriptorDigest !== plan.descriptorDigest) throw error('APPLIANCE_SOURCE_DESCRIPTOR_CHANGED',409);
     if (plan.variants && input.variant !== undefined) {
       const variant = plan.variants.find(item => item.name === input.variant);
       if (!variant) throw error('APPLIANCE_TEMPLATE_VARIANT_REQUIRED');
       plan = await resolveVariantMedia(plan,variant,input.media,input.customVariant,signal);
     }
-    if (plan.project) throw error('APPLIANCE_GNS3_PROJECT_REQUIRES_LABS_DOMAIN_COMMIT');
+    if (plan.project && !input.sourceNodeId) throw error('APPLIANCE_GNS3_PROJECT_REQUIRES_LABS_DOMAIN_COMMIT');
+    if (plan.project)plan=await selectGns3Device(plan,input,signal);
     if (plan.variants) {
       return this.connection.transaction(() => ({profiles:plan.variants.map(variant => this.keepProfile({
         ...plan, profile:{...variant.profile, imageSlots:variant.images}, variant:variant.name,
@@ -229,13 +259,14 @@ export class NativeApplianceProvider {
     }
     const managed = input.managed !== false;
     const storage = managed ? await this.storage() : {};
-    const assets = await stageImport(plan,{...storage,managed,signal,operationId:input.operationId});
+    const assets = await stageImport(plan,{...storage,managed,signal,operationId:input.operationId,
+      assetIdentity:(id,custody)=>this.assetIdentity(id,custody)});
     signal.throwIfAborted();
     return this.connection.transaction(() => ({profiles:[this.keepProfile(plan,assets)]}));
   }
 
-  operation(kind, input) {
-    if (this.stopping) throw error('APPLIANCE_RUNTIME_SHUTTING_DOWN',503);
+  operation(kind, input, {admittedRunStop=false}={}) {
+    if (this.stopping&&!admittedRunStop) throw error('APPLIANCE_RUNTIME_SHUTTING_DOWN',503);
     if (!actionSet.has(kind) || !validId(input.operationId)) throw error('APPLIANCE_OPERATION_ID_OR_ACTION_INVALID');
     const requestDigest = digest([kind,input]);
     const id = input.operationId;
@@ -249,8 +280,16 @@ export class NativeApplianceProvider {
     if (prior) {
       if (prior.request_digest !== requestDigest) throw error('APPLIANCE_OPERATION_ID_COLLISION',409);
       if (prior.state === 'COMMITTED') return {...parse(prior.result_json), idempotentReplay:true};
-      if (prior.state === 'FAILED') throw error(parse(prior.result_json).code);
-      if(prior.kind==='import'&&['PENDING','UNCERTAIN'].includes(prior.state))recovering=true;
+      if (prior.state === 'FAILED') {
+        const failure=parse(prior.result_json).code;
+        recovering=prior.kind==='import'&&retryableImportFailures.has(failure);
+        if(!recovering)throw error(failure);
+      }
+      if(['import','clone-snapshot','export-lab','import-lab'].includes(prior.kind)&&['PENDING','UNCERTAIN'].includes(prior.state))recovering=true;
+      if(prior.kind==='reconcile'&&['PENDING','UNCERTAIN'].includes(prior.state)){
+        const row=this.instance(input.instanceId), runtime=parse(row.runtime_json);
+        recovering=row.run_id===input.runId&&row.revision===input.expectedRevision&&runtime?.engine==='docker'&&runtime.epoch===input.epoch;
+      }
       if (prior.kind==='run-lifecycle'&&prior.state==='UNCERTAIN'){
         const current=this.readRun(input.binding);
         const instances=this.devices(current.runId);
@@ -258,6 +297,13 @@ export class NativeApplianceProvider {
           instances.length===current.devices.length&&instances.every(instance=>['STOPPED','RUNNING','PAUSED'].includes(instance.state));
       }
       if(!recovering)throw error('APPLIANCE_OPERATION_RECONCILIATION_REQUIRED',409);
+    }
+    if(kind==='capture-stop'){
+      const stopping=[...this.operations.values()].find(entry=>entry.runId===input.runId&&entry.captureLink===input.linkId);
+      if(stopping){
+        if(admittedRunStop)return stopping.promise;
+        throw error('APPLIANCE_CAPTURE_STOP_IN_PROGRESS',409);
+      }
     }
     if(recovering)this.recordOperation(id,'PENDING',null);
     else this.connection.prepare("INSERT INTO native_appliance_operations(id,request_digest,kind,state,changed_at) VALUES(?,?,?,'PENDING',?)")
@@ -274,7 +320,8 @@ export class NativeApplianceProvider {
         ...(e.instances?{instances:e.instances}:{}),...(e.recoverySnapshot?{recoverySnapshot:e.recoverySnapshot}:{})});
       throw e;
     }).finally(() => this.operations.delete(id));
-    this.operations.set(id,{digest:requestDigest,kind,controller,promise});
+    this.operations.set(id,{digest:requestDigest,kind,controller,promise,
+      ...(kind==='capture-stop'?{captureLink:input.linkId,runId:input.runId}:{})});
     return promise;
   }
 
@@ -298,6 +345,12 @@ export class NativeApplianceProvider {
           return this.import(input,signal);
         });
         this.importQueue = job.catch(() => {});
+        return job;
+      }
+      case 'export-lab': return this.exportPortableLab(input,signal);
+      case 'import-lab': {
+        const job=this.importQueue.then(()=>this.importPortableLab(input,signal));
+        this.importQueue=job.catch(()=>{});
         return job;
       }
       case 'vpcs-profile':
@@ -375,6 +428,17 @@ export class NativeApplianceProvider {
     }));
     const instances=settled.map((result,index)=>result.status==='fulfilled'?result.value.instance:
       {...this.describe(this.instance(devices[index].id)),code:result.reason.code||result.reason.message});
+    if(action==='stop'&&settled.every(result=>result.status==='fulfilled')){
+      await Promise.allSettled([...this.operations.values()].filter(entry=>entry.captureLink&&entry.runId===run.runId).map(entry=>entry.promise));
+      const activeCaptures=this.links(run.runId).filter(link=>link.capture);
+      try{
+        await Promise.all(activeCaptures.map(link=>this.operation('capture-stop',{
+          operationId:'run-capture-'+digest([invocationId,link.id]),runId:run.runId,linkId:link.id,expectedRevision:link.revision,
+        },{admittedRunStop:true})));
+      }catch(failure){
+        throw Object.assign(error('NATIVE_RUN_CAPTURE_FINALIZATION_UNRECONCILED',409),{uncertain:true,instances,cause:failure});
+      }
+    }
     const readback=this.readRun(binding);
     if(readback.run.pending?.invocationId!==invocationId)throw Object.assign(error('NATIVE_RUN_CHANGED_DURING_PROVIDER_OPERATION',409),{uncertain:true});
     if(settled.some(result=>result.status==='rejected')){
@@ -415,6 +479,7 @@ export class NativeApplianceProvider {
     if (!validId(input.instanceId) || !Number.isSafeInteger(input.expectedRevision)) throw error('APPLIANCE_INSTANCE_CAS_REQUIRED');
     if (this.lifecycle.has(input.instanceId)) throw error('APPLIANCE_INSTANCE_OPERATION_IN_PROGRESS',409);
     const row = this.instance(input.instanceId);
+    if(action==='reconcile'&&row.run_id!==input.runId)throw error('APPLIANCE_RECOVERY_RUN_MISMATCH',409);
     if (row.revision !== input.expectedRevision) throw error('APPLIANCE_INSTANCE_REVISION_CONFLICT',409);
     const promise = this.applyLifecycle(action,row,input).finally(() => this.lifecycle.delete(row.id));
     this.lifecycle.set(row.id,promise);
@@ -426,14 +491,50 @@ export class NativeApplianceProvider {
       .run(state,runtime ? canonicalJson(runtime) : null,row.id);
   }
 
+  async reconcileDocker(row,previous,operationId) {
+    const profile=this.profile(row.profile_id), authored=parse(row.binding_json);
+    if(profile.specification.dockerImage?.relayImageId)throw error('APPLIANCE_DOCKER_RELAY_REATTACH_UNAVAILABLE',409);
+    const {target,running}=await observeProvisionedDockerTarget(previous.container,'cep-device-'+row.id,authored);
+    if(!running){
+      return this.connection.transaction(()=>{
+        this.update(row,'STOPPED',null);
+        const result={instance:this.describe(this.instance(row.id)),observed:'RECORDED_DOCKER_CONTAINER_STOPPED'};
+        this.recordOperation(operationId,'COMMITTED',{ok:true,operationId,...result});
+        return result;
+      });
+    }
+    this.assertRun(authored,row.profile_id);
+    const session=await this.terminal.openContainer(target,authored);
+    try{
+      const current=this.terminal.session(session.id);
+      if(!current||current.state==='completed'||current.state==='unavailable')throw error('APPLIANCE_ENGINE_EXIT_BEFORE_ATTACH');
+      const live={session,container:target,ports:[],binding:{instanceId:row.id,runId:row.run_id,epoch:previous.epoch},
+        displayQueue:Promise.resolve(),heldKeys:new Set(),heldButtons:new Set()};
+      this.active.set(row.id,live);
+      return this.connection.transaction(()=>{
+        this.update(row,'RUNNING',{...previous,container:target,sessionId:current.id,processId:current.processId,
+          reattachment:{previousSessionId:previous.sessionId,attachedAt:now()}});
+        const result={instance:this.describe(this.instance(row.id)),observed:'RECORDED_DOCKER_CONTAINER_REATTACHED'};
+        this.recordOperation(operationId,'COMMITTED',{ok:true,operationId,...result});
+        return result;
+      });
+    }catch(failure){
+      this.active.delete(row.id);
+      await this.terminal.close(session.id).catch(()=>{});
+      throw failure;
+    }
+  }
+
   async applyLifecycle(action,row,input) {
     const live = this.active.get(row.id);
     if (action === 'snapshot' || action === 'restore-snapshot') return this.diskSnapshot(action,row,input);
-    if (action === 'clone-disk' || action === 'export-disk') return this.diskCopy(action,row,input);
+    if (action === 'clone-disk' || action === 'clone-snapshot' || action === 'export-disk') return this.diskCopy(action,row,input);
     if (action === 'stage-startup-config') return this.stageStartupConfig(row,input);
     if (action === 'reconcile' && !live) {
       const previous = parse(row.runtime_json);
-      if (!previous || previous.epoch !== input.epoch || !Number.isSafeInteger(previous.processId) ||
+      if(!previous||previous.epoch!==input.epoch)throw error('APPLIANCE_INSTANCE_EPOCH_MISMATCH',409);
+      if(previous.engine==='docker')return this.reconcileDocker(row,previous,input.operationId);
+      if (!Number.isSafeInteger(previous.processId) ||
           previous.processId <= 0) throw error('APPLIANCE_RECOVERY_PROCESS_IDENTITY_UNAVAILABLE',409);
       try { process.kill(previous.processId,0); }
       catch (e) {
@@ -510,9 +611,26 @@ export class NativeApplianceProvider {
     if(row.state!=='STOPPED'||this.active.has(row.id))throw error('APPLIANCE_DISK_COPY_REQUIRES_STOPPED_INSTANCE',409);
     const profile=this.profile(row.profile_id),assets=this.assets(profile.id),base=assets[0];
     if(profile.engine!=='qemu'||assets.length!==1||base.format==='iso')throw error('APPLIANCE_DISK_COPY_SINGLE_QEMU_DISK_REQUIRED');
-    const clone=action==='clone-disk';
+    const clone=action!=='export-disk';
     if(clone&&!validName(input.name))throw error('APPLIANCE_INSTANCE_NAME_INVALID');
+    const snapshot=action==='clone-snapshot'?this.snapshots(input.runId,row.id).find(item=>item.operationId===input.snapshotOperationId):null;
+    if(action==='clone-snapshot'&&!snapshot)throw error('APPLIANCE_DISK_SNAPSHOT_SOURCE_MISMATCH',409);
     const {root,rootId}=await this.storage(), basePath=await readAssetLocation(base,root,rootId);
+    const cloneSource='qemu:clone:'+row.id+':'+input.operationId;
+    if(snapshot){
+      const existing=this.connection.prepare('SELECT * FROM native_appliance_profiles WHERE source_key=?').get(cloneSource);
+      if(existing){
+        const [asset]=this.assets(existing.id),specification=parse(existing.specification_json),provenance=specification.descriptor;
+        if(!asset||provenance?.kind!=='LINKED_IMMUTABLE_CHECKPOINT'||provenance.snapshotId!==snapshot.id) {
+          throw error('APPLIANCE_DISK_SNAPSHOT_SOURCE_MISMATCH',409);
+        }
+        const path=await readAssetLocation(asset,root,rootId),digest=parse(asset.source_json).digest;
+        if(await artifactDigest(path)!==digest)throw error('APPLIANCE_CLONE_ASSET_CONTENT_MISMATCH',409);
+        const {kind,...identity}=provenance;
+        return {profile:{id:existing.id,revision:existing.revision,engine:existing.engine,assetIds:[asset.id]},
+          clone:{...identity,assetId:asset.id,digest,scope:kind},recovered:true};
+      }
+    }
     const overlay=join(root,'instances',row.id,'drive-0.qcow2');
     const exactOverlay=await realpath(overlay).catch(cause=>{
       if(cause.code==='ENOENT')throw error('APPLIANCE_DISK_COPY_NOT_BOOTED',409);throw cause;
@@ -521,15 +639,17 @@ export class NativeApplianceProvider {
     const staging=join(root,'staging');await mkdir(staging,{recursive:true});
     const temporary=join(staging,'disk-copy-'+randomUUID()+'.qcow2');
     try{
-      const copy=await stageIndependentQemuCopy({overlay,base:basePath,destination:temporary,virtual:base.virtual_length});
-      const provenance={runId:row.run_id,instanceId:row.id,revision:row.revision,baseAssetId:base.id};
+      const copy=await stageIndependentQemuCopy({overlay,base:basePath,destination:temporary,virtual:base.virtual_length,snapshot:snapshot?.id});
+      const provenance={runId:row.run_id,instanceId:row.id,revision:row.revision,baseAssetId:base.id,
+        ...(snapshot?{snapshotOperationId:snapshot.operationId,snapshotId:snapshot.id}:{})};
       if(!clone){
         const target=join(root,'exports',randomUUID()+'.qcow2');await mkdir(dirname(target),{recursive:true});
         await rename(temporary,target);
         return {disk:{...copy,...provenance,path:target,scope:'STANDALONE_DISK_ONLY'}};
       }
-      const id=digest(['qcow2','qcow2',copy.digest]), locator=join('images',id,'base.qcow2'), target=join(root,locator);
       const publish=this.importQueue.then(async()=>{
+        const id=this.assetIdentity(digest(['qcow2','qcow2',copy.digest]),{rootId,externalPath:null,format:'qcow2'});
+        const locator=join('images',id,'base.qcow2'), target=join(root,locator);
         const existing=await stat(target).catch(cause=>{if(cause.code!=='ENOENT')throw cause;return null;});
         if(existing){
           if(!existing.isFile()||await realpath(target)!==target||await artifactDigest(target)!==copy.digest)throw error('APPLIANCE_CLONE_ASSET_CONTENT_MISMATCH',409);
@@ -538,16 +658,129 @@ export class NativeApplianceProvider {
         }
         const stored=existing??await stat(target);
         const {name,source,descriptor,variant,...specification}=profile.specification;
-        return this.connection.transaction(()=>this.keepProfile({engine:'qemu',name:input.name.trim(),
-          sourceKey:'qemu:clone:'+row.id+':'+input.operationId,revision:row.revision,profile:specification,
-          native:{kind:'FULL_DISK_CLONE',...provenance}},[{...copy,id,rootId,locator,
+        const result=this.connection.transaction(()=>this.keepProfile({engine:'qemu',name:input.name.trim(),
+          sourceKey:cloneSource,revision:row.revision,profile:specification,
+          native:{kind:snapshot?'LINKED_IMMUTABLE_CHECKPOINT':'FULL_DISK_CLONE',...provenance}},[{...copy,id,rootId,locator,
             source:{...provenance,sourceDigest:copy.digest,digest:copy.digest,modified:stored.mtimeMs}}]));
+        return {profile:result,id};
       });
       this.importQueue=publish.catch(()=>{});
-      return {profile:await publish,clone:{...provenance,assetId:id,digest:copy.digest,scope:'FULL_DISK_ONLY'}};
+      const {profile:cloned,id}=await publish;
+      return {profile:cloned,clone:{...provenance,assetId:id,digest:copy.digest,
+        scope:snapshot?'LINKED_IMMUTABLE_CHECKPOINT':'FULL_DISK_ONLY'}};
     }finally{
       await unlink(temporary).catch(cause=>{if(cause.code!=='ENOENT')throw cause;});
     }
+  }
+
+  exportPortableLab(input,signal) {
+    const run=this.readRun(input.binding);
+    if(input.binding.surface!=='labs'||run.sourceLatest.mode!=='NATIVE_DEVICE'||run.run.lifecycle!=='STOPPED'||run.run.pending){
+      throw error('APPLIANCE_PORTABLE_LAB_STOPPED_NATIVE_RUN_REQUIRED',409);
+    }
+    const devices=this.devices(run.runId);
+    if(!devices.length||devices.length!==run.devices.length||devices.some(device=>device.state!=='STOPPED'||
+        device.engine!=='qemu'||this.lifecycle.has(device.id)||device.revision!==input.deviceRevisions?.[device.id])){
+      throw error('APPLIANCE_PORTABLE_LAB_STOPPED_QEMU_DEVICES_REQUIRED',409);
+    }
+    const job=Promise.resolve().then(()=>this.writePortableLab(run,devices,input,signal)).finally(()=>{
+      for(const device of devices)this.lifecycle.delete(device.id);
+    });
+    for(const device of devices)this.lifecycle.set(device.id,job);
+    return job;
+  }
+
+  portableLabLinks(runId,devices) {
+    const byId=new Map(devices.map(device=>[device.id,device.nodeId]));
+    return this.links(runId).map(link=>{
+      if(link.kind!=='cable'||link.medium!=='ethernet'||link.ports.length!==2||
+          link.ports.some(port=>port.vlanMode!=='transparent'))throw error('APPLIANCE_PORTABLE_LAB_ETHERNET_CABLE_REQUIRED');
+      const endpoints=link.ports.map(port=>{
+        const separator=port.id.indexOf('/'),nodeId=byId.get(port.id.slice(0,separator));
+        if(!nodeId)throw error('APPLIANCE_PORTABLE_LAB_ENDPOINT_UNAVAILABLE');
+        return {nodeId,portId:port.id.slice(separator+1)};
+      });
+      return {sourceLinkId:link.id,endpoints};
+    });
+  }
+
+  async writePortableLab(run,devices,input,signal) {
+    const {root,rootId}=await this.storage();
+    const exports=join(root,'exports');
+    await mkdir(exports,{recursive:true});
+    if(await realpath(exports)!==exports)throw error('APPLIANCE_PORTABLE_LAB_PATH_CHANGED');
+    const directory=join(exports,'lab-'+digest(input.operationId)), name='manifest.cep-lab.json';
+    const file=join(directory,name),source={runId:run.runId,definitionId:run.sourceLatest.definitionId,
+      definitionRevision:run.sourceLatest.definitionRevision,definitionDigest:run.sourceLatest.definitionDigest};
+    const recovered=await stat(directory).catch(cause=>{if(cause.code!=='ENOENT')throw cause;return null;});
+    if(recovered){
+      const result=await readPortableLab(file);
+      if(canonicalJson(result.bundle.source)!==canonicalJson(source))throw error('APPLIANCE_PORTABLE_LAB_EXPORT_IDENTITY_CHANGED');
+      for(const disk of result.bundle.devices.flatMap(device=>device.disks)){
+        if(await artifactDigest(join(directory,disk.file))!==disk.digest)throw error('APPLIANCE_PORTABLE_LAB_DISK_CHANGED');
+      }
+      return {file,manifestDigest:result.manifestDigest,source,deviceCount:result.bundle.devices.length,recovered:true};
+    }
+    const links=this.portableLabLinks(run.runId,devices),staging=await mkdtemp(join(exports,'.lab-'));
+    let published=false;
+    try{
+      const entries=[];
+      for(const [deviceIndex,device] of devices.entries()){
+        signal.throwIfAborted();
+        const profile=this.profile(device.profileId),assets=this.assets(device.profileId),disks=[];
+        if(profile.specification.firmware==='uefi')throw error('APPLIANCE_PORTABLE_LAB_FIRMWARE_STATE_UNAVAILABLE');
+        if(!assets.length||assets.length>8||assets.some(asset=>asset.format==='iso')){
+          throw error('APPLIANCE_PORTABLE_LAB_WRITABLE_DISKS_REQUIRED');
+        }
+        const specification=portableQemuProfile(profile.specification,assets.length);
+        for(const asset of assets){
+          const base=await readAssetLocation(asset,root,rootId);
+          const overlay=join(root,'instances',device.id,'drive-'+asset.slot+'.qcow2');
+          if(await realpath(overlay)!==overlay)throw error('APPLIANCE_PORTABLE_LAB_OVERLAY_CHANGED');
+          const file=portableDiskName(deviceIndex,asset.slot);
+          const copy=await stageIndependentQemuCopy({base,overlay,destination:join(staging,file),virtual:asset.virtual_length,signal});
+          disks.push({file,digest:copy.digest,bytes:copy.bytes,virtual:copy.virtual});
+        }
+        entries.push({id:device.nodeId,name:device.name,sourceProfileId:profile.id,sourceProfileRevision:profile.revision,specification,disks});
+      }
+      if(canonicalJson(this.portableLabLinks(run.runId,devices))!==canonicalJson(links))throw error('APPLIANCE_PORTABLE_LAB_TOPOLOGY_CHANGED',409);
+      const title=validName(input.name)?input.name.trim():source.definitionId;
+      const stagedFile=join(staging,name);
+      await writeFile(stagedFile,canonicalJson({schema:portableLabSchema,source,title,devices:entries,links}),{flag:'wx',flush:true});
+      const ready=await readPortableLab(stagedFile);
+      await rename(staging,directory);
+      published=true;
+      return {file,manifestDigest:ready.manifestDigest,source,deviceCount:entries.length};
+    }finally{
+      if(!published){
+        if(await realpath(staging)!==staging)throw error('APPLIANCE_PORTABLE_LAB_PATH_CHANGED');
+        await rm(staging,{recursive:true});
+      }
+    }
+  }
+
+  async importPortableLab(input,signal) {
+    const reviewed=await readPortableLab(input.path);
+    if(reviewed.manifestDigest!==input.manifestDigest)throw error('APPLIANCE_PORTABLE_LAB_REVISION_CHANGED',409);
+    const {root,rootId}=await this.storage(),records=[];
+    for(const disk of reviewed.bundle.devices.flatMap(device=>device.disks)){
+      signal.throwIfAborted();
+      if(await artifactDigest(join(dirname(reviewed.file),disk.file))!==disk.digest)throw error('APPLIANCE_PORTABLE_LAB_DISK_CHANGED');
+    }
+    for(const [index,device] of reviewed.bundle.devices.entries()){
+      const plan={file:reviewed.file,descriptorDigest:reviewed.manifestDigest,engine:'qemu',format:'cep-native-lab',
+        portableStandalone:true,requiresManaged:true,name:device.name,sourceKey:'cep-native-lab:'+digest([input.operationId,device.id]),
+        revision:reviewed.manifestDigest,profile:device.specification,native:{kind:portableLabSchema,source:reviewed.bundle.source,nodeId:device.id},
+        diskFiles:device.disks.map(disk=>join(dirname(reviewed.file),disk.file)),expectedAssets:device.disks.map(disk=>disk.digest)};
+      const assets=await stageImport(plan,{root,rootId,managed:true,signal,operationId:digest([input.operationId,index]),
+        assetIdentity:(id,custody)=>this.assetIdentity(id,custody)});
+      if(assets.some((asset,slot)=>asset.virtual!==device.disks[slot].virtual))throw error('APPLIANCE_PORTABLE_LAB_VIRTUAL_DISK_CHANGED');
+      records.push({plan,assets,device});
+    }
+    signal.throwIfAborted();
+    const devices=this.connection.transaction(()=>records.map(({plan,assets,device})=>({id:device.id,name:device.name,
+      profileId:this.keepProfile(plan,assets).id,sourceProfileId:device.sourceProfileId,sourceProfileRevision:device.sourceProfileRevision})));
+    return {title:reviewed.bundle.title,source:reviewed.bundle.source,manifestDigest:reviewed.manifestDigest,devices,links:reviewed.bundle.links};
   }
 
   async stageStartupConfig(row,input) {
@@ -585,8 +818,13 @@ export class NativeApplianceProvider {
     const assets = await Promise.all(this.assets(profile.id).map(async asset => ({
       format:asset.format,path:await readAssetLocation(asset,root,rootId),
     })));
+    const reservation = ['qemu','dynamips'].includes(profile.engine) ? profile.specification.memMiB * 1024 ** 2 : 0;
+    if (reservation && reservation + this.pendingMemoryBytes > freemem() - 256 * 1024 ** 2) {
+      throw error('APPLIANCE_HOST_MEMORY_UNAVAILABLE');
+    }
     const epoch = randomUUID();
     this.update(row,'STARTING',{epoch});
+    this.pendingMemoryBytes += reservation;
     let live;
     try {
       if (profile.engine === 'docker') {
@@ -624,13 +862,17 @@ export class NativeApplianceProvider {
       if (!current || ['unavailable','completed'].includes(current.state)) throw error('APPLIANCE_ENGINE_EXIT_BEFORE_ATTACH');
       this.update(row,'RUNNING',{epoch,sessionId:current.id,processId:current.processId,
         executable:live.toolPath ?? null,startedAt:current.createdAt,engine:profile.engine,qmp:live.features ?? null,
-        ...(live.container ? {container:live.container} : {}),...(live.startup?{startup:live.startup}:{})});
+        ...(live.container ? {container:live.container} : {}),...(live.startup?{startup:live.startup}:{}),
+        ...(live.firmware?{firmware:live.firmware}:{}),
+        ...(live.consoleEndpoint ? {consoleEndpoint:live.consoleEndpoint} : {})});
       return {instance:this.describe(this.instance(row.id))};
     } catch (e) {
       if (live) await this.stop(row,live);
       else if (!e.uncertain) this.update(row,'STOPPED',null);
       else if(Number.isSafeInteger(e.processId))this.update(row,'UNRECONCILED',{epoch,engine:profile.engine,processId:e.processId});
       throw e;
+    } finally {
+      this.pendingMemoryBytes -= reservation;
     }
   }
 
@@ -679,7 +921,7 @@ export class NativeApplianceProvider {
         !Array.isArray(endpoints) || endpoints.length < 2 || (kind === 'cable' && endpoints.length !== 2)) {
       throw error('APPLIANCE_LINK_INTENT_INVALID');
     }
-    const unique = new Set();
+    const unique = new Set(),media = new Set();
     this.connection.transaction(() => {
       const current = this.connection.prepare('SELECT * FROM native_appliance_links WHERE id=?').get(linkId);
       if (current && (current.run_id !== runId || current.revision !== input.expectedRevision || this.fabric.descriptor(linkId)?.capture)) {
@@ -688,7 +930,9 @@ export class NativeApplianceProvider {
       for (const endpoint of endpoints) {
         const row = this.instance(endpoint.instanceId);
         const spec = this.profile(row.profile_id).specification;
-        if (row.run_id !== runId || !spec.ports.some(port => port.id === endpoint.portId)) throw error('APPLIANCE_LINK_WRONG_PORT_OR_RUN');
+        const port=spec.ports.find(port=>port.id===endpoint.portId);
+        if (row.run_id !== runId || !port) throw error('APPLIANCE_LINK_WRONG_PORT_OR_RUN');
+        media.add(port.medium??'ethernet');
         const key = row.id + '/' + endpoint.portId;
         const mode = endpoint.vlanMode ?? 'transparent';
         if (unique.has(key) || !['transparent','access','trunk'].includes(mode) ||
@@ -701,6 +945,7 @@ export class NativeApplianceProvider {
         if (occupied && occupied.link_id !== linkId) throw error('APPLIANCE_PORT_ALREADY_CONNECTED',409);
         unique.add(key);
       }
+      if(media.size!==1||media.has('serial')&&kind!=='cable')throw error('APPLIANCE_LINK_MEDIA_MISMATCH');
       if (current) {
         this.connection.prepare('DELETE FROM native_appliance_link_ports WHERE link_id=?').run(linkId);
         this.connection.prepare('UPDATE native_appliance_links SET kind=?,revision=revision+1 WHERE id=?').run(kind,linkId);
@@ -800,7 +1045,10 @@ export class NativeApplianceProvider {
 
   async frame(input) {
     const live = this.channel(input,{display:true});
-    live.frame ??= frameOf(live,null).finally(() => { live.frame = null; });
+    live.frame ??= frameOf(live,live.lastFrame?.revision).then(frame => {
+      if (!frame.unchanged) live.lastFrame = frame;
+      return live.lastFrame;
+    }).finally(() => { live.frame = null; });
     const frame = await live.frame;
     this.channel(input,{display:true});
     return input.previous === frame.revision ? {width:frame.width,height:frame.height,revision:frame.revision,unchanged:true} : frame;
@@ -830,10 +1078,10 @@ export class NativeApplianceProvider {
       }
       let events;
       if (input.kind === 'key' && qcodes.has(input.key) && typeof input.down === 'boolean') {
-        if (input.down) live.heldKeys.add(input.key); else live.heldKeys.delete(input.key);
+        if (input.down) live.heldKeys.add(input.key);
         events = [{type:'key',data:{down:input.down,key:{type:'qcode',data:input.key}}}];
       } else if (input.kind === 'button' && ['left','middle','right','wheel-up','wheel-down'].includes(input.button) && typeof input.down === 'boolean') {
-        if (input.down) live.heldButtons.add(input.button); else live.heldButtons.delete(input.button);
+        if (input.down) live.heldButtons.add(input.button);
         events = [{type:'btn',data:{button:input.button,down:input.down}}];
       } else if (input.kind === 'position' && [input.x,input.y].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 32767)) {
         events = [{type:'abs',data:{axis:'x',value:input.x}},{type:'abs',data:{axis:'y',value:input.y}}];
@@ -841,6 +1089,10 @@ export class NativeApplianceProvider {
         throw error('APPLIANCE_DISPLAY_EVENT_INVALID');
       }
       await live.qmp.call('input-send-event',{events});
+      if (input.down === false) {
+        if (input.kind === 'key') live.heldKeys.delete(input.key);
+        if (input.kind === 'button') live.heldButtons.delete(input.button);
+      }
       return {accepted:true};
     });
   }
@@ -866,10 +1118,16 @@ export class NativeApplianceProvider {
     for (const operation of this.operations.values()) if (operation.kind === 'import') operation.controller.abort(error('APPLIANCE_IMPORT_INTERRUPTED',503));
   }
 
-  async shutdown() {
+  async shutdown({restart=false}={}) {
     this.beginShutdown();
     await Promise.allSettled([...this.operations.values()].map(operation => operation.promise));
-    const failures = await Promise.allSettled([...this.active].map(([id,live]) => this.stop(this.instance(id),live)));
+    const failures = await Promise.allSettled([...this.active].map(async ([id,live])=>{
+      const row=this.instance(id);
+      if(!restart||!live.container||live.relay||row.state!=='RUNNING')return this.stop(row,live);
+      const {cleanup}=await this.terminal.close(live.session.id);
+      if(!cleanup.exited)throw error('APPLIANCE_DOCKER_CHANNEL_DETACH_UNCERTAIN',409);
+      this.clearLive(id,live);
+    }));
     await this.fabric.shutdown();
     if (failures.some(result => result.status === 'rejected')) throw error('APPLIANCE_SHUTDOWN_INCOMPLETE');
   }

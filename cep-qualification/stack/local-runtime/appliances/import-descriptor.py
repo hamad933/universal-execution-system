@@ -23,19 +23,28 @@ def xml_tree(data):
 
 def virtualbox(root):
     machine = root.find("./Machine")
-    if machine is None or machine.get("stateFile") or machine.get("currentSnapshot"):
-        raise ValueError("VBOX_ACTIVE_SAVED_OR_SNAPSHOT_STATE_REQUIRES_RECONCILIATION")
+    if machine is None:
+        raise ValueError("VBOX_MACHINE_DESCRIPTOR_REQUIRED")
+    if machine.get("currentSnapshot"):
+        raise ValueError("VBOX_SNAPSHOT_DISK_GRAPH_REQUIRES_RECONCILIATION")
     media = {el.get("uuid"): el for el in machine.findall("./MediaRegistry/HardDisks/HardDisk")}
     disks = []
-    for controller in machine.findall(".//StorageControllers/StorageController"):
-        for attached in controller.findall("./AttachedDevice[@type='HardDisk']/Image"):
-            disk = media.get(attached.get("uuid"))
+    slots = []
+    controllers = machine.findall("./Hardware/StorageControllers/StorageController")
+    controllers = controllers or machine.findall("./StorageControllers/StorageController")
+    for controller in controllers:
+        for attached in controller.findall("./AttachedDevice[@type='HardDisk']"):
+            image = attached.find("./Image")
+            disk = media.get(image.get("uuid")) if image is not None else None
             if disk is None or not disk.get("location"):
                 raise ValueError("VBOX_ATTACHED_MEDIA_UNRESOLVED")
             disks.append(disk.get("location"))
+            slots.append({"slot": f"{controller.get('name', '')}:{attached.get('port', '0')}:{attached.get('device', '0')}",
+                          "locator": disk.get("location"), "mediumId": image.get("uuid")})
     interfaces = machine.findall("./Hardware/Network/Adapter[@enabled='true']")
     firmware = machine.find("./Hardware/Firmware")
-    return {"name": machine.get("name"), "disks": disks, "nicCount": len(interfaces),
+    return {"name": machine.get("name"), "disks": disks, "diskSlots": slots, "nicCount": len(interfaces),
+            "savedStateReference": machine.get("stateFile"),
             "firmware": firmware.get("type", "BIOS") if firmware is not None else "BIOS",
             "memMiB": int(machine.find("./Hardware/Memory").get("RAMSize")),
             "cpus": int(machine.find("./Hardware/CPU").get("count", "1"))}

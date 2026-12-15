@@ -116,23 +116,43 @@ export async function startLocalDockerTarget(candidate){
   return target;
 }
 
+const provisionLabel='com.cep.terminal.provision-intent';
+function provisionIntent(daemonId,imageId,name,{runSlot,runId,deviceId}){
+  return createHash('sha256').update(JSON.stringify([daemonId,imageId,name,runSlot,runId,deviceId])).digest('hex');
+}
+
+export async function observeProvisionedDockerTarget(expected,name,authoredContext){
+  if(!idPattern.test(expected?.containerId||'')||!namePattern.test(name||'')||
+      !shells.has(expected.shell)||typeof expected.startedAt!=='string')throw Error('CONTAINER_RECOVERY_IDENTITY_REQUIRED');
+  const daemon=await describeLocalDocker();
+  const owner=await daemonRequest('/containers/'+encodeURIComponent(expected.containerId)+'/json');
+  const intent=provisionIntent(daemon.daemonId,expected.imageId,name,authoredContext);
+  const target={...daemon,containerId:owner.Id,imageId:owner.Image,name:owner.Name,user:owner.Config?.User??'',
+    startedAt:owner.State?.StartedAt,shell:expected.shell};
+  assertSameDockerTarget(expected,target);
+  if(owner.Name!=='/'+name||owner.HostConfig?.NetworkMode!=='none'||owner.Config?.Labels?.[provisionLabel]!==intent){
+    throw Error('CONTAINER_RECOVERY_CUSTODY_CHANGED');
+  }
+  if(owner.State?.Paused||owner.State?.Restarting)throw Error('CONTAINER_RECOVERY_STATE_UNAVAILABLE');
+  return {target,running:owner.State?.Running===true};
+}
+
 export async function provisionLocalDockerTarget({imageId,daemonId,name}={},authoredContext={}){
   if(!imagePattern.test(imageId||'')||!namePattern.test(name||''))throw Error('CONTAINER_LOCAL_IMAGE_AND_NAME_REQUIRED');
   const daemon=await describeLocalDocker();
   const image=await daemonRequest('/images/'+encodeURIComponent(imageId)+'/json');
   if(daemon.daemonId!==daemonId||image?.Id!==imageId||image?.Os!=='linux')throw Error('CONTAINER_LOCAL_IMAGE_CHANGED');
-  const ownershipLabel='com.cep.terminal.provision-intent';
-  const intent=createHash('sha256').update(JSON.stringify([daemonId,imageId,name,authoredContext.runSlot,authoredContext.runId,authoredContext.deviceId])).digest('hex');
+  const intent=provisionIntent(daemonId,imageId,name,authoredContext);
   let created;
   try{
     created=await daemonRequest('/containers/create?name='+encodeURIComponent(name),'POST',{
-      Image:imageId,Labels:{[ownershipLabel]:intent},Entrypoint:['/bin/sh','-c'],Cmd:['while :; do sleep 3600; done'],
+      Image:imageId,Labels:{[provisionLabel]:intent},Entrypoint:['/bin/sh','-c'],Cmd:['while :; do sleep 3600; done'],
       HostConfig:{NetworkMode:'none'}
     });
   }catch(error){
     const existing=await daemonRequest('/containers/'+encodeURIComponent(name)+'/json').catch(()=>null);
     if(!existing)throw error;
-    if(existing.Name!=='/'+name||existing.Image!==imageId||existing.Config?.Labels?.[ownershipLabel]!==intent){
+    if(existing.Name!=='/'+name||existing.Image!==imageId||existing.Config?.Labels?.[provisionLabel]!==intent){
       throw Object.assign(Error('CONTAINER_PROVISION_NAME_IN_USE'),{status:409});
     }
     created=existing;
@@ -165,7 +185,7 @@ export async function launchLocalDockerTap({target,imageId,name,script,address})
   const exact=await resolveDockerTarget(target,{probeShell:false});
   assertSameDockerTarget(target,exact);
   const owner=await daemonRequest('/containers/'+exact.containerId+'/json');
-  if(owner.HostConfig?.NetworkMode!=='none'||!owner.Config?.Labels?.['com.cep.terminal.provision-intent']){
+  if(owner.HostConfig?.NetworkMode!=='none'||!owner.Config?.Labels?.[provisionLabel]){
     throw Error('CONTAINER_TAP_REQUIRES_OWNED_ISOLATED_NAMESPACE');
   }
   await inspectLocalDockerImage(imageId);

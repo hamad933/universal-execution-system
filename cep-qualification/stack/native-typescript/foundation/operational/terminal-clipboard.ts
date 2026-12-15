@@ -35,10 +35,12 @@ export function terminalLineAnsi(term,line,start=0,end=term.cols,foregroundAt?:(
 
 const terminalInputPalettes={
  sim:{command:'1;96',keyword:'1;94',argument:'36',operator:'95',string:'92',variable:'93',option:'94',number:'96',path:'32',comment:'90',property:'93'},
+ ios:{command:'1;96',keyword:'1;94',argument:'37',operator:'95',string:'92',variable:'93',option:'94',number:'93',path:'36',comment:'90',property:'92'},
  container:{command:'1;92',keyword:'1;95',argument:'37',operator:'95',string:'93',variable:'96',option:'94',number:'95',path:'36',comment:'90',property:'92'}
 };
 const shellKeywords=new Set('if then elif else fi for while until do done case esac in function time select !'.split(' '));
 const simSubjects=new Set('interface interfaces device route routes address gateway dns vlan service services configuration status network port hostname link'.split(' '));
+const iosKeywords=new Set('configure terminal no enable disable show interface interfaces hostname ip address route access-list vlan description end exit copy running-config startup-config'.split(' '));
 type InputPalette=keyof typeof terminalInputPalettes;
 
 function *inputColorRuns(value:string,mode:InputPalette){
@@ -48,7 +50,7 @@ function *inputColorRuns(value:string,mode:InputPalette){
    const token=match[0],operator=/^[|&;<>()]+$/.test(token);
    const comment=mode==='container'&&token.startsWith('#');
    const assignment=mode==='container'&&/^[A-Za-z_]\w*=/.test(token);
-   const keyword=(mode==='container'?shellKeywords:simSubjects).has(token.toLowerCase());
+   const keyword=(mode==='container'?shellKeywords:mode==='ios'?iosKeywords:simSubjects).has(token.toLowerCase());
    const variable=mode==='container'&&/^(?:\$|[A-Za-z_]\w*=)/.test(token);
    const number=/^(?:\d[\d.:]*(?:\/\d+)?|(?:[\da-f]{0,4}:){2,}[\da-f:]+)$/i.test(token);
    const path=redirect||/[\\/~*?]/.test(token);
@@ -63,9 +65,9 @@ function *inputColorRuns(value:string,mode:InputPalette){
  }
 }
 
-export function shellInputForeground(value:string){
+export function shellInputForeground(value:string,mode:'container'|'ios'='container'){
  const colors=new Map<number,string>();
- for(const {start,end,foreground} of inputColorRuns(value,'container')){
+ for(const {start,end,foreground} of inputColorRuns(value,mode)){
    for(let offset=start;offset<end;offset++)colors.set(offset,foreground);
  }
  return colors;

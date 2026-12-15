@@ -33,6 +33,16 @@ export function applianceSessionActions(owner,resolvedSource:(id:string)=>any,pr
     const tab = owner.attachProviderSession(provider,session.id,{
       classification:'REAL_RUNTIME_PROVIDER',evidenceRole:view === 'display' ? 'device-display' : 'device-console',
     });
+    if(view==='display'&&!useContainer){
+      for(const previous of owner.tabsSnapshot()){
+        if(previous.providerId!==tab.providerId||previous.presentationId===tab.presentationId)continue;
+        const old=display.session(previous.runtimeSessionId)?.deviceBinding;
+        if(old?.runId!==instance.runId||old.instanceId!==instance.id||old.epoch===instance.runtime?.epoch)continue;
+        owner.terminalGroups.replacePresentation(previous.presentationId,tab.presentationId);
+        owner.closeTab(previous.presentationId);
+        display.sessions.delete(previous.runtimeSessionId);
+      }
+    }
     if (before && owner.tab(before)) owner.selectTab(before);
     return {tab,session};
   };
@@ -147,6 +157,9 @@ export function openApplianceCatalog(workspace,invoker) {
     <button type="button" class="btn" data-appliance-commit hidden>${T('استيراد','Import')}</button>
     <button type="button" class="btn" data-appliance-vpcs>${T('تسجيل VPCS','Register VPCS')}</button>
     <label><input name="managed" type="checkbox" checked> ${T('تخزين مُدار','Managed storage')}</label>
+    <label data-appliance-firmware hidden>${T('برنامج الإقلاع','Firmware')} <select name="firmware">
+      <option value="">${T('من المصدر','From source')}</option><option value="bios">BIOS</option><option value="uefi">UEFI</option>
+    </select></label>
     <div data-appliance-variant></div>
     <details data-appliance-engines><summary>${T('محركات التشغيل المحلية','Local engines')}</summary><ul></ul></details>
     <details class="cep-appliance-docker"><summary>${T('صورة Docker محلية','Local Docker image')}</summary>
@@ -158,16 +171,21 @@ export function openApplianceCatalog(workspace,invoker) {
     invoker,onMount:root => {
       const form:HTMLFormElement = root.querySelector('[data-appliance-catalog]');
       const path = form.elements.namedItem('path') as HTMLInputElement;
+      const firmware = form.elements.namedItem('firmware') as HTMLSelectElement;
+      const firmwareLabel = form.querySelector<HTMLElement>('[data-appliance-firmware]');
       const commit:HTMLButtonElement = form.querySelector('[data-appliance-commit]');
       const output = form.querySelector('output');
       const list = form.querySelector('[data-appliance-profiles]');
       const variants = form.querySelector('[data-appliance-variant]');
       const engineDetails:HTMLDetailsElement=form.querySelector('[data-appliance-engines]');
       let previewPath:string|null = null;
+      let descriptorDigest:string|undefined;
       let projectPreview:any = null;
+      let portablePreview:any = null;
       let selectedVariant = '';
       const imageSlots = new Map<string,HTMLInputElement>();
       const projectProfiles = new Map<string,HTMLSelectElement>();
+      const importOperations = new Map<string,string>();
       const renderVariants = (preview:any) => {
         variants.replaceChildren();
         imageSlots.clear();
@@ -193,7 +211,9 @@ export function openApplianceCatalog(workspace,invoker) {
         variants.append(select,slots);
       };
       const renderProject=async(preview:any,requested:string)=>{
-        const {profiles}=await applianceRequest<{profiles:ApplianceProfile[]}>('catalog');
+        const [{profiles},{compatibleGns3Profile}]=await Promise.all([
+          applianceRequest<{profiles:ApplianceProfile[]}>('catalog'),import('../../adapters/native-gns3-lab.js'),
+        ]);
         if(requested!==path.value||!form.isConnected)return;
         const mode=document.createElement('select'),target=document.createElement('input'),targetLabel=document.createElement('label');
         mode.name='projectMode';mode.setAttribute('aria-label',T('طريقة استيراد المختبر','Lab import mode'));
@@ -205,13 +225,47 @@ export function openApplianceCatalog(workspace,invoker) {
         mode.onchange=()=>{targetLabel.hidden=mode.value!=='update';target.required=!targetLabel.hidden;};
         variants.append(mode,targetLabel);
         for(const node of preview.project.nodes){
-          const options=profiles.filter(profile=>profile.engine===node.engine&&profile.availability==='COMPATIBILITY_PROBE_REQUIRED');
-          if(!options.length)continue;
+          const options=profiles.filter(profile=>compatibleGns3Profile(preview.project,node,profile,preview.revision));
+          for (const dependency of node.dependencies ?? []) {
+            const detail = document.createElement('small');
+            detail.dir='auto';
+            detail.textContent = [node.name,dependency.locator,dependency.state==='AVAILABLE' ?
+              T('متوفر','Available') : T('يلزم تحديد المصدر','Source selection required')].join(' · ');
+            variants.append(detail);
+          }
+          const canPrepare=node.engine==='dynamips'&&node.technical?.platform==='c7200'&&
+            ['startup','media'].every(kind=>node.dependencies?.some(item=>item.kind===kind&&item.state==='AVAILABLE'&&item.digest));
+          if(!options.length&&!canPrepare){
+            const status=document.createElement('small');
+            status.textContent=(node.name||node.sourceNodeId)+' · '+T('لا يوجد ملف تشغيل متوافق مع المنافذ والأجهزة المحددة',
+              'No profile matches the source hardware and ports');
+            variants.append(status);continue;
+          }
           const field=document.createElement('select'),label=document.createElement('label');
           field.append(new Option(T('بلا ملف تشغيل','Unresolved appliance profile'),''));
           for(const profile of options)field.append(new Option(profile.specification.name+' · '+(profile.specification.variant||profile.engine),profile.id));
           label.append(document.createTextNode(node.name||node.sourceNodeId),field);variants.append(label);
           projectProfiles.set(node.sourceNodeId,field);
+          if(canPrepare){
+            const prepare=document.createElement('button');
+            prepare.type='button';prepare.className='btn';prepare.dataset.prepareGns3Device=node.sourceNodeId;
+            prepare.textContent=T('تجهيز جهاز من ملفات المشروع','Prepare device from project files')+' · '+node.name;
+            const operationId=crypto.randomUUID();
+            prepare.onclick=async()=>{
+              prepare.disabled=true;
+              try{
+                const {profiles:created}=await applianceAction<{profiles:{id:string}[]}>('import',
+                  {path:requested,sourceNodeId:node.sourceNodeId,projectRevision:preview.revision},operationId);
+                if(requested!==path.value||!field.isConnected)return;
+                if(!field.querySelector(`[value="${CSS.escape(created[0].id)}"]`))field.append(new Option(node.name+' · c7200',created[0].id));
+                field.value=created[0].id;
+                output.textContent=T('ملف الجهاز جاهز لإضافته إلى المختبر','Device profile ready to attach to the Lab');
+                await show();
+              }catch(error){report(error);}
+              finally{prepare.disabled=false;}
+            };
+            variants.append(prepare);
+          }
         }
       };
       const show = async () => {
@@ -238,23 +292,35 @@ export function openApplianceCatalog(workspace,invoker) {
           }));
         } catch(error){report(error);}
       };
-      path.oninput = () => { previewPath = null; projectPreview = null; commit.hidden = true; renderVariants({}); };
+      const invalidatePreview=()=>{previewPath=null;descriptorDigest=undefined;projectPreview=null;portablePreview=null;commit.hidden=true;renderVariants({});};
+      path.oninput=()=>{firmware.value='';firmwareLabel.hidden=true;invalidatePreview();};
+      firmware.onchange=()=>{invalidatePreview();form.requestSubmit();};
       form.onsubmit = async event => {
         event.preventDefault();
         const requested = path.value;
+        const requestedFirmware=firmware.value;
         commit.hidden = true;
         try {
-          const {preview} = await applianceRequest<{preview:any}>('preview',{path:requested});
-          if (requested !== path.value || !form.isConnected) return;
+          const {preview}=await applianceRequest<{preview:any}>('preview',{path:requested,...(requestedFirmware?{options:{firmware:requestedFirmware}}:{})});
+          if(requested!==path.value||requestedFirmware!==firmware.value||!form.isConnected)return;
           previewPath = requested;
+          descriptorDigest = preview.descriptorDigest;
           projectPreview = preview.project ? preview : null;
+          portablePreview = preview.format==='cep-native-lab' ? preview : null;
           renderVariants(preview);
           if(preview.project)await renderProject(preview,requested);
-          if(requested!==path.value||!form.isConnected)return;
+          if(requested!==path.value||requestedFirmware!==firmware.value||!form.isConnected)return;
+          firmwareLabel.hidden=preview.engine!=='qemu'||Boolean(preview.variants);
           (form.elements.namedItem('managed') as HTMLInputElement).disabled=preview.requiresManaged===true;
-          output.textContent = preview.project ? preview.project.name + ' · ' + preview.project.nodes.length + ' nodes' :
+          output.textContent = portablePreview ? preview.bundle.title+' · '+preview.bundle.devices.map(device=>device.name).join(' · ') :
+            preview.project ? preview.project.name + ' · ' + preview.project.nodes.length + ' nodes' :
             [preview.name,preview.engine,preview.profile?.memMiB && preview.profile.memMiB + ' MiB'].filter(Boolean).join(' · ');
-          commit.hidden = false;
+          const state = preview.sourceState;
+          const locked = state?.route === 'RESOLVE_SELECTED_SOURCE_LOCK';
+          if (locked) output.textContent = T('قفل على المصدر المحدد يتطلب التحقق من مالكه','The selected source has a lock whose owner needs to be resolved') + ' · ' + state.locks.join(', ');
+          else if (state?.reference) output.textContent = T('استيراد نسخة مستقلة من الأقراص · تبقى الجلسة المحفوظة في المصدر',
+            'Import an independent disk copy · Saved session stays with the source') + ' · ' + state.reference;
+          commit.hidden = locked;
         } catch (error) { report(error); }
       };
       commit.onclick = async () => {
@@ -263,22 +329,38 @@ export function openApplianceCatalog(workspace,invoker) {
         commit.disabled = true;
         try {
           output.textContent = T('جارٍ الاستيراد…','Importing…');
-          if (projectPreview) {
+          if (portablePreview||projectPreview) {
+            let imported:{id:string};
+            if(portablePreview){
+              const manifestDigest=portablePreview.manifestDigest;
+              const intent={path:chosen,manifestDigest},key=JSON.stringify(intent);
+              const operationId=importOperations.get(key)||crypto.randomUUID();
+              importOperations.set(key,operationId);
+              const {commitPortableNativeLab}=await import('../../adapters/portable-native-lab.js');
+              const receipt=await applianceAction<import('../../adapters/portable-native-lab.js').PortableNativeLabImport>('import-lab',intent,operationId);
+              imported=await commitPortableNativeLab(receipt,operationId);
+            }else{
             const {preview} = await applianceRequest<{preview:any}>('preview',{path:chosen});
             if (preview.revision !== projectPreview.revision) throw Error('GNS3_PROJECT_CHANGED_REVIEW_AGAIN');
             const {commitGns3Lab} = await import('../../adapters/native-gns3-lab.js');
             const mode=(form.elements.namedItem('projectMode') as HTMLSelectElement).value as 'reuse'|'copy'|'update';
             const targetId=(form.elements.namedItem('projectTarget') as HTMLInputElement).value.trim();
             const profiles=Object.fromEntries([...projectProfiles].filter(([,choice])=>choice.value).map(([id,choice])=>[id,choice.value]));
-            const imported = await commitGns3Lab(preview,{mode,targetId,profiles});
+            imported = await commitGns3Lab(preview,{mode,targetId,profiles});
+            }
             const link = document.createElement('a');
             link.href = '?surface=labs&labStateId=' + encodeURIComponent(imported.id);
             link.textContent = T('فتح المختبر المستورد','Open imported Lab');
             output.replaceChildren(link);
           } else {
             const managedField=form.elements.namedItem('managed') as HTMLInputElement;
-            await applianceAction('import',{path:chosen,managed:managedField.disabled||managedField.checked,
-              ...(selectedVariant?{variant:selectedVariant,media:Object.fromEntries([...imageSlots].map(([slot,field])=>[slot,field.value]))}:{})});
+            const intent={path:chosen,managed:managedField.disabled||managedField.checked,
+              ...(firmwareLabel.hidden||!firmware.value?{}:{options:{firmware:firmware.value}}),
+              ...(descriptorDigest ? {descriptorDigest} : {}),
+              ...(selectedVariant?{variant:selectedVariant,media:Object.fromEntries([...imageSlots].map(([slot,field])=>[slot,field.value]))}:{})};
+            const key=JSON.stringify(intent), operationId=importOperations.get(key)||crypto.randomUUID();
+            importOperations.set(key,operationId);
+            await applianceAction('import',intent,operationId);
             output.textContent = T('اكتمل الاستيراد','Import complete');
             await show();
           }
@@ -384,6 +466,28 @@ export async function openApplianceDisks(workspace,invoker,runId:string,instance
           output.replaceChildren(download);
         });
         panel.insertBefore(row,output);
+        const checkpointQuery=new URLSearchParams({runId,instanceId:device.id});
+        void applianceRequest<{snapshots:{id:string;operationId:string;createdAt:string}[]}>('snapshots?'+checkpointQuery)
+          .then(({snapshots})=>{
+            if(!row.isConnected||!snapshots.length)return;
+            const select=document.createElement('select'),checkpointLabel=document.createElement('label');
+            checkpointLabel.textContent=T('نقطة حفظ القرص','Disk checkpoint');
+            select.append(new Option(T('اختر نقطة حفظ','Choose checkpoint'),''));
+            for(const snapshot of snapshots)select.append(new Option(snapshot.createdAt+' · '+snapshot.id,snapshot.operationId));
+            checkpointLabel.append(select);row.append(checkpointLabel);
+            const operations=new Map<string,string>();
+            add(T('نسخة مرتبطة بنقطة الحفظ','Create linked checkpoint clone'),async()=>{
+              if(!select.value)throw Error('APPLIANCE_DISK_SNAPSHOT_REQUIRED');
+              const intent=JSON.stringify([select.value,name.value.trim()]);
+              const operationId=operations.get(intent)||crypto.randomUUID();
+              operations.set(intent,operationId);
+              const receipt=await applianceAction<{profile:{id:string}}>('clone-snapshot',
+                {...command,name:name.value.trim(),snapshotOperationId:select.value},operationId);
+              output.textContent=T('أُنشئ ملف الجهاز','Appliance profile created')+' · '+receipt.profile.id;
+            });
+          }).catch(error=>{
+            if(row.isConnected&&error.status!==404)output.textContent=String(error.message||error);
+          });
       }
     },
   });

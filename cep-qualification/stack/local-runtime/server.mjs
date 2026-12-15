@@ -48,7 +48,7 @@ console.error('CEP_STARTUP_DOMAINS_READY',new Date().toISOString());
 const structures=new StructureOrganizationProvider(provider,notes);
 const rqRead=new ResearchQualityReadService(provider.connection);
 const platformSidecar=new WindowsPlatformSidecar();
-const detachContexts=new Map(),DETACH_CONTEXT_TTL_MS=5*60*1000;
+const detachContexts=new Map(),detachedNativeViews=new Map(),DETACH_CONTEXT_TTL_MS=5*60*1000;
 const terminalManager=new ConptyTerminalManager({archiveRoot:join(ROOT,'terminal-transcripts')});
 function authorizeContainerSessionRequest(req,id){
   const session=terminalManager.sessions.get(id);
@@ -94,6 +94,27 @@ function readApplianceRun(context) {
   }
   return run;
 }
+function validateDetachedNativeView(context) {
+  const {authored,binding,runtimeSessionId,providerId,presentationId}=context;
+  const display=providerId==='NativeApplianceDisplayAdapter';
+  const fail=(code,status)=>Object.assign(Error(code),{code,status});
+  if(!presentationId||typeof presentationId!=='string'||!binding||!authored||binding.runId!==authored.runId||
+      (!display&&providerId!=='NativeApplianceRuntimeAdapter')){
+    throw fail('NATIVE_VIEW_CONTEXT_INVALID',422);
+  }
+  const run=readApplianceRun(authored);
+  if(run.run.lifecycle!=='RUNNING'||run.sourceLatest.mode!=='NATIVE_DEVICE'||run.run.pending){
+    throw fail('NATIVE_VIEW_RUN_NOT_CURRENT',409);
+  }
+  const live=nativeAppliances.channel(binding,{display});
+  const row=nativeAppliances.instance(binding.instanceId);
+  const expected=display?'display-'+binding.instanceId+'-'+binding.epoch:live.session.id;
+  if(row.node_id!==authored.deviceId||live.container||runtimeSessionId!==expected||
+      row.profile_id!==run.sourceLatest.nativeBindings?.[authored.deviceId]){
+    throw fail('NATIVE_VIEW_CHANNEL_CHANGED',409);
+  }
+  return {presentationId,runtimeSessionId,providerId,instanceId:binding.instanceId,runId:binding.runId,epoch:binding.epoch};
+}
 function assertApplianceClient(req){
   assertLocalProductClient(req);
   const origin=req.headers.origin;
@@ -109,6 +130,7 @@ async function applianceRequest(req,path,url){
     if(path==='catalog')return {ok:true,profiles:nativeAppliances.profiles()};
     if(path==='devices')return {ok:true,instances:nativeAppliances.devices(url.searchParams.get('runId'))};
     if(path==='links')return {ok:true,links:nativeAppliances.links(url.searchParams.get('runId'))};
+    if(path==='snapshots')return {ok:true,snapshots:nativeAppliances.snapshots(url.searchParams.get('runId'),url.searchParams.get('instanceId'))};
     if(path==='captures')return {ok:true,captures:nativeAppliances.captures(url.searchParams.get('runId'))};
     if(path==='capture')return {ok:true,...await nativeAppliances.inspectCapture(url.searchParams.get('operationId'),url.searchParams.get('runId'))};
   }
@@ -248,8 +270,39 @@ export const serverHandler=async(req,res)=>{try{
   if(req.method==='GET'&&p==='/v1/rq/claims')return json(req,res,200,{ok:true,provider:rqRead.descriptor(),claims:rqRead.claims()});
   if(req.method==='GET'&&p==='/v1/rq/relations')return json(req,res,200,{ok:true,provider:rqRead.descriptor(),relations:rqRead.relations()});
   if(req.method==='GET'&&p==='/v1/rq/search'){const q=String(url.searchParams.get('q')||'').trim().toLocaleLowerCase('en-US'),rows=rqRead.sourceRevisions(),trace=rows.filter(row=>!q||JSON.stringify(row).toLocaleLowerCase('en-US').includes(q)).map(row=>({sourceRevision:row,excluded:row.excluded===true,included:row.excluded!==true,reason:row.excluded===true?'EXCLUDED_SOURCE_TRACEABLE':'IN_SCOPE_SOURCE'}));return json(req,res,200,{ok:true,status:'PROVIDER_SEARCH',epistemicState:trace.some(row=>row.included)?'AVAILABLE':'EMPTY',query:q,provider:rqRead.descriptor(),items:trace.filter(row=>row.included).map(row=>row.sourceRevision),excluded:trace.filter(row=>row.excluded),trace});}
-  if(req.method==='POST'&&p==='/v1/platform/detach-context'){const b=await body(req);if(typeof b.kind!=='string'||!b.kind||!b.payload||typeof b.payload!=='object')return json(req,res,400,{ok:false,code:'DETACH_CONTEXT_CORRUPT'});const token=randomUUID(),createdAt=Date.now(),expiresAt=createdAt+DETACH_CONTEXT_TTL_MS;detachContexts.set(token,{token,kind:b.kind,payload:b.payload,createdAt,expiresAt});return json(req,res,200,{ok:true,token,ephemeral:true,canonicalPersistence:false,expiresAt})}
-  if(req.method==='GET'&&p.startsWith('/v1/platform/detach-context/')){const token=decodeURIComponent(p.slice('/v1/platform/detach-context/'.length)),entry=detachContexts.get(token);if(!entry)return json(req,res,404,{ok:false,code:'DETACH_CONTEXT_NOT_FOUND'});detachContexts.delete(token);if(entry.expiresAt<Date.now())return json(req,res,410,{ok:false,code:'DETACH_CONTEXT_EXPIRED'});return json(req,res,200,{ok:true,...entry,ephemeral:true,consumed:true,canonicalPersistence:false})}
+  if(req.method==='POST'&&p==='/v1/platform/detach-context'){
+    const b=await body(req);
+    if(typeof b.kind!=='string'||!b.kind||!b.payload||typeof b.payload!=='object')return json(req,res,400,{ok:false,code:'DETACH_CONTEXT_CORRUPT'});
+    const token=randomUUID(),createdAt=Date.now(),expiresAt=createdAt+DETACH_CONTEXT_TTL_MS;
+    if(b.kind==='NATIVE_DEVICE_VIEW'){
+      validateDetachedNativeView(b.payload);
+      for(const [id,row] of detachedNativeViews)if(row.expiresAt<createdAt)detachedNativeViews.delete(id);
+      detachedNativeViews.set(token,{payload:b.payload,expiresAt,claimed:false,observation:null});
+    }
+    detachContexts.set(token,{token,kind:b.kind,payload:b.payload,createdAt,expiresAt});
+    return json(req,res,200,{ok:true,token,ephemeral:true,canonicalPersistence:false,expiresAt});
+  }
+  if(req.method==='GET'&&p.startsWith('/v1/platform/detach-context/')){
+    const token=decodeURIComponent(p.slice('/v1/platform/detach-context/'.length)),entry=detachContexts.get(token);
+    if(!entry)return json(req,res,404,{ok:false,code:'DETACH_CONTEXT_NOT_FOUND'});
+    detachContexts.delete(token);
+    if(entry.expiresAt<Date.now())return json(req,res,410,{ok:false,code:'DETACH_CONTEXT_EXPIRED'});
+    const native=detachedNativeViews.get(token);
+    if(native)native.claimed=true;
+    return json(req,res,200,{ok:true,...entry,ephemeral:true,consumed:true,canonicalPersistence:false});
+  }
+  if(p.startsWith('/v1/platform/native-device-view/')){
+    const token=decodeURIComponent(p.slice('/v1/platform/native-device-view/'.length));
+    const entry=detachedNativeViews.get(token);
+    if(!entry||entry.expiresAt<Date.now())return json(req,res,404,{ok:false,code:'NATIVE_VIEW_CONTEXT_UNAVAILABLE'});
+    if(req.method==='GET')return json(req,res,200,{ok:true,claimed:entry.claimed,observation:entry.observation});
+    if(req.method==='POST'){
+      const {presentationId}=await body(req);
+      if(!entry.claimed||presentationId!==entry.payload.presentationId)return json(req,res,409,{ok:false,code:'NATIVE_VIEW_DESTINATION_IDENTITY_MISMATCH'});
+      entry.observation=validateDetachedNativeView(entry.payload);
+      return json(req,res,200,{ok:true,observation:entry.observation});
+    }
+  }
 
 if(req.method==='GET'&&p==='/v1/platform/describe'){const result=await platformSidecar.describe();return json(req,res,result.ok===false?503:200,{...result,availability:result.ok===false?'UNAVAILABLE':'AVAILABLE'})}
 if(req.method==='GET'&&p==='/v1/platform/input-direction'){const result=await platformSidecar.inputDirection();return json(req,res,result.ok===false?503:200,result)}
@@ -415,20 +468,21 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
 const server=http.createServer(serverHandler);
 server.listen(PORT,HOST,()=>{const address=server.address(),port=typeof address==='object'&&address?address.port:PORT;console.log(JSON.stringify({ok:true,host:HOST,port,baseUrl:`http://${HOST}:${port}`,node:process.version,driverId:'node:sqlite',databasePath:DB,stagingRoot:STAGING,startupTiming:{...provider.startupTiming,runtimeInitializationAndListenMs:performance.now()-providerReady,totalMs:performance.now()-providerStarted}}))});
 let closing=false;
-const requestShutdown=()=>{
+const requestShutdown=(restart=false)=>{
  if(closing)return;
  closing=true;
  nativeAppliances.beginShutdown();
  server.close(async()=>{
   let failed=false;
   try{platformSidecar.stop();}catch(error){failed=true;console.error('CEP_SIDECAR_SHUTDOWN_FAILED',error);}
-  try{await nativeAppliances.shutdown();}catch(error){failed=true;console.error('CEP_APPLIANCE_SHUTDOWN_FAILED',error);}
+  try{await nativeAppliances.shutdown({restart});}catch(error){failed=true;console.error('CEP_APPLIANCE_SHUTDOWN_FAILED',error);}
   try{await terminalManager.shutdown();}catch(error){failed=true;console.error('CEP_TERMINAL_SHUTDOWN_FAILED',error);}
   try{provider.close();}catch(error){failed=true;console.error('CEP_SHUTDOWN_FAILED',error);}
   process.exitCode=failed?1:0;
   // Both resources receive an independent close attempt; never mask failure.
  });
 };
-for(const signal of process.platform==='win32'?['SIGINT','SIGTERM','SIGBREAK']:['SIGINT','SIGTERM'])process.on(signal,requestShutdown);
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>requestShutdown());
+if(process.platform==='win32')process.on('SIGBREAK',()=>requestShutdown(true));
 
 }

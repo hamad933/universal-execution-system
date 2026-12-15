@@ -14,8 +14,10 @@ export class NativeTerminalProjection {
  promptDraft:{line:string;cursor:number;pasted:boolean}|null=null;
  promptSequence=0;
  ttyModes='';
- constructor(Terminal:any,display:any,{modeKey=null,onMode=()=>{},onReadline=()=>{},onOsc=()=>{},onInput=()=>{},onBackground=()=>{},onClear=()=>{}}:any={}){
+ promptGrammar:'ios'|null=null;
+ constructor(Terminal:any,display:any,{modeKey=null,promptGrammar=null,onMode=()=>{},onReadline=()=>{},onOsc=()=>{},onInput=()=>{},onBackground=()=>{},onClear=()=>{}}:any={}){
   this.display=display;this.onBackground=onBackground;this.onClear=onClear;this.clearRequested=false;
+  this.promptGrammar=promptGrammar==='ios'?'ios':null;
   this.modeKey=/^[a-f0-9]{32}$/.test(modeKey||'')?modeKey:null;
   this.parser=new Terminal({cols:display.cols,rows:display.rows,scrollback:display.options.scrollback,theme:display.options.theme,allowProposedApi:false,convertEol:false,disableStdin:false});
   let previousLength=this.parser.buffer.normal.length;
@@ -137,6 +139,25 @@ export class NativeTerminalProjection {
   }
   return offset===text.length?rows:null;
  }
+ private projectIosLine(line:any) {
+  if (this.promptGrammar!=='ios'||!line||line.isWrapped) return undefined;
+  const text=line.translateToString(true);
+  const boundary=/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}(?:\([a-zA-Z0-9-]+\))?[>#]/.exec(text)?.[0].length;
+  if (!boundary) return undefined;
+  const colors=shellInputForeground(text.slice(boundary),'ios');
+  const cells=new Map<number,string>();
+  let offset=0;
+  for (let column=0;column<this.parser.cols&&offset<text.length;column++) {
+   const cell=line.getCell(column);
+   if (!cell||!cell.getWidth()) continue;
+   const characters=cell.getChars()||' ';
+   if (!text.startsWith(characters,offset)) return undefined;
+   const color=offset<boundary?'36':colors.get(offset-boundary);
+   if (color&&!cell.getFgColorMode()&&!cell.isInverse()) cells.set(column,color);
+   offset+=characters.length;
+  }
+  return (column:number)=>cells.get(column);
+ }
  activate(){return this.enqueue(async()=>{if(!this.active){this.active=true;this.tailStart=null;this.lastPaint='';}await this.paint();});}
  suspend(){return this.enqueue(async()=>{if(!this.active)return;this.active=false;
   // lastPresented already ends at the last complete native row. The live
@@ -178,7 +199,8 @@ export class NativeTerminalProjection {
   const colorRows=this.inputColors();
   const rows=Array.from({length:end-start+1},(_,i)=>{
    const colors=colorRows?.get(start+i-offset);
-   return terminalLineAnsi(this.parser,line(start+i),0,this.parser.cols,colors?column=>colors.get(column):undefined);
+   const row=line(start+i);
+   return terminalLineAnsi(this.parser,row,0,this.parser.cols,colors?column=>colors.get(column):this.projectIosLine(row));
   }),draft=this.canComposePrompt()?this.promptDraft:null,key=JSON.stringify([start,rows,cursor,b.cursorX,draft]);if(key===this.lastPaint)return;
   let origin='';const visible=this.display.buffer.active;
   if(this.tail&&!this.tail.isDisposed&&this.tail.line>=visible.baseY)origin='\x1b['+(this.tail.line-visible.baseY+1)+';1H\x1b[0J';

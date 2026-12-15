@@ -3,6 +3,19 @@ import {DomainWorkingStateClient} from './persistence/domain-state-client.js';
 import {applianceRequest,type ApplianceProfile} from './native-appliance-runtime.js';
 
 type GNS3ImportIntent={mode?:'reuse'|'copy'|'update';targetId?:string;profiles?:Record<string,string>};
+type Project=GNS3LabSource['project'];
+
+export function compatibleGns3Profile(project:Project,node:Project['nodes'][number],profile:ApplianceProfile,revision?:string) {
+  if (node.engine!==profile.engine||profile.availability!=='COMPATIBILITY_PROBE_REQUIRED') return false;
+  const origin=profile.specification.descriptor;
+  if(origin?.sourceNodeId&&(origin.projectId!==project.projectId||origin.sourceNodeId!==node.sourceNodeId||
+      revision&&origin.sourceRevision!==revision))return false;
+  const platform=node.technical?.platform;
+  if(node.engine==='dynamips'&&platform&&platform.replace(/^c/i,'')!==profile.specification.platform)return false;
+  const ports=profile.specification.ports??[];
+  return project.links.flatMap(link=>link.endpoints).filter(end=>end.sourceNodeId===node.sourceNodeId)
+    .every(end=>ports.some(port=>port.adapter===end.adapter&&port.port===end.port));
+}
 
 export async function commitGns3Lab(preview:{format:string;file:string;revision:string;project:GNS3LabSource['project']},
   {mode='reuse',targetId,profiles={}}:GNS3ImportIntent={}) {
@@ -31,7 +44,7 @@ export async function commitGns3Lab(preview:{format:string;file:string;revision:
     const {profiles:catalog}=await applianceRequest<{profiles:ApplianceProfile[]}>('catalog');
     for(const [sourceId,profileId] of Object.entries(profiles)){
       const node=slots.get('gns3-node-'+sourceId),profile=catalog.find(candidate=>candidate.id===profileId);
-      if(!node||profile?.engine!==node.engine||profile.availability!=='COMPATIBILITY_PROBE_REQUIRED')throw Error('GNS3_LAB_APPLIANCE_PROFILE_UNAVAILABLE');
+      if(!node||!profile||!compatibleGns3Profile(project,node,profile,revision))throw Error('GNS3_LAB_APPLIANCE_PROFILE_UNAVAILABLE');
     }
   }
   const definition = {id,revision:'1',title:project.name || project.projectId,environment:{capabilities:[]},

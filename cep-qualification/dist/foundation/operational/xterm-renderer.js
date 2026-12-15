@@ -457,7 +457,8 @@ export class XtermOperationalTerminalRenderer{
     entry.transcriptHistory?.attach(host);
     if(provider.rawTerminal||provider.pty||provider.conpty){
       entry.nativeSources??=new Map();let native=entry.nativeSources.get(streamKey);
-      if(!native){native=new NativeTerminalProjection(Terminal,entry.term,{modeKey:session.profile?.modeKey,onMode:({line,sequence})=>{
+      if(!native){native=new NativeTerminalProjection(Terminal,entry.term,{modeKey:session.profile?.modeKey,
+        promptGrammar:provider.runtimeTruth==='DEVICE'&&session.deviceBinding?.engine==='dynamips'?'ios':null,onMode:({line,sequence})=>{
         queueMicrotask(()=>{
           if(entry.presentationId!==streamKey||this.requestedPresentations.get(renderKey)!==streamKey||entry.readOnly)return;
           void Promise.resolve(entry.onModeCommand?.({presentationId:streamKey,sessionId:session.id,epoch:session.epoch,sequence,command:line})).catch(error=>{

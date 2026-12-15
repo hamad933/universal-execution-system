@@ -3,7 +3,7 @@ import {DomainWorkingStateClient} from '../../adapters/persistence/domain-state-
 import {WindowsTerminalRuntimeAdapter} from '../../adapters/windows-terminal-runtime.js';
 import {containerSessionActions} from './container-session-route.js';
 import {applianceSessionActions,openApplianceNetwork} from './appliance-actions.js';
-import {applianceInstanceList,applyNativeLifecycle,openNativeLabBatchPicker,openNativeRunPicker} from './native-run-route.js';
+import {applianceInstanceList,applyNativeLifecycle,exportNativeLab,openNativeApplianceBatchPicker,openNativeRunPicker} from './native-run-route.js';
 import {wireAppliancePorts} from '../spatial/appliance-port-gesture.js';
 import {TerminalSessionRouter} from './session-router.js';
 import {OperationalSessionOwner} from './session-owner.js';
@@ -207,11 +207,12 @@ export function mountNodeSessionRoute({surface,domain,workspace,registry,openBas
  };
  const id=surface+'.openTerminal';registry.register(id,'W03RunDomain',T('فتح طرفية العقدة','Open node terminal'),primaryOpen,()=>!rolePending(selected())&&authoredNodeTerminalEligible(surface,selected())?true:{enabled:false,code:rolePending(selected())?'ROLE_COMMIT_PENDING':'NODE_TERMINAL_CAPABILITY_ABSENT',reason:T('حدد جهاز محاكاة محفوظًا أولًا.','Select a committed simulated device first.')});
  mountAuthoredSpatialActions({surface,domain,workspace,registry});
- if(surface==='labs'){
-  registry.register('labs.addAppliance',domain.owner,T('إضافة أجهزة','Add devices'),
-   payload=>openNativeLabBatchPicker({domain,workspace,invoker:payload?.invoker,refresh:()=>window.CEPFoundation?.m0Composition?.presentation?.refresh?.()}),
-   ()=>domain.lifecycle!=='PUBLISHED'&&!domain.pendingPublication&&!domain.publicationPending&&domain.storageState!=='unavailable');
-  workspace.toolbar([...new Set([...workspace.toolbarIds,'labs.addAppliance'])],{contextProvider:workspace.toolbarContextProvider});
+ if(surface==='labs'||surface==='enterprise'){
+  const command=surface+'.addAppliance';
+  registry.register(command,domain.owner,T('إضافة أجهزة','Add devices'),
+   payload=>openNativeApplianceBatchPicker({surface,domain,workspace,invoker:payload?.invoker,refresh:()=>window.CEPFoundation?.m0Composition?.presentation?.refresh?.()}),
+   ()=>(surface==='enterprise'?domain.authoring:domain.lifecycle)!=='PUBLISHED'&&!domain.pendingPublication&&!domain.publicationPending&&domain.storageState!=='unavailable');
+  if(surface==='labs')workspace.toolbar([...new Set([...workspace.toolbarIds,command])],{contextProvider:workspace.toolbarContextProvider});
  }
  let preparing=false;
  const prepare=async(payload    ={})=>{
@@ -260,6 +261,36 @@ export function mountNodeSessionRoute({surface,domain,workspace,registry,openBas
   payload=>selected()?.nativeApplianceProfileId&&['labs','enterprise'].includes(surface)?
     openNativeRunPicker({surface,workspace,domain,selected,slot,runs,open,invoker:payload?.invoker,environment:true}):
     prepare({...payload,environment:true}),()=>!rolePending(selected())&&authoredNodeTerminalEligible(surface,selected()));
+ const portableEntry=()=>surface==='labs'&&selected()?[...runs.entries.values()].reverse().find(entry=>
+   entry.runtime.manifest.mode==='NATIVE_DEVICE'&&entry.runtime.run.lifecycle==='STOPPED'&&
+   entry.runtime.sourceLatest.definitionId===domain.definition.id&&entry.runtime.sourceLatest.definitionRevision===domain.definition.revision&&
+   entry.runtime.devices.some(device=>device.id===selected()?.id)&&
+   entry.runtime.lifecycleTransitions.findLast(transition=>transition.stage==='COMPLETED'&&transition.action==='stop')
+     ?.nativeReceipt?.instances?.every(instance=>instance.engine==='qemu')):null;
+ if(surface==='labs')registry.register('labs.exportNativeLab','W03RunDomain',T('تصدير مختبر QEMU','Export QEMU Lab'),payload=>{
+   const entry=portableEntry();
+   if(!entry)throw Error('APPLIANCE_PORTABLE_LAB_STOPPED_NATIVE_RUN_REQUIRED');
+   workspace.picker(T('تصدير مختبر QEMU','Export QEMU Lab'),'<form data-portable-native-export><button class="btn" type="submit"></button><output dir="auto" role="status"></output></form>',{
+     invoker:payload?.invoker,onMount:host=>{
+       const form                =host.querySelector('form'),submit=form.querySelector('button'),feedback=form.querySelector('output');
+       const operationId=crypto.randomUUID(),name=domain.definition.title||domain.definition.id;
+       submit.textContent=T('إنشاء حزمة محلية','Create local bundle');
+       form.onsubmit=async event=>{
+         event.preventDefault();
+         submit.disabled=true;
+         try{
+           if(portableEntry()!==entry)throw Error('APPLIANCE_PORTABLE_LAB_RUN_CHANGED');
+           await runs.refresh(entry);
+           if(portableEntry()!==entry)throw Error('APPLIANCE_PORTABLE_LAB_RUN_CHANGED');
+           const result=await exportNativeLab(entry,name,operationId);
+           feedback.textContent=T('ملف الحزمة المحلي','Local bundle manifest')+' · '+result.file;
+         }catch(error){feedback.textContent=error.message||String(error);}
+         finally{submit.disabled=false;}
+       };
+     }
+   });
+   return {ok:true};
+ },()=>Boolean(portableEntry()));
  if(surface==='scenarios')registry.register('scenarios.conditionalRun','W03RunDomain',T('التشغيل الشرطي','Conditional Run'),async()=>{
   const definitionId=domain.definition.id;
   const entry=await runs.read(runs.slot(surface,definitionId,'conditional',1,'tabletop'));
@@ -320,11 +351,17 @@ export function mountNodeSessionRoute({surface,domain,workspace,registry,openBas
  });
  const render=()=>{
   const host=document.querySelector('#domainContext')||document.querySelector('#rightPane .pbody');if(!host)return;if(!selected()){host.querySelector('[data-node-session-access]')?.remove();return;}
-  const a=availability(),key=JSON.stringify([selected()?.id,a.code,preparing,document.documentElement.lang]);let region=host.querySelector             ('[data-node-session-access]');
+  const a=availability(),exportRun=portableEntry()?.runtime.runId,key=JSON.stringify([selected()?.id,a.code,preparing,exportRun,document.documentElement.lang]);let region=host.querySelector             ('[data-node-session-access]');
   if(region?.dataset.binding===key)return;
   if(!region){region=document.createElement('section');region.dataset.nodeSessionAccess='true';region.style.cssText='padding:12px;border-block-start:1px solid var(--line);font-size:12px;overflow-wrap:anywhere';host.append(region);}
   region.dataset.binding=key;region.replaceChildren();const button=document.createElement('button');button.type='button';button.className='btn';button.textContent=T('فتح طرفية العقدة','Open node terminal');button.disabled=opening||preparing;button.title=a.reason;button.onclick=()=>void primaryOpen({invoker:button}).catch(failure=>workspace.status(failure.message,'error'));region.append(button);const nativeButton=document.createElement('button');nativeButton.type='button';nativeButton.className='btn';nativeButton.dataset.nodeHostPowershell=surface;nativeButton.textContent=T('PowerShell للمضيف · ConPTY','Host PowerShell · ConPTY');nativeButton.title=T('جلسة مستقلة على جهاز Windows المضيف','Independent session on the Windows host');nativeButton.onclick=()=>void dispatch(surface+'.openHostPowerShell',{route:'node-context-native-terminal'}).then(result=>{if(result?.ok===false)workspace.status(result.code,'error');}).catch(error=>workspace.status(error.message,'error'));region.append(nativeButton);
   if(!a.enabled){const reason=document.createElement('p');reason.textContent=a.reason;region.append(reason);}
+  if(exportRun){
+   const button=document.createElement('button');button.className='btn';button.dataset.exportPortableNativeLab='true';
+   button.textContent=T('تصدير مختبر QEMU','Export QEMU Lab');
+   button.onclick=()=>void dispatch('labs.exportNativeLab',{invoker:button}).catch(error=>workspace.status(error.message,'error'));
+   region.append(button);
+  }
   if(!a.enabled&&authoredNodeTerminalEligible(surface,selected())){const prepareButton=document.createElement('button');prepareButton.className='btn';prepareButton.dataset.nodePrepareTerminal=surface;prepareButton.textContent=T('إعداد وفتح الطرفية هنا','Prepare and open terminal here');prepareButton.disabled=preparing;prepareButton.onclick=()=>void dispatch(surface+'.prepareNodeRun',{route:'in-place-node-terminal'}).catch(failure=>workspace.status(String(failure.message),'error'));region.append(prepareButton);}
  };
  const observer=new MutationObserver(()=>render());observer.observe(document.querySelector('#rightPane'),{childList:true,subtree:true});

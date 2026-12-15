@@ -67,6 +67,27 @@ export async function tool(name) {
   return (await locateTool(name)).executable;
 }
 
+export async function ovmfFirmware() {
+  const selected={code:process.env.CEP_QEMU_OVMF_CODE,variables:process.env.CEP_QEMU_OVMF_VARS};
+  if(Boolean(selected.code)!==Boolean(selected.variables))throw Error('APPLIANCE_QEMU_UEFI_PAIR_REQUIRED');
+  const read=async (kind,fallback)=>{
+    const requested=selected[kind]||join(gns3,'disks',fallback);
+    if(!isAbsolute(requested)||requested.startsWith('\\\\'))throw Error('APPLIANCE_QEMU_UEFI_LOCAL_PATH_REQUIRED');
+    const path=await realpath(requested).catch(cause=>{
+      if(cause.code==='ENOENT')throw Error('APPLIANCE_QEMU_UEFI_FIRMWARE_MISSING');
+      throw cause;
+    });
+    const info=await stat(path);
+    if(!info.isFile()||info.size<4096||info.size>4194304||info.size%4096)throw Error('APPLIANCE_QEMU_UEFI_FIRMWARE_INVALID');
+    const bytes=await readFile(path);
+    if(bytes.length!==info.size||bytes.subarray(40,44).toString()!=='_FVH')throw Error('APPLIANCE_QEMU_UEFI_FIRMWARE_INVALID');
+    return {path,bytes:info.size,digest:createHash('sha256').update(bytes).digest('hex')};
+  };
+  const [code,variables]=await Promise.all([read('code','OVMF_CODE.fd'),read('variables','OVMF_VARS.fd')]);
+  if(code.path===variables.path||![2097152,4194304].includes(code.bytes+variables.bytes))throw Error('APPLIANCE_QEMU_UEFI_PAIR_INVALID');
+  return {code,variables};
+}
+
 export async function runTool(executable, args, {cwd, timeout = 30000, signal, maxBuffer = 2 ** 22} = {}) {
   try {
     return await execute(executable, args, {cwd, windowsHide: true, timeout, signal, maxBuffer});

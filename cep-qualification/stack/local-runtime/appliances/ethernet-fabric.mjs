@@ -53,20 +53,19 @@ export class EthernetFabric {
   ports = new Map();
   links = new Map();
 
-  async reserve(instanceId, portId) {
+  async reserve(instanceId, portId, medium='ethernet') {
     const id = instanceId + '/' + portId;
     if (this.ports.has(id)) throw Error('APPLIANCE_PORT_ALREADY_BOUND');
     const socket = await listen();
     try {
       const reservation = await listen();
       const port = {
-        id, socket, reservation, enginePort: reservation.address().port,
+        id, medium, socket, reservation, enginePort: reservation.address().port,
         fabricPort: socket.address().port, received: 0, sent: 0, errors: 0, linkId: null,
       };
       socket.on('error', () => port.errors++);
       socket.on('message', (frame, sender) => {
-        if (sender.address !== address || sender.port !== port.enginePort ||
-            frame.length < 14 || frame.length > maxFrame) return;
+        if (sender.address !== address || sender.port !== port.enginePort) return;
         this.receive(port,frame);
       });
       this.ports.set(id, port);
@@ -80,7 +79,7 @@ export class EthernetFabric {
   attachStream(instanceId,portId,stream) {
     const id=instanceId+'/'+portId;
     if(this.ports.has(id))throw Error('APPLIANCE_PORT_ALREADY_BOUND');
-    const port={id,stream,received:0,sent:0,errors:0,linkId:null};
+    const port={id,stream,medium:'ethernet',received:0,sent:0,errors:0,linkId:null};
     this.ports.set(id,port);
     this.attachToLinks(port);
     stream.onFrame=frame=>this.receive(port,frame);
@@ -88,7 +87,7 @@ export class EthernetFabric {
   }
 
   receive(port,frame) {
-    if(this.ports.get(port.id)!==port||frame.length<14||frame.length>maxFrame)return;
+    if(this.ports.get(port.id)!==port||frame.length<(port.medium==='serial'?1:14)||frame.length>maxFrame)return;
     port.received++;
     this.forward(port,frame);
   }
@@ -109,7 +108,7 @@ export class EthernetFabric {
     this.ports.delete(port.id);
   }
 
-  setLink({id, kind, endpoints}) {
+  setLink({id, kind, endpoints, medium='ethernet'}) {
     const prior = this.links.get(id);
     for (const endpoint of endpoints) {
       const port = this.ports.get(endpoint.id);
@@ -119,7 +118,7 @@ export class EthernetFabric {
       const port = this.ports.get(endpoint.id);
       if (port?.linkId === id) port.linkId = null;
     }
-    this.links.set(id, {id, kind, endpoints, learned: new Map(), capture: prior?.capture ?? null});
+    this.links.set(id, {id, kind, medium, endpoints, learned: new Map(), capture: prior?.capture ?? null});
     for (const endpoint of endpoints) {
       const port = this.ports.get(endpoint.id);
       if (port) port.linkId = id;
@@ -143,7 +142,13 @@ export class EthernetFabric {
   forward(port, frame) {
     const link = this.links.get(port.linkId);
     const origin = link?.endpoints.find(endpoint => endpoint.id === port.id);
-    if (!origin) return;
+    if (!origin||link.medium!==port.medium) return;
+    if(link.medium==='serial'){
+      const other=link.endpoints.find(endpoint=>endpoint.id!==port.id);
+      const peer=this.ports.get(other?.id);
+      if(peer?.medium==='serial'&&!peer.reservation)this.deliver(peer,frame);
+      return;
+    }
     const accepted = ingress(frame, origin);
     if (!accepted) return;
     this.record(link.capture, frame);
@@ -162,20 +167,24 @@ export class EthernetFabric {
       if (!peer || peer.reservation || peer.stream?.closed || (endpoint.vlanMode === 'access' && endpoint.vlan !== vlan)) continue;
       if (endpoint.vlanMode === 'trunk' && !vlan) continue;
       const outgoing = endpoint.vlanMode === 'trunk' ? vlanFrame(accepted.frame, vlan) : accepted.frame;
-      const sent=error=>{
-        if (error) peer.errors++;
-        else peer.sent++;
-      };
-      if(peer.stream)peer.stream.send(outgoing,sent);
-      else peer.socket.send(outgoing,peer.enginePort,address,sent);
+      this.deliver(peer,outgoing);
     }
+  }
+
+  deliver(peer,frame) {
+    const sent=error=>{
+      if(error)peer.errors++;
+      else peer.sent++;
+    };
+    if(peer.stream)peer.stream.send(frame,sent);
+    else peer.socket.send(frame,peer.enginePort,address,sent);
   }
 
   descriptor(id) {
     const link = this.links.get(id);
     if (!link) return null;
     return {
-      id, kind: link.kind,
+      id, kind: link.kind, medium:link.medium,
       ports: link.endpoints.map(endpoint => {
         const port = this.ports.get(endpoint.id);
         return {...endpoint, attached: !!port && !port.reservation && !port.stream?.closed, received: port?.received ?? 0,
@@ -188,6 +197,7 @@ export class EthernetFabric {
   async startCapture(id, path, limit) {
     const link = this.links.get(id);
     if (!link || link.capture) throw Error('APPLIANCE_CAPTURE_ALREADY_ACTIVE_OR_LINK_MISSING');
+    if(link.medium!=='ethernet')throw Error('APPLIANCE_CAPTURE_SERIAL_FORMAT_UNAVAILABLE');
     const fd = await open(path, 'wx');
     try {
       // PCAP, little-endian microseconds, Ethernet link-layer type.

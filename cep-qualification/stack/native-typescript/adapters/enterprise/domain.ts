@@ -230,7 +230,7 @@ export class W03EnterpriseDomain {
   // Trusted source metadata is prepared before the single version/notification boundary.
   #copyAuthoredMetadata(source:EnterpriseNode,renewInterfaces=false,pinMap=new Map<string,string>()){
     const metadata:Partial<EnterpriseNode>={originObjectId:source.id};
-    for(const key of ['label','name','type','iconKey','description','purpose','deviceClass','runtimeRole','deviceType','capabilities','behavior','telemetry','validation','tags'])if(source[key]!==undefined)metadata[key]=clone(source[key]);
+    for(const key of ['label','name','type','iconKey','description','purpose','deviceClass','runtimeRole','deviceType','nativeApplianceProfileId','capabilities','behavior','telemetry','validation','tags'])if(source[key]!==undefined)metadata[key]=clone(source[key]);
     if(source.runtimeConfiguration!==undefined){
       const config=clone(source.runtimeConfiguration),forbidden=value=>value&&typeof value==='object'&&Object.entries(value).some(([key,child])=>/credential|password|secret|token|sessionId|providerId|runId|privateKey/i.test(key)||forbidden(child));
       if(forbidden(config))throw Error('ENTERPRISE_CLIPBOARD_RUNTIME_CONFIGURATION_REQUIRES_REVIEW');metadata.runtimeConfiguration=config;
@@ -248,15 +248,18 @@ export class W03EnterpriseDomain {
     const ids=new Set(this.relations.nodes.map(node=>node.id)),nodes=[],placements=[];
     if(!Array.isArray(items)||!items.length)return freeze({ok:false as const,code:'ENTERPRISE_OBJECTS_REQUIRED',mutated:false});
     for(const item of items){
-      const {id,label,type,iconKey=null,deviceClass=null,runtimeRole,deviceType}=item||{};
+      const {id,label,type,iconKey=null,deviceClass=null,runtimeRole,deviceType,nativeApplianceProfileId}=item||{};
       if(typeof id!=='string'||!id.trim()||id!==id.trim()||id.length>300||/[\u0000-\u001f\u007f]/.test(id))return freeze({ok:false as const,code:'ENTERPRISE_OBJECT_ID_REQUIRED',mutated:false});
       if(ids.has(id))return freeze({ok:false as const,code:'ENTERPRISE_OBJECT_ID_ALREADY_EXISTS',mutated:false});
       if(typeof label!=='string'||!label.trim())return freeze({ok:false as const,code:'ENTERPRISE_OBJECT_LABEL_REQUIRED',mutated:false});
       if(typeof type!=='string'||!type.trim()||type.length>80||/[\u0000-\u001f\u007f]/.test(type))return freeze({ok:false as const,code:'ENTERPRISE_OBJECT_TYPE_REQUIRED',mutated:false});
       if(!validSpatialIconKey(iconKey)||deviceClass&&!['object','network-device','workstation'].includes(deviceClass))return freeze({ok:false as const,code:'ENTERPRISE_OBJECT_APPEARANCE_INVALID',mutated:false});
       let rolePatch={};try{if(runtimeRole!==undefined||deviceType!==undefined)rolePatch=authoredRolePatch('enterprise',{type,deviceClass},runtimeRole||authoredExecutionRole('enterprise',{type,deviceClass}),deviceType);}catch(error){return freeze({ok:false as const,code:error.message,mutated:false});}
+      if(nativeApplianceProfileId!==undefined&&(runtimeRole!=='device'||typeof nativeApplianceProfileId!=='string'||!/^appliance-[a-f0-9]{64}$/.test(nativeApplianceProfileId)))
+        return freeze({ok:false as const,code:'ENTERPRISE_APPLIANCE_PROFILE_INVALID',mutated:false});
       const source=duplicateSources?.get(id),metadata=source?this.#copyAuthoredMetadata(source):{interfaces:[]};
-      const count=this.relations.nodes.length+nodes.length,node={...metadata,id,name:label.trim(),label:label.trim(),type:type.trim(),iconKey,deviceClass,...rolePatch,source:'Local working draft',rels:[],x:count*220,y:count*130};
+      const count=this.relations.nodes.length+nodes.length,node={...metadata,id,name:label.trim(),label:label.trim(),type:type.trim(),iconKey,deviceClass,...rolePatch,
+        ...(nativeApplianceProfileId ? {nativeApplianceProfileId} : {}),source:'Local working draft',rels:[],x:count*220,y:count*130};
       ids.add(id);nodes.push(node);
     }
     // No creation/placement callback is invoked for a partially invalid batch.

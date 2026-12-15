@@ -597,10 +597,18 @@ export class ResultsPersistenceClient{
     if(historical?.ok!==true||historical.revision!==source.storageRevision||historical.digest!==source.storageDigest||historical.payload?.runId!==seal.runId||canonical(historical.payload?.sealedReceipt)!==canonical(seal))throw Error('RUN_SEAL_ORIGINAL_SOURCE_READBACK_REQUIRED');
     return {ok:true,persisted:true,record:clone(record),ref:priorRef,digest:existing.digest,readback:true,currentResultIdentityMatches:true,idempotentReplay:true,originalSourceRevisionPreserved:true};
    }
-   let terminalRead=await runPersistence.read('current');
-   const terminalCommit=canonical(terminalRead.payload)===canonical(terminalState)?{...terminalRead,persisted:true}:await runPersistence.save('current',terminalState);
-   terminalRead=await runPersistence.read('current');
-   if(terminalCommit?.ok!==true||terminalCommit.persisted!==true||terminalRead?.ok!==true||terminalRead.revision!==terminalCommit.revision||terminalRead.digest!==terminalCommit.digest||canonical(terminalRead.payload)!==canonical(terminalState)||canonical(domain.runtime.workingState())!==canonical(terminalState))throw Error('RUN_TERMINAL_SOURCE_READBACK_REQUIRED');
+   let current;
+   try{current=await runPersistence.read('current');}
+   catch(error){
+    if(error?.message!=='WORKING_STATE_READ_STALE')throw error;
+    current=await runPersistence.read('current');
+   }
+   const terminalCommit=canonical(current.payload)===canonical(terminalState)?{...current,persisted:true}:await runPersistence.save('current',terminalState);
+   if(terminalCommit?.ok!==true||terminalCommit.persisted!==true||!Number.isSafeInteger(terminalCommit.revision)||terminalCommit.revision<1)
+    throw Error('RUN_TERMINAL_SOURCE_READBACK_REQUIRED');
+   // Results pin this exact terminal revision even when another presentation refreshes the current slot.
+   const terminalRead=await runPersistence.read('current',terminalCommit.revision);
+   if(terminalRead?.ok!==true||terminalRead.revision!==terminalCommit.revision||terminalRead.digest!==terminalCommit.digest||canonical(terminalRead.payload)!==canonical(terminalState)||canonical(domain.runtime.workingState())!==canonical(terminalState))throw Error('RUN_TERMINAL_SOURCE_READBACK_REQUIRED');
    const native=manifest.mode==='NATIVE_DEVICE';
    const record={resultId:seal.id,revisionId:seal.revision,manifestDigest:manifest.digest,sealed:true,recordedEvents:structuredClone(seal.events),outcome:seal.outcome,completeness:seal.completeness,recordedGaps:structuredClone(seal.gaps),schemaVersion:'cep.sealed-result.v1',comparatorVersion:'cep.result-compare.v1',comparable:{outcome:{label:'Outcome',type:'string',value:seal.outcome},completeness:{label:'Completeness',type:'string',value:seal.completeness},eventCount:{label:'Events',type:'number',value:seal.events.length}},sourceRunInputRef:{runId:seal.runId,runVersion:seal.runVersion,manifestId:manifest.id,manifestDigest:manifest.digest,storageRevision:terminalRead.revision,storageDigest:terminalRead.digest,...(native?{stateId}:{})},label:native?'Native device Run':'Internal simulation',provenanceRefs:[],limitations:native?['NATIVE_DEVICE_LIFECYCLE_OBSERVATIONS']:['INTERNAL_SIMULATION_ONLY'],provenance:{kind:native?'CURRENT_NATIVE_DEVICE':'CURRENT_INTERNAL_SIMULATION',externalAuthority:false}};const ref={resultId:record.resultId,revisionId:record.revisionId,manifestDigest:record.manifestDigest};
    const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical(record))));

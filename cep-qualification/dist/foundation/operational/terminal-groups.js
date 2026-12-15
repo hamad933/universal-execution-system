@@ -60,6 +60,14 @@ export class TerminalGroups {
     return null;
   }
 
+  replacePresentation(previous       ,replacement       ) {
+    const group=this.groupOf(previous);
+    if(!group||this.groupOf(replacement))return false;
+    group.tabs[group.tabs.indexOf(previous)]=replacement;
+    if(group.active===previous)group.active=replacement;
+    return true;
+  }
+
   visibleTree(available            ,node=this.root)           {
     if(!node)return null;
     if(leaf(node))return this.groups.get(node.group)?.tabs.some(id=>available.has(id))?node:null;
@@ -167,6 +175,25 @@ export class TerminalGroups {
     return true;
   }
 
+  resetAttached(tabs         ,active            ) {
+    if(!tabs.length)return false;
+    const attached=new Set(tabs);
+    const original=this.groupOf(tabs[0]);
+    if(original&&!original.geometry&&!original.minimized&&tabs.every(tab=>original.tabs.includes(tab)))return false;
+    for(const group of [...this.groups.values()]){
+      group.tabs=group.tabs.filter(tab=>!attached.has(tab));
+      if(!group.tabs.length)this.remove(group.id);
+      else if(!group.tabs.includes(group.active))group.active=group.tabs[0];
+    }
+    const group=this.make(tabs,null);
+    if(active&&attached.has(active))group.active=active;
+    const leaf={group:group.id};
+    this.root=this.root?{id:crypto.randomUUID(),axis:'horizontal',ratio:0.5,first:this.root,second:leaf}:leaf;
+    this.current=group.id;
+    this.enabled=true;
+    return true;
+  }
+
   toPreference() {
     return JSON.stringify({version:1,root:this.root,groups:[...this.groups.values()],current:this.current});
   }
@@ -208,7 +235,7 @@ export class TerminalGroups {
 }
 
 export function mountTerminalGroupTree(container            ,tree          ,
-  renderGroup                                   ,save         ) {
+  renderGroup                                   ,save                         ,snapshot           =()=>'') {
   if (!tree) return;
   if (leaf(tree)) { renderGroup(container,tree.group); return; }
   const split = document.createElement('div');
@@ -230,7 +257,7 @@ export function mountTerminalGroupTree(container            ,tree          ,
     if (event.button !== 0) return;
     event.stopPropagation();
     divider.setPointerCapture(event.pointerId);
-    const old = tree.ratio;
+    const old=tree.ratio,previous=snapshot();
     const move = (e             ) => {
       const box = split.getBoundingClientRect();
       ratio(tree.axis==='horizontal'?(e.clientX-box.left)/box.width:(e.clientY-box.top)/box.height);
@@ -240,7 +267,7 @@ export function mountTerminalGroupTree(container            ,tree          ,
       divider.removeEventListener('pointerup',finish);
       divider.removeEventListener('pointercancel',finish);
       if (e.type==='pointercancel') ratio(old);
-      else save();
+      else if(old!==tree.ratio)save(previous);
     };
     divider.addEventListener('pointermove',move);
     divider.addEventListener('pointerup',finish);
@@ -250,11 +277,12 @@ export function mountTerminalGroupTree(container            ,tree          ,
     const arrows = tree.axis==='horizontal'?['ArrowLeft','ArrowRight']:['ArrowUp','ArrowDown'];
     if (!arrows.includes(event.key)) return;
     event.preventDefault();
+    const old=tree.ratio,previous=snapshot();
     ratio(tree.ratio + (event.key===arrows[0]?-0.04:0.04));
-    save();
+    if(old!==tree.ratio)save(previous);
   };
   split.append(first,divider,second);
   container.append(split);
-  mountTerminalGroupTree(first,tree.first,renderGroup,save);
-  mountTerminalGroupTree(second,tree.second,renderGroup,save);
+  mountTerminalGroupTree(first,tree.first,renderGroup,save,snapshot);
+  mountTerminalGroupTree(second,tree.second,renderGroup,save,snapshot);
 }
