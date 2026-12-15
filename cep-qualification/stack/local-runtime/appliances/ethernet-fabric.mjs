@@ -5,10 +5,10 @@ import {once} from 'node:events';
 const maxFrame = 9216;
 const address = '127.0.0.1';
 
-async function listen() {
+async function listen(port=0) {
   const socket = createSocket('udp4');
   const listening = once(socket, 'listening');
-  socket.bind({address, port: 0, exclusive: true});
+  socket.bind({address, port, exclusive: true});
   try {
     await listening;
     return socket;
@@ -74,6 +74,24 @@ export class EthernetFabric {
       socket.close();
       throw error;
     }
+  }
+
+  // Rebind only the previously owned exact fabric endpoint after the engine
+  // process/UDP endpoint and Run binding have been independently observed.
+  async reattach(instanceId,portId,{medium='ethernet',enginePort,fabricPort}){
+    const id=instanceId+'/'+portId;
+    if(this.ports.has(id)||![enginePort,fabricPort].every(p=>Number.isInteger(p)&&p>0&&p<=65535)||enginePort===fabricPort)
+      throw Error('APPLIANCE_PORT_RECOVERY_BINDING_INVALID');
+    const socket=await listen(fabricPort);
+    try{
+      const port={id,medium,socket,reservation:null,enginePort,fabricPort,received:0,sent:0,errors:0,linkId:null};
+      socket.on('error',()=>port.errors++);
+      socket.on('message',(frame,sender)=>{
+        if(sender.address===address&&sender.port===port.enginePort)this.receive(port,frame);
+      });
+      if(this.ports.has(id))throw Error('APPLIANCE_PORT_ALREADY_BOUND');
+      this.ports.set(id,port);this.attachToLinks(port);return port;
+    }catch(error){socket.close();throw error;}
   }
 
   attachStream(instanceId,portId,stream) {
