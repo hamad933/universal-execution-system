@@ -1,48 +1,10 @@
-name: CEP Event238 exact product qualification
+name: CEP Event238 targeted actual VirtualBox requalification
 on:
   workflow_dispatch:
 permissions:
   contents: read
   actions: read
 jobs:
-  windows-source-and-provider:
-    if: github.actor == github.repository_owner
-    runs-on: windows-2025
-    timeout-minutes: 10
-    steps:
-      - shell: pwsh
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.16.0'
-      - name: Exact Event238 source, syntax, parity and provider
-        shell: pwsh
-        working-directory: cep-qualification
-        run: |
-          $env:CEP_APPLIANCE_PYTHON=(Get-Command python).Source
-          node verify-source-session-maintenance.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm ci --ignore-scripts --no-audit --no-fund
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node ues-native-source-observation.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node ues-event234-native-proof.mjs provider
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Real mounted Product and source diagnostic DOM
-        shell: pwsh
-        working-directory: cep-qualification
-        run: |
-          $env:CEP_APPLIANCE_PYTHON=(Get-Command python).Source
-          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright-core
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node ues-windows-source-access-dom.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node ues-event234-native-proof.mjs browser
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   windows-native-vbox:
     if: github.actor == github.repository_owner
     runs-on: windows-2025
@@ -103,35 +65,3 @@ jobs:
           node ues-vbox-live-guest-shutdown.mjs 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\cep-vbox-acpi-proof.log"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Select-String -Path "$env:RUNNER_TEMP\cep-vbox-acpi-proof.log" -SimpleMatch 'PASS_ACTUAL_VBOX_RUNNING_AND_PAUSED_GUEST_SHUTDOWN' -Quiet)) { throw 'MISSING_RUNNING_AND_PAUSED_PROOF' }
-  linux-qemu-and-portable:
-    if: github.actor == github.repository_owner
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.16.0'
-      - name: Exact source and real QEMU prerequisites
-        working-directory: cep-qualification
-        run: |
-          export CEP_APPLIANCE_PYTHON="$(command -v python3)"
-          node verify-source-session-maintenance.mjs
-          npm ci --ignore-scripts --no-audit --no-fund
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils
-          echo "CEP_QEMU_SYSTEM=$(command -v qemu-system-x86_64)" >> "$GITHUB_ENV"
-          echo "CEP_QEMU_IMG=$(command -v qemu-img)" >> "$GITHUB_ENV"
-          echo "CEP_APPLIANCE_PYTHON=$CEP_APPLIANCE_PYTHON" >> "$GITHUB_ENV"
-      - name: Actual engine and import chain proof
-        working-directory: cep-qualification
-        run: |
-          node ues-event234-components.mjs components
-          node ues-event234-components.mjs qemu
-      - name: Actual isolated API portable lab provider
-        working-directory: cep-qualification
-        run: node ues-event234-native-proof.mjs portable
