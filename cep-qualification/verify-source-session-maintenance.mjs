@@ -1,7 +1,7 @@
 import fs from 'node:fs';import crypto from 'node:crypto';import assert from 'node:assert/strict';import {stripTypeScriptTypes} from 'node:module';import {spawnSync} from 'node:child_process';
 const m=JSON.parse(fs.readFileSync('source-manifest.json','utf8'));
-assert.equal(m.commit,'5ddfc284b52068e2d2bacabf7acb55c251d649a8');assert.equal(m.tree,'d0e3de560f4eb0586f3f5233c1a1d61b8a0b497f');assert.equal(m.files.length,897);
-assert.equal(new Set(m.files.map(x=>x.path)).size,897);
+assert.equal(m.commit,'737b45a2a16c0428469724823ab0366783d096f9');assert.equal(m.tree,'d8e22af9d0c3ad76ab5a23241dedbccfde8858d5');assert.equal(m.files.length,898);
+assert.equal(new Set(m.files.map(x=>x.path)).size,898);
 for(const x of m.files){const b=fs.readFileSync(x.path);assert.equal(b.length,x.size,x.path);assert.equal(crypto.createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex'),x.blob,x.path);}
 assert(!fs.existsSync('database/cep.sqlite'),'PRIVATE_DB_NOT_ALLOWED_IN_UES');
 for(const p of ['foundation/operational/appliance-actions','foundation/operational/guest-display','foundation/operational/native-device-window','foundation/operational/node-session-route','foundation/operational/terminal-host','main','adapters/native-appliance-runtime']){
@@ -11,7 +11,7 @@ for(const p of ['foundation/operational/appliance-actions','foundation/operation
  assert.equal(spawnSync(process.execPath,['--check','dist/'+p+'.js'],{stdio:'inherit'}).status,0);
 }
 assert.deepEqual(fs.readFileSync('stack/native-typescript/foundation/extensions.css'),fs.readFileSync('dist/foundation/extensions.css'));
-for(const p of ['appliances/catalog-import.mjs','appliances/engine-tools.mjs','appliances/native-engine.mjs','appliances/portable-native-lab.mjs','appliances/source-maintenance.mjs','persistence/native-appliance-provider.mjs','appliances/display-custody.mjs','server.mjs']){
+for(const p of ['appliances/catalog-import.mjs','appliances/engine-tools.mjs','appliances/native-engine.mjs','appliances/portable-native-lab.mjs','appliances/source-maintenance.mjs','persistence/native-appliance-provider.mjs','appliances/display-custody.mjs','appliances/ethernet-fabric.mjs','appliances/qemu-process-custody.mjs','server.mjs']){
  assert.equal(spawnSync(process.execPath,['--check','stack/local-runtime/'+p],{stdio:'inherit'}).status,0);
 }
 assert.equal(spawnSync(process.env.CEP_APPLIANCE_PYTHON||'python',['-c','import ast,sys,pathlib; [ast.parse(pathlib.Path(p).read_text(encoding="utf-8")) for p in sys.argv[1:]]','stack/local-runtime/appliances/vbox-source-control.py','stack/local-runtime/appliances/vbox_installed_com.py'],{stdio:'inherit'}).status,0);
