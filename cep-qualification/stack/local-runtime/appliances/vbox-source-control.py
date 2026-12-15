@@ -1,8 +1,8 @@
 """Exact VirtualBox source-session observation and guarded native maintenance.
 
 Uses the installed vendor SDK; no registration, fallback hypervisor, lock-file
-deletion, or cold boot. A write lock fences discardSavedState(False), which
-retains the saved-state file. Online actions use the provider's shared session.
+deletion, or cold boot. Shared Console access acts on an exact live session.
+A write lock fences discardSavedState(False), which retains the saved-state file.
 """
 import hashlib
 import json
@@ -14,7 +14,16 @@ from pathlib import Path
 def fail(code):
     raise ValueError(code)
 
-def sdk():
+def sdk(executable):
+    if os.name == "nt" and executable:
+        import vbox_installed_com
+        try:
+            return vbox_installed_com.InstalledVBox(executable)
+        except OSError as exc:
+            # A selected installation can provide COM without registering its Python client.
+            installed_com_error = str(exc)
+    else:
+        installed_com_error = None
     # The vendor installer may expose its SDK outside Python's default path.
     for root in [os.environ.get("VBOX_MSI_INSTALL_PATH"), os.environ.get("VBOX_INSTALL_PATH"),
                  str(Path(os.environ["ProgramFiles"]) / "Oracle" / "VirtualBox") if os.environ.get("ProgramFiles") else None]:
@@ -66,15 +75,22 @@ def sdk():
                     return value
             class NativeCOM:
                 def __init__(self):
-                    self.vbox = NativeInterface(gencache.EnsureDispatch("VirtualBox.VirtualBox"))
+                    try:
+                        self.client = NativeInterface(gencache.EnsureDispatch("VirtualBox.VirtualBoxClient"))
+                    except Exception:
+                        self.client = None
+                    self.vbox = self.client.virtualBox if self.client else NativeInterface(gencache.EnsureDispatch("VirtualBox.VirtualBox"))
                     self.constants = constants
                 def getSessionObject(self, _vbox):
-                    return NativeInterface(gencache.EnsureDispatch("VirtualBox.Session"))
+                    return self.client.session if self.client else NativeInterface(gencache.EnsureDispatch("VirtualBox.Session"))
                 def deinit(self):
                     self.vbox = None
+                    self.client = None
             return NativeCOM()
-        except (ImportError, OSError):
-            fail("APPLIANCE_VBOX_SOURCE_COM_UNAVAILABLE")
+        except (ImportError, OSError) as exc:
+            if installed_com_error:
+                fail("APPLIANCE_VBOX_SOURCE_COM_UNAVAILABLE:" + installed_com_error)
+            raise ValueError("APPLIANCE_VBOX_SOURCE_COM_UNAVAILABLE") from exc
 
 def path_identity(actual, expected):
     if not actual or not expected:
@@ -168,14 +184,32 @@ def require_epoch(machine, c, request):
         fail("APPLIANCE_SOURCE_DEFINITION_CHANGED")
     return actual
 
+def require_live_session(machine, c, request, state):
+    require_binding(machine, request)
+    observed = observe(machine, c)
+    if observed["state"] != state or observed["sessionState"] != "Locked":
+        fail("APPLIANCE_SOURCE_STATE_CHANGED")
+    if process_observation(observed["sessionPID"]) != request.get("processObservation"):
+        fail("APPLIANCE_SOURCE_SESSION_IDENTITY_CHANGED")
+    return observed
+
+
+def guest_acpi_ready(console):
+    try:
+        return bool(console.getGuestEnteredACPIMode())
+    except AttributeError:
+        return bool(console.guestEnteredACPIMode)
+
 def main(request):
     if not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", request.get("machineId", "")):
         fail("APPLIANCE_SOURCE_MACHINE_ID_REQUIRED")
-    manager = sdk()
+    manager = sdk(request.get("executable"))
     session = None
     locked = False
     try:
         vbox, c = manager.vbox, manager.constants
+        if request.get("version") and re.match(r"^\d+\.\d+\.\d+", str(vbox.version)).group() != request["version"]:
+            fail("APPLIANCE_SOURCE_SDK_VERSION_MISMATCH")
         machine = vbox.findMachine(request["machineId"])
         require_binding(machine, request)
         result = observe(machine, c)
@@ -196,16 +230,51 @@ def main(request):
                 except OSError:
                     result["savedIdentity"] = None
             process = process_observation(result["sessionPID"])
+            if result["state"] in ("Running","Paused") and result["sessionState"] == "Locked" and process:
+                session = manager.getSessionObject(vbox)
+                try:
+                    machine.lockMachine(session, c.LockType_Shared)
+                    locked = True
+                    require_binding(session.machine, request)
+                    console = session.console
+                    result["sharedConsoleAvailable"] = bool(console)
+                    result["guestAcpiReady"] = bool(console) and guest_acpi_ready(console)
+                except Exception as exc:
+                    result["guestAcpiReady"] = False
+                    result["guestAcpiReason"] = str(exc)[:240]
+                finally:
+                    if locked:
+                        session.unlockMachine()
+                        locked = False
             again = observe(machine, c)
             for key in ("state", "lastStateChange", "sessionState", "sessionPID", "sessionName", "stateFilePath"):
                 if result[key] != again[key]:
                     fail("APPLIANCE_SOURCE_PROVIDER_OBSERVATION_CHANGED")
             result["processObservation"] = process
             return result
-        if mode not in ("discard", "live-resume-shutdown"):
+        if mode not in ("discard", "resume", "powerbutton"):
             fail("APPLIANCE_SOURCE_ACTION_INVALID")
         require_epoch(machine, c, request)
         session = manager.getSessionObject(vbox)
+        if mode in ("resume", "powerbutton"):
+            expected = "Paused" if mode == "resume" else "Running"
+            require_live_session(machine, c, request, expected)
+            machine.lockMachine(session, c.LockType_Shared)
+            locked = True
+            require_epoch(machine, c, request)
+            require_live_session(machine, c, request, expected)
+            require_binding(session.machine, request)
+            console = session.console
+            if not console:
+                fail("APPLIANCE_SOURCE_LIVE_CONSOLE_UNAVAILABLE")
+            if mode == "resume":
+                console.resume()
+                require_live_session(machine, c, request, "Running")
+            else:
+                if not guest_acpi_ready(console):
+                    fail("APPLIANCE_SOURCE_GUEST_ACPI_NOT_READY")
+                console.powerButton()
+            return {"action": mode, "previousState": expected, "providerSessionFenced": True}
         if mode == "discard":
             if result["state"] != "Saved" or result["sessionState"] != "Unlocked":
                 fail("APPLIANCE_SOURCE_DISCARD_REQUIRES_SAVED_UNLOCKED_VM")
@@ -224,29 +293,6 @@ def main(request):
                 fail("APPLIANCE_SOURCE_DISCARD_READBACK_UNCERTAIN")
             return {"action": mode, "state": after["state"], "savedPath": saved,
                     "savedFileRetained": True, "providerSessionFenced": True}
-        if result["state"] not in ("Paused","Running") or result["sessionState"] != "Locked":
-            fail("APPLIANCE_SOURCE_LIVE_SESSION_REQUIRED")
-        machine.lockMachine(session, c.LockType_Shared)
-        locked = True
-        current = require_epoch(session.machine, c, request)
-        expected = request.get("sessionProcess")
-        if (not expected or current["sessionPID"] != expected.get("pid") or
-                process_observation(current["sessionPID"]) != expected):
-            fail("APPLIANCE_SOURCE_SESSION_PROCESS_CHANGED")
-        console = session.console
-        if console.state != session.machine.state:
-            fail("APPLIANCE_SOURCE_STATE_CHANGED")
-        resumed = current["state"] == "Paused"
-        if resumed:
-            console.resume()
-            if console.state != c.MachineState_Running:
-                fail("APPLIANCE_SOURCE_RESUME_READBACK_UNCERTAIN")
-        if console.state != c.MachineState_Running:
-            fail("APPLIANCE_SOURCE_STATE_CHANGED")
-        if process_observation(current["sessionPID"]) != expected:
-            fail("APPLIANCE_SOURCE_SESSION_PROCESS_CHANGED")
-        console.powerButton()
-        return {"action": mode, "resumed": resumed, "acpiRequested": True, "providerSessionFenced": True}
     finally:
         try:
             if locked:

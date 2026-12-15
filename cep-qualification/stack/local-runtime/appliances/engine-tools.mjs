@@ -18,6 +18,7 @@ const engines = {
   vpcs: ['CEP_VPCS', join(gns3, 'vpcs', 'vpcs.exe'), ['-v']],
 };
 const verifiedTools = new Map();
+export const legacyQemuPcProfile = 'pc-nehalem-virtio-nohpet';
 
 export const applianceStorageRoot = process.env.CEP_APPLIANCE_STORAGE_ROOT || (process.platform === 'win32' ? 'E:\\CEP_Runtime' : null);
 

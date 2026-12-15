@@ -5,10 +5,10 @@ import {createServer} from 'node:net';
 import {access,copyFile,lstat,mkdir,mkdtemp,readFile,rename,realpath,rmdir,unlink,writeFile} from 'node:fs/promises';
 import {once} from 'node:events';
 import {createInterface} from 'node:readline';
-import {join} from 'node:path';
+import {join,relative} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {freemem, totalmem} from 'node:os';
-import {ovmfFirmware,tool,runTool} from './engine-tools.mjs';
+import {legacyQemuPcProfile,ovmfFirmware,tool,runTool} from './engine-tools.mjs';
 import {startDynamipsConsole} from './dynamips-console.mjs';
 import {assertPortableFirmwarePair,firmwarePin} from './portable-native-lab.mjs';
 
@@ -57,6 +57,8 @@ async function serialTransport(listener, process) {
 class Qmp {
   next = 0;
   pending = new Map();
+  eventSequence = 0;
+  shutdownEvent = null;
 
   constructor(socket) {
     this.socket = socket;
@@ -75,6 +77,10 @@ class Qmp {
     this.lines.on('line', line => {
       let message;
       try { message = JSON.parse(line); } catch { return; }
+      if(message.event==='SHUTDOWN'){
+        this.shutdownEvent={sequence:++this.eventSequence,data:message.data??{},timestamp:message.timestamp??null};
+        return;
+      }
       const request = this.pending.get(message.id);
       if (!request) return;
       this.pending.delete(message.id);
@@ -125,7 +131,11 @@ async function prepareDisks(cwd, assets) {
     const path = join(cwd, 'drive-' + slot + '.qcow2');
     let exists = false;
     try { await access(path); exists = true; } catch (error) { if (error.code !== 'ENOENT') throw error; }
-    if (!exists) await runTool(img, ['create','-f','qcow2','-F',asset.format,'-b',asset.path,path]);
+    if (!exists) {
+      // A managed base and overlay share the same provider-verified storage root.
+      const backing=asset.managed?relative(cwd,asset.path).replaceAll('\\','/'):asset.path;
+      await runTool(img, ['create','-f','qcow2','-F',asset.format,'-b',backing,path]);
+    }
     disks.push({path, cd:false});
   }
   if (disks.length && disks.every(disk => disk.cd)) {
@@ -171,14 +181,19 @@ async function qemuFirmware(cwd,seed) {
 async function qemu({instance, specification, cwd, ports, assets, terminal, binding, storage,firmwareSeed}) {
   const toolPath = await tool('qemu');
   if (!assets.length) throw Error('APPLIANCE_QEMU_DISK_REQUIRED');
+  const legacyPc=specification.hardwarePreset===legacyQemuPcProfile;
+  if(specification.hardwarePreset!==undefined&&(!legacyPc||specification.firmware!=='bios'||
+     specification.diskWiring!=null||assets.length!==1||assets[0].format==='iso'))
+    throw Error('APPLIANCE_QEMU_LEGACY_PC_REQUIRES_STANDALONE_BIOS_DISK');
   if (specification.memMiB * 1024 ** 2 > Math.min(totalmem(), freemem() - 256 * 1024 ** 2)) {
     throw Error('APPLIANCE_HOST_MEMORY_UNAVAILABLE');
   }
   const firmware=specification.firmware==='uefi'?await qemuFirmware(cwd,firmwareSeed):null;
   const disks = await prepareDisks(cwd, assets);
-  const args = ['-machine',firmware?'q35,accel=tcg':'pc,accel=tcg','-cpu','max','-smp',String(specification.cpus),'-m',String(specification.memMiB),
+  const args = ['-machine',firmware?'q35,accel=tcg':'pc,accel=tcg','-cpu',legacyPc?'Nehalem':'max','-smp',String(specification.cpus),'-m',String(specification.memMiB),
     '-uuid',binding.epoch,'-nodefaults','-display','none','-vga','std',
     '-usb','-device','usb-tablet','-monitor','none','-no-user-config','-no-shutdown'];
+  if(legacyPc)args.push('-no-hpet');
   if(firmware)args.push('-drive','if=pflash,unit=0,format=raw,readonly=on,file='+qemuFile(firmware.code),
     '-drive','if=pflash,unit=1,format=raw,file='+qemuFile(firmware.variableStore));
   args.push('-boot',disks.some(disk => disk.cd) ? 'order=dc,strict=on' : 'order=c,strict=on');
@@ -196,7 +211,7 @@ async function qemu({instance, specification, cwd, ports, assets, terminal, bind
         '-device',`scsi-hd,drive=cep-drive${index},bus=${id}.0,scsi-id=${slot.target},lun=0,bootindex=${index+1}`);
     } else {
       const driveIndex = slot?.bus === 'ide' && !cd ? slot.controller * 2 + slot.target : index;
-      args.push('-drive',disk+',index='+driveIndex+',media='+(cd?'cdrom,format=raw,readonly=on':'disk,format=qcow2'));
+      args.push('-drive',disk+(legacyPc?',if=virtio':'')+',index='+driveIndex+',media='+(cd?'cdrom,format=raw,readonly=on':'disk,format=qcow2'));
     }
   });
   ports.forEach((port, index) => {

@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {lstat,open,readFile,realpath,stat,mkdir,link,unlink,writeFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
-import {ovmfFirmware} from './engine-tools.mjs';
+import {legacyQemuPcProfile,ovmfFirmware} from './engine-tools.mjs';
 import {dirname,join} from 'node:path';
 import {selectedLocalPath} from './local-path-custody.mjs';
 
@@ -16,7 +16,7 @@ const invalid=()=>Error('APPLIANCE_PORTABLE_LAB_MANIFEST_INVALID');
 
 export function portableQemuProfile(specification,diskCount){
   if(!record(specification))throw invalid();
-  const {cpus,memMiB,nic,firmware,diskWiring}=specification;
+  const {cpus,memMiB,nic,firmware,diskWiring,hardwarePreset}=specification;
   if(!Number.isSafeInteger(cpus)||cpus<1||cpus>256||!Number.isSafeInteger(memMiB)||memMiB<16||memMiB>1048576||
       !['bios','uefi'].includes(firmware)||!['e1000','rtl8139','virtio-net-pci','ne2k_pci'].includes(nic))throw invalid();
   if(!Array.isArray(specification.ports)||specification.ports.length>32)throw invalid();
@@ -25,6 +25,7 @@ export function portableQemuProfile(specification,diskCount){
     return {id:port.id,adapter:0,port:index,label:port.id};
   });
   if(diskWiring!=null&&(!Array.isArray(diskWiring)||diskWiring.length!==diskCount))throw invalid();
+  if(hardwarePreset!==undefined&&(hardwarePreset!==legacyQemuPcProfile||firmware!=='bios'||diskCount!==1||diskWiring!=null))throw invalid();
   const addresses=new Set();
   const wiring=diskWiring?.map(entry=>{
     if(!record(entry))throw invalid();
@@ -35,7 +36,7 @@ export function portableQemuProfile(specification,diskCount){
     addresses.add(key);
     return {bus,controller,target,...(bus==='scsi'?{model}:{})};
   });
-  return {cpus,memMiB,nic,firmware,ports,limitations:[],...(wiring?{diskWiring:wiring}:{})};
+  return {cpus,memMiB,nic,firmware,ports,limitations:[],...(wiring?{diskWiring:wiring}:{}),...(hardwarePreset?{hardwarePreset}:{})};
 }
 
 const firmwareError=()=>Error('APPLIANCE_PORTABLE_LAB_FIRMWARE_STATE_CHANGED');

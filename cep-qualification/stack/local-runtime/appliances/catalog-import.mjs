@@ -5,7 +5,7 @@ import {access, link, mkdir, open, readFile, readdir, realpath, rename, rm, stat
 import {once} from 'node:events';
 import {basename, dirname, extname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {runTool, tool} from './engine-tools.mjs';
+import {legacyQemuPcProfile,runTool,tool} from './engine-tools.mjs';
 import {selectedLocalPath} from './local-path-custody.mjs';
 
 const formats = new Map(Object.entries({'.qcow2':'qcow2', '.vmdk':'vmdk', '.vdi':'vdi',
@@ -70,7 +70,7 @@ export function vmx(text) {
     }),
     savedStateReference:options.get('checkpoint.vmstate') || null,
     memMiB: Number(options.get('memsize') ?? 1024), cpus: Number(options.get('numvcpus') ?? 1),
-    firmware: options.get('firmware') ?? 'BIOS'};
+    firmware: options.get('firmware')?.toLowerCase()==='efi'?'UEFI':options.get('firmware')??'BIOS'};
 }
 
 export async function inspectMachineState(file, spec, diskFiles, provider) {
@@ -243,7 +243,7 @@ function profileFor(options, engine) {
   }
   if (engine === 'iou') limitations.push('APPLIANCE_IOU_RUNTIME_UNAVAILABLE');
   return {cpus, memMiB, nic, firmware, platform, nvram, idlePc, ports, limitations,
-    ...(diskWiring ? {diskWiring} : {})};
+    ...(diskWiring ? {diskWiring} : {}),...(options.hardwarePreset?{hardwarePreset:options.hardwarePreset}:{})};
 }
 
 export async function selectGns3Device(plan,{sourceNodeId,projectRevision},signal) {
@@ -283,6 +283,9 @@ export async function selectGns3Device(plan,{sourceNodeId,projectRevision},signa
 export async function inspectImport(path, options = {}, signal) {
   const file = await sourceFile(path);
   const ext = extname(file).toLowerCase();
+  if(options.hardwarePreset!==undefined&&(options.hardwarePreset!==legacyQemuPcProfile||
+      !['.qcow2','.raw','.img'].includes(ext)||options.diskSlots!=null||String(options.firmware??'bios').toLowerCase()!=='bios'))
+    throw Error('APPLIANCE_QEMU_LEGACY_PC_REQUIRES_STANDALONE_BIOS_DISK');
   if (ext === '.gns3') {
     const text = await textDescriptor(file);
     const body = JSON.parse(text), mapped = project(body);
@@ -348,7 +351,9 @@ async function withReadCustody(paths, work) {
     "$ErrorActionPreference='Stop'",
     '$handles=@()',
     'try {',
-    '  $paths=ConvertFrom-Json -InputObject ([Console]::ReadLine())',
+    '  $encoded=[Console]::ReadLine()',
+    '  $json=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded))',
+    '  $paths=ConvertFrom-Json -InputObject $json',
     '  foreach ($item in $paths) { $handles += [IO.File]::Open($item, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read) }',
     "  [Console]::WriteLine('LOCKED')",
     '  [Console]::Out.Flush()',
@@ -360,7 +365,7 @@ async function withReadCustody(paths, work) {
   const exited = once(lock, 'close');
   lock.stdin.on('error', () => {});
   lock.stderr.resume();
-  lock.stdin.write(JSON.stringify([...new Set(paths)]) + '\n');
+  lock.stdin.write(Buffer.from(JSON.stringify([...new Set(paths)]),'utf8').toString('base64') + '\n');
   try {
     const response = await Promise.race([
       once(lock.stdout, 'data').then(([data]) => data.toString('utf8').trim()),
@@ -378,6 +383,28 @@ async function fingerprint(path, signal) {
   const digest = createHash('sha256');
   for await (const data of createReadStream(path, {signal})) digest.update(data);
   return digest.digest('hex');
+}
+
+export async function bindRelocatedExternalAsset(asset,requested,signal,admit){
+  const custody=JSON.parse(asset.source_json);
+  if(asset.root_id||!(/^[a-f0-9]{64}$/.test(custody.digest||''))||custody.chain)
+    throw Error('APPLIANCE_RELINK_REQUIRES_STANDALONE_EXTERNAL_ASSET');
+  const path=await selectedLocalPath(requested,'APPLIANCE_RELINK_PATH_CHANGED');
+  const readStamp=async()=>{
+    const info=await stat(path,{bigint:true});
+    if(!info.isFile()||info.size!==BigInt(asset.byte_length))throw Error('APPLIANCE_RELINK_CONTENT_MISMATCH');
+    return {device:info.dev,inode:info.ino,size:info.size,modified:info.mtimeNs,changed:info.ctimeNs};
+  };
+  return withReadCustody([path],async()=>{
+    const original=await readStamp();
+    if(await fingerprint(path,signal)!==custody.digest)throw Error('APPLIANCE_RELINK_CONTENT_MISMATCH');
+    const current=await readStamp();
+    if(Object.keys(original).some(key=>original[key]!==current[key])||
+      await selectedLocalPath(path,'APPLIANCE_RELINK_PATH_CHANGED')!==path)throw Error('APPLIANCE_RELINK_PATH_CHANGED');
+    signal?.throwIfAborted();
+    // Use the same timestamp representation as the normal asset reader.
+    return admit(path,(await stat(path)).mtimeMs,custody);
+  });
 }
 
 export async function resolveVariantMedia(plan, variant, selected, customVariant, signal) {
@@ -538,13 +565,29 @@ async function diskChain(source, executable, signal, allowBacking, sourceFormat)
   return chain;
 }
 
+async function qemuOverlayInfo(overlay,base,virtual,executable,signal){
+  const report=JSON.parse((await runTool(executable,['info','--output=json','-f','qcow2',overlay],{signal})).stdout);
+  const backing=report['full-backing-filename']??report['backing-filename'];
+  if(report.encrypted||report['virtual-size']!==virtual||
+      !backing||await realpath(resolve(dirname(overlay),backing))!==base)throw Error('APPLIANCE_CLONE_BACKING_IDENTITY_CHANGED');
+  return report;
+}
+
+export async function inspectQemuOverlay({overlay,base,virtual,signal}){
+  const executable=await tool('image');
+  return withReadCustody([overlay,base],async()=>{
+    const report=await qemuOverlayInfo(overlay,base,virtual,executable,signal);
+    const check=JSON.parse((await runTool(executable,['check','--output=json','-f','qcow2',overlay],{signal,timeout:120000})).stdout);
+    return {format:report.format,virtualBytes:report['virtual-size'],allocatedBytes:report['actual-size'],
+      dirty:report['dirty-flag']===true,checkpointCount:report.snapshots?.length??0,formatCheck:check};
+  });
+}
+
 export async function stageIndependentQemuCopy({overlay,base,destination,virtual,signal,snapshot=null}) {
   const executable=await tool('image');
   return withReadCustody([overlay,base],async()=>{
-    const report=JSON.parse((await runTool(executable,['info','--output=json','-f','qcow2',overlay],{signal})).stdout);
-    const backing=report['full-backing-filename']??report['backing-filename'];
-    if(report['dirty-flag']||report.encrypted||report['virtual-size']!==virtual||
-        !backing||await realpath(resolve(dirname(overlay),backing))!==base)throw Error('APPLIANCE_CLONE_BACKING_IDENTITY_CHANGED');
+    const report=await qemuOverlayInfo(overlay,base,virtual,executable,signal);
+    if(report['dirty-flag'])throw Error('APPLIANCE_CLONE_BACKING_IDENTITY_CHANGED');
     if(snapshot&&(!/^cep-[a-f0-9]{32}$/.test(snapshot)||!report.snapshots?.some(item=>item.name===snapshot))) {
       throw Error('APPLIANCE_DISK_SNAPSHOT_SOURCE_MISMATCH');
     }
@@ -605,7 +648,8 @@ export async function stageImport(plan, {root, rootId, managed, signal,operation
   const imageTool = plan.engine === 'qemu' ? await tool('image') : null;
   if (plan.sourceState?.locks.length) throw Error('APPLIANCE_SOURCE_LOCK_OWNERSHIP_UNRESOLVED');
   const formatAt=slot=>plan.format==='gns3-device'&&slot===1?'ios-startup':undefined;
-  const observed = plan.archiveBytes ? [] : await Promise.all(plan.diskFiles.map((source,slot) => diskChain(source, imageTool, signal, managed,formatAt(slot))));
+  const observed = plan.archiveBytes ? [] : await withReadCustody([plan.file,...plan.diskFiles],()=>
+    Promise.all(plan.diskFiles.map((source,slot) => diskChain(source, imageTool, signal, managed,formatAt(slot)))));
   if(plan.portableStandalone&&observed.some(chain=>chain.length!==1||chain[0].format!=='qcow2')){
     throw Error('APPLIANCE_PORTABLE_LAB_STANDALONE_QCOW_REQUIRED');
   }
