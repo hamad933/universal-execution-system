@@ -250,7 +250,11 @@ async function qemu({instance, specification, cwd, ports, assets, terminal, bind
     recordLaunch?.(launch);
     const logPath=join(cwd,'qemu-'+binding.epoch+'.log');log=await open(logPath,'wx',0o600);
     await Promise.all([control.release(),serial.release(),...ports.map(port=>storage.releaseReservation(port))]);
-    child=spawn(toolPath,args,{cwd,windowsHide:true,stdio:['ignore','ignore',log.fd]});
+    // QEMU is an independently owned appliance, not a disposable child of
+    // the runtime provider. On Windows libuv otherwise associates children
+    // with its kill-on-close job; detached preserves the recorded engine
+    // across a provider crash. Normal stop still uses exact live custody.
+    child=spawn(toolPath,args,{cwd,detached:true,windowsHide:true,stdio:['ignore','ignore',log.fd]});
     stopped=new Promise(resolve=>{child.once('exit',(code,signal)=>resolve({code,signal}));child.once('error',error=>resolve({error:error.code||error.message}));});
     await log.close();log=null;
     let identity;
