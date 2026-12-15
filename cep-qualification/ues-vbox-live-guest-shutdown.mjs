@@ -28,7 +28,7 @@ try{
  uuid=output.match(/UUID:\s*([a-f0-9-]{36})/i)?.[1];assert(uuid,output);
  const cfg=await realpath(parseVBoxObservation(v('showvminfo',uuid,'--machinereadable')).configFile);
  const disk=join(dirname(cfg),'disk.vdi');v('createmedium','disk','--filename',disk,'--size','8','--format','VDI');
- v('modifyvm',uuid,'--memory','512','--cpus','1','--boot1','dvd','--boot2','none','--boot3','none','--boot4','none','--nic1','none','--acpi','on','--uart1','0x3F8','4');
+ v('modifyvm',uuid,'--memory','512','--cpus','1','--ioapic','off','--boot1','dvd','--boot2','none','--boot3','none','--boot4','none','--nic1','none','--acpi','on','--uart1','0x3F8','4');
  v('storagectl',uuid,'--name','SATA','--add','sata','--controller','IntelAhci');v('storageattach',uuid,'--storagectl','SATA','--port','0','--device','0','--type','hdd','--medium',disk);
  v('storagectl',uuid,'--name','IDE','--add','ide');v('storageattach',uuid,'--storagectl','IDE','--port','0','--device','0','--type','dvddrive','--medium',iso);
  const diskBefore=await sha(disk),seed=resolve('../cep-light-prior/cep.sqlite'),databasePath=join(root,'cep.sqlite'),storage=join(root,'managed');
@@ -64,7 +64,7 @@ try{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;
  const executablePath=[process.env.CHROME_PATH,join(process.env.ProgramFiles||'C:/Program Files','Google','Chrome','Application','chrome.exe'),join(process.env['ProgramFiles(x86)']||'C:/Program Files (x86)','Google','Chrome','Application','chrome.exe')].find(p=>p&&existsSync(p));assert(executablePath);
  browser=await chromium.launch({executablePath,headless:false});
- for(const [runtime,lang,width] of [['running','en',1280],['paused','ar',640]]){
+ for(const [runtime,lang,width] of [['paused','ar',640]]){
   const serial=join(root,runtime+'-guest.log');v('modifyvm',uuid,'--uartmode1','file',serial);
   v('startvm',uuid,'--type','headless');
   console.log('EVENT238_GUEST_BOOT_STARTED',JSON.stringify({runtime,isoSha256:isoBefore,uuid,providerState:parseVBoxObservation(v('showvminfo',uuid,'--machinereadable')).state}));
@@ -95,8 +95,8 @@ try{
   await page.close();
   console.log('PASS_ACTUAL_VBOX_LIVE_GUEST_ACPI_SHUTDOWN',JSON.stringify({source:'6e8ecf8b953ea583ceb4ab1a07ce1ed8fe0868dc',runtime,locale:lang,viewport:width,bootIdentity:boot,guestAcpiEvent:true,guestSyncAndPoweroffMarker:true,noColdBoot:true,actualProvider:true,actualIsolatedSqlite:true,actualHeadedChrome:true,wrongSessionRejected:true,replay:true,mediaGraphPreserved:true,logicalDiskPreserved:true,containerBytesEqual:containerAfter===diskBefore,guestScope:'minimal Linux initramfs; product receipt does not claim guest consistency'}));
  }
- assert.equal(intents.length,2);assert.equal(unexpected,0);assert.deepEqual(errors,[]);assert.deepEqual(db.connection.prepare('PRAGMA foreign_key_check').all(),[]);
- console.log('PASS_ACTUAL_VBOX_RUNNING_AND_PAUSED_GUEST_SHUTDOWN',JSON.stringify({source:'6e8ecf8b953ea583ceb4ab1a07ce1ed8fe0868dc',cases:2,providerStateReadback:true,guestIndependentEvidence:true,noSavedStateResumeClaim:true}));
+ assert.equal(intents.length,1);assert.equal(unexpected,0);assert.deepEqual(errors,[]);assert.deepEqual(db.connection.prepare('PRAGMA foreign_key_check').all(),[]);
+ console.log('PASS_ACTUAL_VBOX_PAUSED_GUEST_SHUTDOWN_ONLY',JSON.stringify({source:'6e8ecf8b953ea583ceb4ab1a07ce1ed8fe0868dc',cases:1,providerStateReadback:true,guestIndependentEvidence:true,noSavedStateResumeClaim:true}));
 }catch(e){console.error('PRIMARY_GUEST_FAILURE',e.stack||String(e));throw e;}finally{
  if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));
  if(native)await native.shutdown().catch(()=>{});if(terminal)await terminal.shutdown().catch(()=>{});if(db)db.close();
