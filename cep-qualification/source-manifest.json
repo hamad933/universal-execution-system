@@ -1,6 +1,6 @@
 {
-  "commit": "737b45a2a16c0428469724823ab0366783d096f9",
-  "tree": "d8e22af9d0c3ad76ab5a23241dedbccfde8858d5",
+  "commit": "0c72e53a2c31486dc0f1c1e2bb36f1fe8a4bf04e",
+  "tree": "6171ed12202e5eed0ed02d21ace6a0f709216035",
   "files": [
     {
       "path": ".gitattributes",
@@ -2119,8 +2119,8 @@
     },
     {
       "path": "stack/local-runtime/appliances/native-engine.mjs",
-      "blob": "d29478cc373942d40c836068b1a1de0d22d491ad",
-      "size": 25564
+      "blob": "2109e75683bd2da82596bef0da048f14aedcde39",
+      "size": 25878
     },
     {
       "path": "stack/local-runtime/appliances/portable-native-lab.mjs",
@@ -2129,8 +2129,8 @@
     },
     {
       "path": "stack/local-runtime/appliances/qemu-process-custody.mjs",
-      "blob": "d1a02b8984ce11783083ac730ed36bf1718729aa",
-      "size": 9893
+      "blob": "933555b851d1447e5a3ba300834fd51e4884d742",
+      "size": 10576
     },
     {
       "path": "stack/local-runtime/appliances/source-access-win.py",
