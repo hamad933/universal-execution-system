@@ -13,7 +13,7 @@ import {EthernetFabric} from './stack/local-runtime/appliances/ethernet-fabric.m
 import {runTool,ovmfFirmware} from './stack/local-runtime/appliances/engine-tools.mjs';
 import {startEngine} from './stack/local-runtime/appliances/native-engine.mjs';
 import {ConptyTerminalManager} from './stack/local-runtime/terminal/conpty-terminal-manager.mjs';
-const source='3dade32edafa8ac7986c88c6804a616aac43b7ec';
+const source='b9a4596268b063884cf975b14d2b4ee4b37edcad';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const md5=b=>createHash('md5').update(b).digest('hex');
 const pass=(name,receipt)=>console.log('PASS_EVENT234_'+name,JSON.stringify({source,...receipt}));
