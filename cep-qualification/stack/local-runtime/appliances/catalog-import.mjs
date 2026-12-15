@@ -29,7 +29,7 @@ async function sourceFile(path) {
   return actual;
 }
 
-async function relativeMedia(descriptor, locator) {
+export async function relativeMedia(descriptor, locator) {
   if (typeof locator !== 'string' || isAbsolute(locator) || /[:]/.test(locator) || locator.split(/[\\/]/).includes('..')) {
     throw Error('APPLIANCE_RELATIVE_MEDIA_UNSAFE');
   }
@@ -439,7 +439,7 @@ async function diskInfo(path, executable, signal, {allowBacking = false, declare
     ...(backing ? {backing,backingFormat:report['backing-filename-format']} : {})};
 }
 
-async function backingPath(scope, descriptor, locator) {
+export async function backingPath(scope, descriptor, locator) {
   if (!/^[^:]+$/.test(locator) || isAbsolute(locator) || locator.includes('\0')) {
     throw Error('APPLIANCE_DISK_CHAIN_BACKING_SELECTION_REQUIRED');
   }
@@ -456,7 +456,7 @@ async function backingPath(scope, descriptor, locator) {
   return actual;
 }
 
-async function readVmdkDescriptor(path) {
+export async function readVmdkDescriptor(path) {
   const handle=await open(path,'r');
   let text;
   try {

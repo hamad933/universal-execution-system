@@ -306,6 +306,51 @@ export function openApplianceCatalog(workspace,invoker) {
         sourcePanel.hidden=false;
         sourcePanel.textContent=T('جارٍ قراءة حالة المصدر الأصلي…','Reading original source state…');
         const current=()=>sequence===sourceObservation&&requested===path.value&&form.isConnected;
+        const addAccessDiagnosis=()=>{
+          const button=document.createElement('button');
+          button.type='button';button.className='btn';
+          button.textContent=T('تشخيص الوصول إلى المصدر','Diagnose source access');
+          const details=document.createElement('div');
+          details.dir='auto';
+          button.onclick=async()=>{
+            if(!current()||button.disabled)return;
+            button.disabled=true;
+            details.textContent=T('جارٍ فحص الموارد المحددة…','Checking selected resources…');
+            try{
+              const {diagnosis}=await applianceRequest('source-access',{path:requested});
+              if(!current())return;
+              const states={
+                SHARING_CONFLICT:T('تعارض مشاركة الملف','File sharing conflict'),
+                LOCK_CONFLICT:T('تعارض قفل الملف','File lock conflict'),
+                ACCESS_DENIED:T('الوصول مرفوض','Access denied'),
+                MISSING:T('مفقود','Missing'),
+                READ_SHARE_AVAILABLE_AT_OBSERVATION:T('القراءة المشتركة متاحة وقت الفحص','Read share available at observation'),
+                ACCESS_OBSERVATION_UNAVAILABLE:T('تعذر إثبات الوصول','Access observation unavailable'),
+                WINDOWS_SHARE_PROVIDER_UNAVAILABLE:T('مزوّد Windows غير متاح','Windows share provider unavailable')
+              };
+              const rows=diagnosis.resources.map(resource=>{
+                const line=document.createElement('li');
+                line.textContent=[resource.path,states[resource.access.state]||resource.access.state,
+                  resource.advisoryMarker?T('علامة قفل؛ المالك غير مثبت','Advisory marker; owner unestablished'):null,
+                  ...(resource.resourceUsers?.processes||[]).map(p=>[T('عملية مرتبطة بالمورد','Resource-associated process'),
+                    'PID '+p.pid,p.creationIdentity,p.application,p.identity,p.executable].filter(Boolean).join(' · '))].filter(Boolean).join(' · ');
+                return line;
+              });
+              for(const missing of diagnosis.unresolved){
+                const line=document.createElement('li');
+                line.textContent=[missing.locator,missing.reason].filter(Boolean).join(' · ');rows.push(line);
+              }
+              const summary=document.createElement('small');
+              summary.textContent=diagnosis.dependencyScope==='DECLARED_SELECTED_RESOURCE_GRAPH'
+                ?T('الموارد المعلنة للمصدر المحدد؛ لا يوجد حجز قراءة دائم أو إثبات لقفل مهجور','Selected declared resources; no retained read custody or stale-lock proof')
+                :T('بعض اعتماديات المصدر غير محسومة؛ النتائج جزئية','Some source dependencies remain unresolved; partial observation');
+              const list=document.createElement('ul');list.append(...rows);
+              details.replaceChildren(summary,list);
+            }catch(error){if(current())details.textContent=String(error.message||error);}
+            finally{if(current())button.disabled=false;}
+          };
+          sourcePanel.append(button,details);
+        };
         try{
           const {source}=await applianceRequest('source-inspect',{path:requested});
           if(!current())return;
@@ -330,8 +375,8 @@ export function openApplianceCatalog(workspace,invoker) {
             saved[source.savedState?.status],source.savedState?.reference,
             T('اتساق إغلاق الضيف وملكية الأقفال غير مثبتين','Guest shutdown consistency and lock ownership not established'),
             source.providerStatus==='UNAVAILABLE'?source.reason:null].filter(Boolean).join(' · ');
-          sourcePanel.replaceChildren(line);
-        }catch(error){if(current())sourcePanel.textContent=String(error.message||error);}
+          sourcePanel.replaceChildren(line);addAccessDiagnosis();
+        }catch(error){if(current()){sourcePanel.textContent=String(error.message||error);addAccessDiagnosis();}}
       };
       const invalidatePreview=()=>{previewPath=null;descriptorDigest=undefined;projectPreview=null;portablePreview=null;commit.hidden=true;renderVariants({});clearSourceObservation();};
       path.oninput=()=>{firmware.value='';firmwareLabel.hidden=true;invalidatePreview();};

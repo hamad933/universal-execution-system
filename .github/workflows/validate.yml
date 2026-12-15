@@ -1,13 +1,13 @@
-name: CEP native source observation qualification
+name: CEP native Windows exact source access qualification
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  windows-source:
+  actual-windows-source-access:
     if: github.actor == github.repository_owner
     runs-on: windows-2025
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
       - shell: pwsh
         run: git config --global core.autocrlf false
@@ -18,69 +18,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Exact source, generated parity and fixtures
+      - name: Exact source and generated parity
         shell: pwsh
         working-directory: cep-qualification
         run: |
-          node verify-native-source-observation.mjs
+          node verify-windows-source-access.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check stack/local-runtime/server.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node --check stack/local-runtime/persistence/native-appliance-provider.mjs
+          python -m py_compile stack/local-runtime/appliances/source-access-win.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Real Windows file handles and Restart Manager process identity
+        shell: pwsh
+        working-directory: cep-qualification
+        run: |
           $env:CEP_APPLIANCE_PYTHON=(Get-Command python).Source
-          node ues-native-source-observation.mjs
+          node ues-windows-source-access.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-  linux-native:
-    if: github.actor == github.repository_owner
-    runs-on: ubuntu-24.04
-    timeout-minutes: 7
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.16.0'
-      - name: Exact source and fixture controls
-        working-directory: cep-qualification
-        run: |
-          node verify-native-source-observation.mjs
-          CEP_APPLIANCE_PYTHON=python3 node ues-native-source-observation.mjs
-      - name: Obtain actual local VirtualBox management provider
-        shell: bash
-        run: |
-          if ! command -v VBoxManage; then
-            sudo apt-get update -qq
-            sudo timeout 180 apt-get install -y --no-install-recommends virtualbox || true
-          fi
-          if test -x /usr/lib/virtualbox/VBoxManage; then
-            /usr/lib/virtualbox/VBoxManage --version
-            echo "CEP_VBOX_MANAGE=/usr/lib/virtualbox/VBoxManage" >> "$GITHUB_ENV"
-            echo "CEP_TEST_ACTUAL_VBOX=1" >> "$GITHUB_ENV"
-          else
-            echo NOT_RUN_ACTUAL_VBOX_PROVIDER_UNAVAILABLE
-          fi
-      - name: Actual isolated registered VM and snapshot metadata
-        working-directory: cep-qualification
-        run: CEP_APPLIANCE_PYTHON=python3 node ues-native-source-observation.mjs
-  browser-fixture:
-    if: github.actor == github.repository_owner
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.16.0'
-      - name: Actual Chrome DOM and independent source status
-        working-directory: cep-qualification
-        shell: bash
-        run: |
-          node verify-native-source-observation.mjs
-          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.52.0
-          CEP_APPLIANCE_PYTHON=python3 node ues-native-source-dom.mjs

@@ -12,6 +12,7 @@ import {engineStatus,ovmfFirmware,runTool,tool} from '../appliances/engine-tools
 import {dynamipsStartupPath,frameOf,startEngine} from '../appliances/native-engine.mjs';
 import {openDockerFabric,retireDockerFabric} from '../appliances/docker-fabric.mjs';
 import {inspectNativeSource} from '../appliances/source-maintenance.mjs';
+import {diagnoseNativeSourceAccess} from '../appliances/source-access.mjs';
 import {portableDiskName,portableLabSchema,portableQemuProfile,readPortableLab,capturePortableFirmware,assertPortableFirmwarePair,stagePortableFirmwareSeed,readManagedFirmwareSeed} from '../appliances/portable-native-lab.mjs';
 import {canonicalJson} from './sqlite-persistence-provider.mjs';
 import {inspectLocalDockerImage,observeProvisionedDockerTarget,provisionLocalDockerTarget,stopLocalDockerTarget} from '../terminal/docker-terminal-target.mjs';
@@ -197,6 +198,8 @@ export class NativeApplianceProvider {
   }
 
   async inspectSource(input) { return inspectNativeSource(input); }
+
+  async diagnoseSourceAccess(input) { return diagnoseNativeSourceAccess(input); }
 
   async preview(input) {
     if (input?.folder) {
