@@ -1428,12 +1428,16 @@ export class NativeApplianceProvider {
         live.attachment = input.attachment;
         return {claimed:true};
       }
-      if (live.attachment !== input.attachment) throw error('APPLIANCE_DISPLAY_INPUT_CUSTODY_MISMATCH',409);
       if (input.kind === 'release') {
+        // Read back released custody for this exact channel and attachment.
+        // An old owner may retry a lost response after another owner claims
+        // the display; never release the newer owner's held inputs.
+        if (live.attachment !== input.attachment) return {released:true,alreadyReleased:true};
         await this.releaseHeld(live);
         live.attachment = null;
         return {released:true};
       }
+      if (live.attachment !== input.attachment) throw error('APPLIANCE_DISPLAY_INPUT_CUSTODY_MISMATCH',409);
       let events;
       if (input.kind === 'key' && qcodes.has(input.key) && typeof input.down === 'boolean') {
         if (input.down) live.heldKeys.add(input.key);
