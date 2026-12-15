@@ -33,10 +33,57 @@ jobs:
           $env:CEP_APPLIANCE_PYTHON=(Get-Command python).Source
           node ues-native-source-observation.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-  actual-vbox-sdk:
+  windows-native-vbox:
+    if: github.actor == github.repository_owner
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Exact source and provider prerequisites
+        shell: pwsh
+        working-directory: cep-qualification
+        run: |
+          node verify-source-session-maintenance.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $cli=Join-Path $env:ProgramFiles 'Oracle\VirtualBox\VBoxManage.exe'
+          if (-not (Test-Path $cli)) {
+            choco install virtualbox -y --no-progress --limit-output --execution-timeout=300
+            if (-not (Test-Path $cli)) { throw 'NATIVE_VBOX_INSTALL_PREREQUISITE_FAILED' }
+          }
+          $root=Split-Path $cli
+          $sdk=Join-Path $root 'sdk\install'
+          $python=(Get-Command python).Source
+          & $cli --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python -m pip install --disable-pip-version-check pywin32
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path (Join-Path $sdk 'vboxapi\__init__.py'))) { throw 'NATIVE_VBOX_SDK_MISSING' }
+          "CEP_VBOX_MANAGE=$cli" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          "CEP_APPLIANCE_PYTHON=$python" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          "VBOX_INSTALL_PATH=$root" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          "PYTHONPATH=$sdk" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Actual Windows VirtualBox SDK session and retained state
+        shell: pwsh
+        working-directory: cep-qualification
+        run: |
+          & $env:CEP_APPLIANCE_PYTHON -u -c 'from vboxapi import VirtualBoxManager; m=VirtualBoxManager(None,None); print(m.vbox.version,flush=True); m.deinit()'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node ues-source-session-maintenance.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  linux-sdk-diagnostic:
     if: github.actor == github.repository_owner
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,20 +92,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Exact source and official isolated SQLite prerequisites
+      - name: Exact source and dependencies
         working-directory: cep-qualification
         run: |
           node verify-source-session-maintenance.mjs
           npm ci --ignore-scripts --no-audit --no-fund
-      - name: Actual management provider and vendor SDK
+      - name: Real SDK startup diagnosis with unbuffered lifetime markers
         shell: bash
         run: |
           sudo apt-get update -qq
-          sudo timeout 180 apt-get install -y --no-install-recommends virtualbox || true
+          sudo timeout 120 apt-get install -y --no-install-recommends virtualbox || true
           test -x /usr/lib/virtualbox/VBoxManage
           /usr/lib/virtualbox/VBoxManage --version
-          VBOX_APP_HOME=/usr/lib/virtualbox /usr/bin/python3 -c 'from vboxapi import VirtualBoxManager; m=VirtualBoxManager(None,None); print(m.vbox.version); m.deinit()'
-      - name: Actual provider session custody and explicit retained-state detachment
+          export VBOX_APP_HOME=/usr/lib/virtualbox
+          export LD_LIBRARY_PATH=/usr/lib/virtualbox
+          /usr/bin/python3 -u -X faulthandler -c 'print("before import",flush=True); from vboxapi import VirtualBoxManager; print("before manager",flush=True); m=VirtualBoxManager("XPCOM",None); print("manager ready",flush=True); print(m.vbox.version,flush=True); m.deinit(); print("deinit ready",flush=True)'
+      - name: Actual SDK custody and maintenance
         working-directory: cep-qualification
-        shell: bash
-        run: CEP_VBOX_MANAGE=/usr/lib/virtualbox/VBoxManage CEP_APPLIANCE_PYTHON=/usr/bin/python3 VBOX_APP_HOME=/usr/lib/virtualbox node ues-source-session-maintenance.mjs
+        run: CEP_VBOX_MANAGE=/usr/lib/virtualbox/VBoxManage CEP_APPLIANCE_PYTHON=/usr/bin/python3 VBOX_APP_HOME=/usr/lib/virtualbox LD_LIBRARY_PATH=/usr/lib/virtualbox node ues-source-session-maintenance.mjs
