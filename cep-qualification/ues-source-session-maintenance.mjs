@@ -24,6 +24,7 @@ try{
  v('storageattach',uuid,'--storagectl','SATA','--port','0','--device','0','--type','hdd','--medium',disk);
  const original=await sha(cfg),diskBefore=await sha(disk);
  const first=await inspectNativeSource({path:cfg});
+ console.log('VBOX_FIRST_ACTUAL_OBSERVATION',JSON.stringify(first));
  assert.equal(first.providerStatus,'OBSERVED',JSON.stringify(first));
  assert(first.providerSession,JSON.stringify(first));
  assert.equal(first.providerSession.state,'PoweredOff');
@@ -37,6 +38,7 @@ try{
  const line=await Promise.race([once(holder.stdout,'data').then(([b])=>b.toString()),once(holder,'exit').then(()=>{throw Error('SDK_HOLDER_EXIT:'+stderr)}),wait(15000).then(()=>{throw Error('SDK_HOLDER_TIMEOUT')})]);
  const pid=JSON.parse(line).pid;
  const locked=await inspectNativeSource({path:cfg});
+ console.log('VBOX_LOCKED_ACTUAL_OBSERVATION',JSON.stringify(locked));
  assert(locked.providerSession,JSON.stringify(locked));
  assert.equal(locked.providerSession.sessionState,'Locked');assert.equal(locked.providerSession.sessionPID,pid);
  assert.equal(locked.providerSession.processObservation?.pid,pid);
@@ -61,6 +63,7 @@ try{
  try{v('adoptstate',uuid,saved);}
  catch(e){console.log('BLOCKED_PROVIDER_ADOPTSTATE_FIXTURE',String(e.stderr||e.message));return;}
  const suspended=await inspectNativeSource({path:cfg});
+ console.log('VBOX_SAVED_ACTUAL_OBSERVATION',JSON.stringify(suspended));
  assert.equal(suspended.runtime,'saved',JSON.stringify(suspended));
  assert(suspended.providerSession,JSON.stringify(suspended));
  assert(suspended.sourceActions.includes('source-discard-state'),JSON.stringify(suspended));
@@ -105,11 +108,11 @@ try{
  assert.deepEqual(db.connection.prepare('PRAGMA foreign_key_check').all(),[]);
  assert.equal(await gitblob(seed),'95535136945c735593c446c2ec05d398018e3672');
  console.log('PASS_ACTUAL_VBOX_DISCARD_PROVIDER_AND_SQLITE',JSON.stringify({source:'e483bb39e1a6cdf65413a23e37af082ecdffb503',actualVendorMethod:true,providerWriteLock:true,opaqueAdoptedReferenceOnly:true,staleTokenRejected:true,wrongStateIdentityRejected:true,providerPoweredOff:true,detachedReference:true,retainedStateBytes:true,diskBytesPreserved:true,mediaGraphPreserved:true,actualSqlite:true,replay:true,lostAckReadback:true,validGuestRAM:false,liveResumeShutdownNotRun:true}));
-}finally{
+}catch(error){console.error('PRIMARY_SOURCE_SESSION_FAILURE',error.stack||String(error));throw error;}finally{
  if(holder){holder.stdin.end();await once(holder,'exit').catch(()=>{});}
  if(native)await native.shutdown().catch(()=>{});if(terminal)await terminal.shutdown().catch(()=>{});if(db)db.close();
- if(uuid)execFileSync(cli,['unregistervm',uuid,'--delete'],{timeout:30000,stdio:'ignore'});
- await rm(root,{recursive:true,force:true,maxRetries:3});
+ if(uuid){try{execFileSync(cli,['unregistervm',uuid,'--delete'],{timeout:30000,stdio:'ignore'});}catch(e){console.error('FIXTURE_UNREGISTER_FAILURE',e.message);}}
+ await rm(root,{recursive:true,force:true,maxRetries:12,retryDelay:500}).catch(e=>console.error('FIXTURE_CLEANUP_PENDING',e.message));
 }
 
 }
