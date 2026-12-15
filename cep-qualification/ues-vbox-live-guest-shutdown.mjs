@@ -67,7 +67,8 @@ try{
  for(const [runtime,lang,width] of [['running','en',1280],['paused','ar',640]]){
   const serial=join(root,runtime+'-guest.log');v('modifyvm',uuid,'--uartmode1','file',serial);
   v('startvm',uuid,'--type','headless');
-  const ready=await until(async()=>{const log=await readFile(serial,'utf8');return /CEP_GUEST_ACPI_READY ([a-f0-9-]+) devices=([1-9][0-9]*)/.exec(log);},90000,'GUEST_ACPI_READY_MISSING');
+  console.log('EVENT238_GUEST_BOOT_STARTED',JSON.stringify({runtime,isoSha256:isoBefore,uuid,providerState:parseVBoxObservation(v('showvminfo',uuid,'--machinereadable')).state}));
+  let ready;try{ready=await until(async()=>{const log=await readFile(serial,'utf8');return /CEP_GUEST_ACPI_READY ([a-f0-9-]+) devices=([1-9][0-9]*)/.exec(log);},120000,'GUEST_ACPI_READY_MISSING');}catch(error){console.error('GUEST_BOOT_DIAGNOSTIC',JSON.stringify({runtime,serialTail:(await readFile(serial,'utf8').catch(e=>String(e))).slice(-16000),providerState:await inspectNativeSource({path:cfg}).catch(e=>({error:e.message}))}));throw error;}
   const boot=ready[1];assert.notEqual(boot,'unknown');
   await until(async()=>{const log=await readFile(serial,'utf8');return log.includes('CEP_GUEST_HEARTBEAT '+boot);},10000,'GUEST_HEARTBEAT_MISSING');
   const before=await inspectNativeSource({path:cfg});assert.equal(before.runtime,'running');assert(before.sourceActions.includes('source-resume-shutdown'),JSON.stringify(before));
@@ -92,10 +93,10 @@ try{
   console.log('VBOX_LIVE_DISK_READBACK',JSON.stringify({runtime,containerBefore:diskBefore,containerAfter,containerBytesEqual:containerAfter===diskBefore,logicalBefore,logicalAfter,logicalBytesEqual:logicalAfter===logicalBefore}));
   assert.equal(logicalAfter,logicalBefore,'GUEST_VISIBLE_DISK_PAYLOAD_CHANGED');assert.equal(await sha(iso),isoBefore);
   await page.close();
-  console.log('PASS_ACTUAL_VBOX_LIVE_GUEST_ACPI_SHUTDOWN',JSON.stringify({source:'f45a2f56b74083ee2d8550b1a572d4aa6ebff06b',runtime,locale:lang,viewport:width,bootIdentity:boot,guestAcpiEvent:true,guestSyncAndPoweroffMarker:true,noColdBoot:true,actualProvider:true,actualIsolatedSqlite:true,actualHeadedChrome:true,wrongSessionRejected:true,replay:true,mediaGraphPreserved:true,logicalDiskPreserved:true,containerBytesEqual:containerAfter===diskBefore,guestScope:'minimal Linux initramfs; product receipt does not claim guest consistency'}));
+  console.log('PASS_ACTUAL_VBOX_LIVE_GUEST_ACPI_SHUTDOWN',JSON.stringify({source:'6e8ecf8b953ea583ceb4ab1a07ce1ed8fe0868dc',runtime,locale:lang,viewport:width,bootIdentity:boot,guestAcpiEvent:true,guestSyncAndPoweroffMarker:true,noColdBoot:true,actualProvider:true,actualIsolatedSqlite:true,actualHeadedChrome:true,wrongSessionRejected:true,replay:true,mediaGraphPreserved:true,logicalDiskPreserved:true,containerBytesEqual:containerAfter===diskBefore,guestScope:'minimal Linux initramfs; product receipt does not claim guest consistency'}));
  }
  assert.equal(intents.length,2);assert.equal(unexpected,0);assert.deepEqual(errors,[]);assert.deepEqual(db.connection.prepare('PRAGMA foreign_key_check').all(),[]);
- console.log('PASS_ACTUAL_VBOX_RUNNING_AND_PAUSED_GUEST_SHUTDOWN',JSON.stringify({source:'f45a2f56b74083ee2d8550b1a572d4aa6ebff06b',cases:2,providerStateReadback:true,guestIndependentEvidence:true,noSavedStateResumeClaim:true}));
+ console.log('PASS_ACTUAL_VBOX_RUNNING_AND_PAUSED_GUEST_SHUTDOWN',JSON.stringify({source:'6e8ecf8b953ea583ceb4ab1a07ce1ed8fe0868dc',cases:2,providerStateReadback:true,guestIndependentEvidence:true,noSavedStateResumeClaim:true}));
 }catch(e){console.error('PRIMARY_GUEST_FAILURE',e.stack||String(e));throw e;}finally{
  if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));
  if(native)await native.shutdown().catch(()=>{});if(terminal)await terminal.shutdown().catch(()=>{});if(db)db.close();
