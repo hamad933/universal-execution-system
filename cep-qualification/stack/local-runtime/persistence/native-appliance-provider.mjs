@@ -229,6 +229,16 @@ export class NativeApplianceProvider {
           parse(recorded.source_json).digest!==asset.source.digest))throw error('APPLIANCE_ASSET_CONTENT_CONFLICT',409);
       this.connection.prepare('INSERT INTO native_appliance_assets(id,format,byte_length,virtual_length,root_id,locator,source_json) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
         .run(asset.id,asset.format,asset.bytes,asset.virtual,asset.rootId,asset.locator,canonicalJson(asset.source));
+      // Upgrade only this reused asset's legacy receipt after successful source comparison.
+      // Preserve the existing provider identity and donor attribution; no corpus-wide audit.
+      if(recorded&&asset.rootId&&asset.format==='qcow2'&&asset.source.managedEquivalence==='qcow2-source-content-v1'){
+        const prior=parse(recorded.source_json);
+        if(prior.sourceDigest!=null&&prior.sourceDigest!==asset.source.sourceDigest)throw error('APPLIANCE_ASSET_CONTENT_CONFLICT',409);
+        if(prior.managedEquivalence!=='qcow2-source-content-v1'||prior.sourceDigest==null){
+          this.connection.prepare('UPDATE native_appliance_assets SET source_json=? WHERE id=?')
+            .run(canonicalJson({...prior,sourceDigest:asset.source.sourceDigest,managedEquivalence:'qcow2-source-content-v1'}),asset.id);
+        }
+      }
       this.connection.prepare('INSERT INTO native_appliance_profile_assets(profile_id,slot,asset_id) VALUES(?,?,?) ON CONFLICT(profile_id,slot) DO NOTHING')
         .run(id,index,asset.id);
     });
@@ -248,7 +258,7 @@ export class NativeApplianceProvider {
     if(!row)return null;
     const source=parse(row.source_json);
     return {rootId:row.root_id,locator:row.locator,format:row.format,bytes:row.byte_length,virtual:row.virtual_length,
-      sourceDigest:source?.sourceDigest,digest:source?.digest};
+      sourceDigest:source?.sourceDigest,digest:source?.digest,managedEquivalence:source?.managedEquivalence};
   }
 
   async import(input, signal) {

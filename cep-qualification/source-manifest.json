@@ -1,6 +1,6 @@
 {
-  "commit": "bfa706e2c29c1c40cd594c6997c9d44e148f17b3",
-  "tree": "571703da3fc87ef369d505b547086cd37d1a08ce",
+  "commit": "4593f31658e143a6d18d85cc4f2fd8b34326b9f7",
+  "tree": "24bb9b7e13f780cb0058890507cdaf36d8b07c3c",
   "files": [
     {
       "path": ".gitattributes",
@@ -2069,8 +2069,8 @@
     },
     {
       "path": "stack/local-runtime/appliances/catalog-import.mjs",
-      "blob": "91aee59df2c835e28d84c00266889f8bc10b0110",
-      "size": 42387
+      "blob": "45ac792536624d6ac9dad7958950a579b3922d09",
+      "size": 42534
     },
     {
       "path": "stack/local-runtime/appliances/docker-fabric.mjs",
@@ -2179,8 +2179,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/native-appliance-provider.mjs",
-      "blob": "f7e4998da97c63150750620185e760e643d3da4e",
-      "size": 67224
+      "blob": "8249db53549c55f513e2bd8216cc465dc6dbf442",
+      "size": 68107
     },
     {
       "path": "stack/local-runtime/persistence/native-knowledge-admission.mjs",

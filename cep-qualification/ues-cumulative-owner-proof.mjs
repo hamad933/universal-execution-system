@@ -16,7 +16,7 @@ import {LocalPersistenceClient} from './dist/adapters/persistence/local-persiste
 import {createRqWorkingAnalysisBridge} from './dist/surfaces/rq/current-working.js';
 import {inspectImport,stageImport} from './stack/local-runtime/appliances/catalog-import.mjs';
 import {runTool} from './stack/local-runtime/appliances/engine-tools.mjs';
-const phase=process.argv[2],source='bfa706e2c29c1c40cd594c6997c9d44e148f17b3',baseline='968d45b6aa90b223c625afcbb69ab72410d7f290';
+const phase=process.argv[2],source='4593f31658e143a6d18d85cc4f2fd8b34326b9f7',baseline='968d45b6aa90b223c625afcbb69ab72410d7f290';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
 const pass=(name,facts)=>console.log('PASS_CUMULATIVE_'+name,JSON.stringify({source,...facts}));
@@ -85,17 +85,24 @@ async function qemuProof(){
  await runTool(tool,['convert','-f','raw','-O','qcow2',a,donor]);const donorHash=sha(readFileSync(donor)),id=sha(JSON.stringify(['qcow2','qcow2',donorHash])),target=join(storage,'images',id,'base.qcow2');mkdirSync(dirname(target),{recursive:true});await runTool(tool,['convert','-f','raw','-O','qcow2',b,target]);const wrongHash=sha(readFileSync(target)),plan=await inspectImport(donor),old=await oldModule('stack/local-runtime/appliances/catalog-import.mjs');
  const [bad]=await old.stageImport(plan,{root:storage,rootId:randomUUID(),managed:true,signal:new AbortController().signal,operationId:'baseline-wrong-orphan'});assert.equal(bad.source.digest,wrongHash);assert.notEqual(bad.source.digest,donorHash);
  await assert.rejects(stageImport(plan,{root:storage,rootId:randomUUID(),managed:true,signal:new AbortController().signal,operationId:'candidate-wrong-orphan'}),/APPLIANCE_ASSET_CONTENT_CHANGED/);assert.equal(sha(readFileSync(target)),wrongHash);
- const input=op=>({path:donor,managed:true,operationId:op});const refused=await request('/v1/appliances/actions/import',input('provider-wrong-orphan'),422);assert.equal(refused.code,'APPLIANCE_ASSET_CONTENT_CHANGED');
+ const input=op=>({path:donor,managed:true,operationId:op});const refused=await request('/v1/appliances/action/import',input('provider-wrong-orphan'),422);assert.equal(refused.code,'APPLIANCE_ASSET_CONTENT_CHANGED');
  const count=()=>{const d=new DatabaseSync(dbPath,{readOnly:true});try{return d.prepare('SELECT count(*) AS n FROM native_appliance_assets').get().n;}finally{d.close();}};
  assert.equal(count(),0);assert.equal(sha(readFileSync(target)),wrongHash);
+ const legacy={rootId:'legacy-fixture',locator:join('images',id,'base.qcow2'),format:'qcow2',bytes:readFileSync(target).length,virtual:1048576,digest:wrongHash,sourceDigest:donorHash};
+ await assert.rejects(stageImport(plan,{root:storage,rootId:legacy.rootId,managed:true,signal:new AbortController().signal,operationId:'legacy-wrong-receipt',assetReceipt:()=>legacy}),/APPLIANCE_ASSET_CONTENT_CHANGED/);
+ assert.equal(sha(readFileSync(target)),wrongHash);
  // Only the synthetic test fixture is replaced deliberately, never the donor or real user disk.
  rmSync(target);await runTool(tool,['convert','-f','qcow2','-O','qcow2',donor,target]);const goodHash=sha(readFileSync(target));
- const accepted=await request('/v1/appliances/actions/import',input('provider-correct-orphan'));assert.equal(count(),1);
- const reused=await request('/v1/appliances/actions/import',input('provider-admitted-reuse'));assert.equal(count(),1);assert.deepEqual(accepted.profiles,reused.profiles);assert.equal(sha(readFileSync(target)),goodHash);
+ const accepted=await request('/v1/appliances/action/import',input('provider-correct-orphan'));assert.equal(count(),1);
+ // Simulate a pre-repair provider record in the isolated synthetic SQLite copy only.
+ const fixtureDb=new DatabaseSync(dbPath);try{const row=fixtureDb.prepare('SELECT source_json FROM native_appliance_assets WHERE id=?').get(id);const legacy=JSON.parse(row.source_json);assert.equal(legacy.managedEquivalence,'qcow2-source-content-v1');delete legacy.managedEquivalence;fixtureDb.prepare('UPDATE native_appliance_assets SET source_json=? WHERE id=?').run(JSON.stringify(legacy),id);}finally{fixtureDb.close();}
+ await request('/v1/appliances/action/import',input('provider-legacy-upgrade'));
+ const upgradeDb=new DatabaseSync(dbPath,{readOnly:true});try{assert.equal(JSON.parse(upgradeDb.prepare('SELECT source_json FROM native_appliance_assets WHERE id=?').get(id).source_json).managedEquivalence,'qcow2-source-content-v1');}finally{upgradeDb.close();}
+ const reused=await request('/v1/appliances/action/import',input('provider-admitted-reuse'));assert.equal(count(),1);assert.deepEqual(accepted.profiles,reused.profiles);assert.equal(sha(readFileSync(target)),goodHash);
  await runTool(tool,['compare','-f','qcow2','-F','qcow2',donor,target]);
- rmSync(target);await runTool(tool,['convert','-f','raw','-O','qcow2',b,target]);const tamperedHash=sha(readFileSync(target));const tampered=await request('/v1/appliances/actions/import',input('provider-tampered-admitted'),422);assert.equal(tampered.code,'APPLIANCE_ASSET_CONTENT_CHANGED');assert.equal(count(),1);assert.equal(sha(readFileSync(target)),tamperedHash);assert.equal(sha(readFileSync(donor)),donorHash);
+ rmSync(target);await runTool(tool,['convert','-f','raw','-O','qcow2',b,target]);const tamperedHash=sha(readFileSync(target));const tampered=await request('/v1/appliances/action/import',input('provider-tampered-admitted'),422);assert.equal(tampered.code,'APPLIANCE_ASSET_CONTENT_CHANGED');assert.equal(count(),1);assert.equal(sha(readFileSync(target)),tamperedHash);assert.equal(sha(readFileSync(donor)),donorHash);
  const d=new DatabaseSync(dbPath,{readOnly:true});try{const row=d.prepare('SELECT source_json,virtual_length FROM native_appliance_assets WHERE id=?').get(id);assert.equal(JSON.parse(row.source_json).digest,goodHash);assert.equal(row.virtual_length,1048576);}finally{d.close();}
- pass('DATA001_QEMU_CUSTODY',{baselineAdmittedWrongContent:true,wrongOrphanRejected:true,noProfileAssetWriteOnFailure:true,correctOrphanCompared:true,admittedReuse:true,tamperedAdmittedRejected:true,donorUnchanged:true,providerAssetCount:count()});
+ pass('DATA001_QEMU_CUSTODY',{baselineAdmittedWrongContent:true,wrongOrphanRejected:true,noProfileAssetWriteOnFailure:true,correctOrphanCompared:true,admittedReuse:true,tamperedAdmittedRejected:true,donorUnchanged:true,legacyWrongReceiptRejected:true,legacyValidReceiptUpgraded:true,providerAssetCount:count()});
 }
 async function browser(){
  await startApi();const ui=child(process.execPath,['tools/serve.mjs','--port','4173','--host','127.0.0.1'],{env:env()});

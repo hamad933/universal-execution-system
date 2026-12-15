@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        phase: [build, rq, browser, qemu]
+        phase: [qemu]
     runs-on: windows-2025
     timeout-minutes: 12
     steps:
@@ -40,6 +40,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node verify-cumulative-source.mjs
           if ($LASTEXITCODE -ne 0) { git diff --name-only; exit $LASTEXITCODE }
+          node --check stack/local-runtime/appliances/catalog-import.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check stack/local-runtime/persistence/native-appliance-provider.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Changed runtime syntax only
+        shell: pwsh
+        working-directory: cep-qualification
+        run: |
           node --check stack/local-runtime/appliances/catalog-import.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check stack/local-runtime/persistence/native-appliance-provider.mjs

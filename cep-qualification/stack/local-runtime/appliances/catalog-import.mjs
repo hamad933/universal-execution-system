@@ -676,7 +676,7 @@ export async function stageImport(plan, {root, rootId, managed, signal,operation
             if(prior&&(prior.rootId!==rootId||prior.locator!==locator||prior.format!==targetFormat||
                 prior.bytes!==status.size||prior.virtual!==info.virtual||prior.digest!==digest||
                 prior.sourceDigest!=null&&prior.sourceDigest!==sourceDigest))throw Error('APPLIANCE_ASSET_CONTENT_CHANGED');
-            if(!prior||prior.sourceDigest==null){
+            if(!prior||prior.sourceDigest==null||prior.managedEquivalence!=='qcow2-source-content-v1'){
               const existing=await diskInfo(target,imageTool,signal);
               if(existing.virtual!==info.virtual)throw Error('APPLIANCE_ASSET_CONTENT_CHANGED');
               try{await runTool(imageTool,['compare','-f',info.format,'-F','qcow2',source,target],{signal,timeout:3600000});}
@@ -685,6 +685,7 @@ export async function stageImport(plan, {root, rootId, managed, signal,operation
           }
           results.push({id, format:targetFormat, bytes:status.size, virtual:info.virtual, rootId, locator,
             source:{path:plan.file, sourceDigest, digest, modified:status.mtimeMs,
+              ...(targetFormat==='qcow2'?{managedEquivalence:'qcow2-source-content-v1'}:{}),
               ...(chain.length > 1 ? {chain:chain.map((entry,index) => ({path:entry.path,format:entry.format,digest:members[index]}))} : {})}});
         } else {
           const status = await stat(source);
