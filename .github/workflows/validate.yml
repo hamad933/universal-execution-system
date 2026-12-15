@@ -1,9 +1,85 @@
-name: CEP native Windows exact source access qualification
+name: CEP integrated qualified source custody and discard
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  windows-source:
+    if: github.actor == github.repository_owner
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Exact source, syntax and unavailable provider fixtures
+        shell: pwsh
+        working-directory: cep-qualification
+        run: |
+          node verify-source-session-maintenance.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check stack/local-runtime/appliances/source-maintenance.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check stack/local-runtime/persistence/native-appliance-provider.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m py_compile stack/local-runtime/appliances/vbox-source-control.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:CEP_APPLIANCE_PYTHON=(Get-Command python).Source
+          node ues-native-source-observation.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  windows-native-vbox:
+    if: github.actor == github.repository_owner
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Exact source and provider prerequisites
+        shell: pwsh
+        working-directory: cep-qualification
+        run: |
+          node verify-source-session-maintenance.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $cli=Join-Path $env:ProgramFiles 'Oracle\VirtualBox\VBoxManage.exe'
+          if (-not (Test-Path $cli)) {
+            choco install virtualbox -y --no-progress --limit-output --execution-timeout=300
+            if (-not (Test-Path $cli)) { throw 'NATIVE_VBOX_INSTALL_PREREQUISITE_FAILED' }
+          }
+          $root=Split-Path $cli
+          $sdk=Join-Path $root 'sdk\install'
+          $python=(Get-Command python).Source
+          & $cli --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python -m pip install --disable-pip-version-check pywin32
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host 'Use installed registered COM type library if optional SDK glue is absent'
+          "CEP_VBOX_MANAGE=$cli" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          "CEP_APPLIANCE_PYTHON=$python" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          "VBOX_INSTALL_PATH=$root" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Actual Windows VirtualBox SDK session and retained state
+        shell: pwsh
+        working-directory: cep-qualification
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright-core
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node ues-source-session-maintenance.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   actual-windows-source-access:
     if: github.actor == github.repository_owner
     runs-on: windows-2025
@@ -22,7 +98,7 @@ jobs:
         shell: pwsh
         working-directory: cep-qualification
         run: |
-          node verify-windows-source-access.mjs
+          node verify-source-session-maintenance.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm ci --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

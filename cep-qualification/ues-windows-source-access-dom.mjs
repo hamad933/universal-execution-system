@@ -106,7 +106,7 @@ try{
   await release(a);await release(b);await release(c);
   assert.deepEqual(await Promise.all(files.map(sha)),original);
   assert.equal(db.connection.prepare('SELECT count(*) n FROM native_appliance_operations').get().n,before);
-  console.log('PASS_HEADED_WINDOWS_CHROME_NATIVE_SOURCE_ACCESS_FIXTURE',JSON.stringify({source:'9ff1ddcf5b0a3f0d885db31a31cab9e5640ddf6e',headless:false,locales:['en','ar'],viewports:[1280,640],actualWindowsShare:true,actualResourceProcessIdentity:true,actualProviderAndSQLite:true,markerOwnerNotInferred:true,staleResponseHidden:true,mutationRequests:mutations,sourceUnchanged:true,scope:'authored catalog in loopback fixture; not full Product shell'}));
+  console.log('PASS_HEADED_WINDOWS_CHROME_NATIVE_SOURCE_ACCESS_FIXTURE',JSON.stringify({source:'87343642026ad0114a3e1ca234cd9a3c049bf1b5',headless:false,locales:['en','ar'],viewports:[1280,640],actualWindowsShare:true,actualResourceProcessIdentity:true,actualProviderAndSQLite:true,markerOwnerNotInferred:true,staleResponseHidden:true,mutationRequests:mutations,sourceUnchanged:true,scope:'authored catalog in loopback fixture; not full Product shell'}));
  }finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));}
 }finally{
  for(const child of holders)if(child.exitCode===null&&child.signalCode===null){child.stdin.end();await once(child,'exit').catch(()=>{});}

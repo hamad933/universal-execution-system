@@ -293,7 +293,7 @@ export function openApplianceCatalog(workspace,invoker) {
           }));
         } catch(error){report(error);}
       };
-      let sourceObservation=0;
+      let sourceObservation=0,catalogPreviewEpoch=0;
       const clearSourceObservation=()=>{
         sourceObservation++;
         sourcePanel.hidden=true;
@@ -375,28 +375,67 @@ export function openApplianceCatalog(workspace,invoker) {
             saved[source.savedState?.status],source.savedState?.reference,
             T('اتساق إغلاق الضيف وملكية الأقفال غير مثبتين','Guest shutdown consistency and lock ownership not established'),
             source.providerStatus==='UNAVAILABLE'?source.reason:null].filter(Boolean).join(' · ');
-          sourcePanel.replaceChildren(line);addAccessDiagnosis();
+          sourcePanel.replaceChildren(line);
+          if(source.providerSession){
+            const sessionLine=document.createElement('small');
+            sessionLine.dir='auto';
+            const session=source.providerSession;
+            sessionLine.textContent=[T('جلسة المزوّد','Provider session'),session.sessionState,
+              session.sessionPID?('PID '+session.sessionPID):null,session.sessionName,
+              session.processObservation?.executable,
+              session.processObservation?.creationIdentity,
+              T('ليست إثباتًا لمالك قفل ملف القرص','Not proof of a disk-file lock holder')].filter(Boolean).join(' · ');
+            sourcePanel.append(document.createElement('br'),sessionLine);
+          }
+          for(const kind of source.sourceActions||[]){
+            if(kind!=='source-discard-state')continue;
+            const button=document.createElement('button');
+            button.type='button';
+            button.className='btn';
+            button.textContent=T('التخلص من الحالة المحفوظة','Discard Suspended State');
+            button.title=T('يفصل الذاكرة المحفوظة عن الجهاز الأصلي ويُبقي الملف للاستعادة الممكنة؛ لا يضمن اتساق القرص','Detach saved memory from the original machine, retaining the file for possible recovery; disk consistency is not guaranteed');
+            const intent={path:requested,sourceToken:source.sourceToken};
+            const key=JSON.stringify([kind,intent]);
+            button.onclick=async()=>{
+              if(!current()||button.disabled)return;
+              button.disabled=true;commit.hidden=true;catalogPreviewEpoch++;previewPath=null;descriptorDigest=undefined;
+              const operationId=importOperations.get(key)||crypto.randomUUID();
+              importOperations.set(key,operationId);
+              output.textContent=T('جارٍ تنفيذ إجراء المصدر الأصلي…','Original source operation in progress…');
+              try{
+                const result=await applianceAction(kind,intent,operationId);
+                if(!current())return;
+                output.textContent=T('أُزيل ارتباط الحالة المحفوظة وبقي ملفها','Saved state detached; its file was retained');
+                previewPath=null;descriptorDigest=undefined;
+                await observeSource(requested);
+              }catch(error){
+                if(current()){output.textContent=String(error.message||error);button.disabled=false;}
+              }
+            };
+            sourcePanel.append(button);
+          }
+          addAccessDiagnosis();
         }catch(error){if(current()){sourcePanel.textContent=String(error.message||error);addAccessDiagnosis();}}
       };
-      const invalidatePreview=()=>{previewPath=null;descriptorDigest=undefined;projectPreview=null;portablePreview=null;commit.hidden=true;renderVariants({});clearSourceObservation();};
+      const invalidatePreview=()=>{catalogPreviewEpoch++;previewPath=null;descriptorDigest=undefined;projectPreview=null;portablePreview=null;commit.hidden=true;renderVariants({});clearSourceObservation();};
       path.oninput=()=>{firmware.value='';firmwareLabel.hidden=true;invalidatePreview();};
       firmware.onchange=()=>{invalidatePreview();form.requestSubmit();};
       form.onsubmit = async event => {
         event.preventDefault();
         const requested = path.value;
-        const requestedFirmware=firmware.value;
+        const requestedFirmware=firmware.value,previewEpoch=++catalogPreviewEpoch;
         commit.hidden = true;
         void observeSource(requested);
         try {
           const {preview}=await applianceRequest               ('preview',{path:requested,...(requestedFirmware?{options:{firmware:requestedFirmware}}:{})});
-          if(requested!==path.value||requestedFirmware!==firmware.value||!form.isConnected)return;
+          if(previewEpoch!==catalogPreviewEpoch||requested!==path.value||requestedFirmware!==firmware.value||!form.isConnected)return;
           previewPath = requested;
           descriptorDigest = preview.descriptorDigest;
           projectPreview = preview.project ? preview : null;
           portablePreview = preview.format==='cep-native-lab' ? preview : null;
           renderVariants(preview);
           if(preview.project)await renderProject(preview,requested);
-          if(requested!==path.value||requestedFirmware!==firmware.value||!form.isConnected)return;
+          if(previewEpoch!==catalogPreviewEpoch||requested!==path.value||requestedFirmware!==firmware.value||!form.isConnected)return;
           firmwareLabel.hidden=preview.engine!=='qemu'||Boolean(preview.variants);
           (form.elements.namedItem('managed')                    ).disabled=preview.requiresManaged===true;
           output.textContent = portablePreview ? preview.bundle.title+' · '+preview.bundle.devices.map(device=>device.name).join(' · ') :
@@ -408,7 +447,7 @@ export function openApplianceCatalog(workspace,invoker) {
           else if (state?.reference) output.textContent = T('استيراد نسخة مستقلة من الأقراص · تبقى الجلسة المحفوظة في المصدر',
             'Import an independent disk copy · Saved session stays with the source') + ' · ' + state.reference;
           commit.hidden = locked;
-        } catch (error) { report(error); }
+        } catch (error) { if(previewEpoch===catalogPreviewEpoch&&requested===path.value&&requestedFirmware===firmware.value&&form.isConnected)report(error); }
       };
       commit.onclick = async () => {
         if (previewPath !== path.value) return;

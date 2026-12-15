@@ -11,7 +11,7 @@ import {inspectImport, readAssetLocation, resolveVariantMedia, selectGns3Device,
 import {engineStatus,ovmfFirmware,runTool,tool} from '../appliances/engine-tools.mjs';
 import {dynamipsStartupPath,frameOf,startEngine} from '../appliances/native-engine.mjs';
 import {openDockerFabric,retireDockerFabric} from '../appliances/docker-fabric.mjs';
-import {inspectNativeSource} from '../appliances/source-maintenance.mjs';
+import {inspectNativeSource,maintainNativeSource} from '../appliances/source-maintenance.mjs';
 import {diagnoseNativeSourceAccess} from '../appliances/source-access.mjs';
 import {portableDiskName,portableLabSchema,portableQemuProfile,readPortableLab,capturePortableFirmware,assertPortableFirmwarePair,stagePortableFirmwareSeed,readManagedFirmwareSeed} from '../appliances/portable-native-lab.mjs';
 import {canonicalJson} from './sqlite-persistence-provider.mjs';
@@ -30,7 +30,8 @@ async function artifactDigest(path) {
 }
 const actionSet = new Set(['import','vpcs-profile','docker-profile','create','start','stop','pause','resume','restart','reconcile',
   'connect','disconnect','capture-start','capture-stop','capture-cancel','snapshot','restore-snapshot','clone-disk','clone-snapshot','export-disk',
-  'export-lab','import-lab','stage-startup-config','run-lifecycle']);
+  'export-lab','import-lab','stage-startup-config','run-lifecycle','source-discard-state']);
+const sourceMaintenanceKinds=new Set(['source-discard-state']);
 const retryableImportFailures = new Set(['APPLIANCE_STORAGE_CAPACITY_INSUFFICIENT',
   'APPLIANCE_SOURCE_NOT_AVAILABLE_READ_ONLY','APPLIANCE_SOURCE_LOCK_OWNERSHIP_UNRESOLVED']);
 const qcodes = new Set([
@@ -317,6 +318,7 @@ export class NativeApplianceProvider {
         const row=this.instance(input.instanceId), runtime=parse(row.runtime_json);
         recovering=row.run_id===input.runId&&row.revision===input.expectedRevision&&runtime?.engine==='docker'&&runtime.epoch===input.epoch;
       }
+      if(sourceMaintenanceKinds.has(prior.kind)&&['PENDING','UNCERTAIN'].includes(prior.state))recovering=true;
       if (prior.kind==='run-lifecycle'&&prior.state==='UNCERTAIN'){
         const current=this.readRun(input.binding);
         const instances=this.devices(current.runId);
@@ -332,7 +334,7 @@ export class NativeApplianceProvider {
         throw error('APPLIANCE_CAPTURE_STOP_IN_PROGRESS',409);
       }
     }
-    if(recovering)this.recordOperation(id,'PENDING',null);
+    if(recovering)this.recordOperation(id,'PENDING',sourceMaintenanceKinds.has(kind)?parse(prior.result_json):null);
     else this.connection.prepare("INSERT INTO native_appliance_operations(id,request_digest,kind,state,changed_at) VALUES(?,?,?,'PENDING',?)")
       .run(id,requestDigest,kind,now());
     const controller = new AbortController();
@@ -344,7 +346,8 @@ export class NativeApplianceProvider {
       const interrupted=controller.signal.reason?.code==='APPLIANCE_IMPORT_INTERRUPTED';
       if(interrupted)e=controller.signal.reason;
       const recovery=kind==='reconcile'?parse(this.connection.prepare('SELECT result_json FROM native_appliance_operations WHERE id=?').get(id)?.result_json)?.relayRecovery:null;
-      this.recordOperation(id,(interrupted||e.uncertain) ? 'UNCERTAIN' : 'FAILED',{code:e.code || e.message,...(recovery?{relayRecovery:recovery}:{}),
+      const sourceMaintenance=sourceMaintenanceKinds.has(kind)?parse(this.connection.prepare('SELECT result_json FROM native_appliance_operations WHERE id=?').get(id)?.result_json)?.sourceMaintenance:null;
+      this.recordOperation(id,(interrupted||e.uncertain||sourceMaintenance) ? 'UNCERTAIN' : 'FAILED',{code:e.code || e.message,...(recovery?{relayRecovery:recovery}:{}),...(sourceMaintenance?{sourceMaintenance}:{}),
         ...(e.instances?{instances:e.instances}:{}),...(e.recoverySnapshot?{recoverySnapshot:e.recoverySnapshot}:{})});
       throw e;
     }).finally(() => this.operations.delete(id));
@@ -367,6 +370,19 @@ export class NativeApplianceProvider {
 
   async dispatch(kind,input,signal) {
     switch (kind) {
+      case 'source-discard-state': {
+        // Share the existing import serialization boundary: a selected
+        // original source cannot be changed by CEP while a copy is staged.
+        const job=this.importQueue.then(()=>{
+          signal.throwIfAborted();
+          const stored=this.connection.prepare('SELECT result_json FROM native_appliance_operations WHERE id=?').get(input.operationId);
+          const journal=parse(stored?.result_json)?.sourceMaintenance??null;
+          return maintainNativeSource(kind,input,{journal,signal,
+            save:sourceMaintenance=>this.recordOperation(input.operationId,'PENDING',{sourceMaintenance})});
+        });
+        this.importQueue=job.catch(()=>{});
+        return job;
+      }
       case 'import': {
         const job = this.importQueue.then(() => {
           signal.throwIfAborted();
