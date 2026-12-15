@@ -1,3 +1,4 @@
+import {serveDisplayCustody} from './appliances/display-custody.mjs';
 import {Readable} from 'node:stream';
 import {losslessJson} from '../../dist/foundation/structured/json-text.js';
 import {pipeline} from 'node:stream/promises';
@@ -188,6 +189,10 @@ export const serverHandler=async(req,res)=>{try{
   const url=new URL(req.url||'/','http://127.0.0.1');const p=url.pathname;
   if(p.startsWith('/v1/appliances/')){
     try{
+      if(req.method==='POST'&&p==='/v1/appliances/display-custody'){
+        assertApplianceClient(req);
+        return await serveDisplayCustody(nativeAppliances,await body(req),res,headers(req));
+      }
       if(req.method==='GET'&&['/v1/appliances/capture-file','/v1/appliances/disk-file'].includes(p)){
         assertApplianceClient(req);
         const packet=p.endsWith('/capture-file'),operationId=url.searchParams.get('operationId'),runId=url.searchParams.get('runId');
@@ -200,7 +205,7 @@ export const serverHandler=async(req,res)=>{try{
       }
       return json(req,res,200,await applianceRequest(req,p.slice('/v1/appliances/'.length),url));
     }
-    catch(error){return json(req,res,error?.status||422,{ok:false,code:String(error?.code||error?.message||'APPLIANCE_REQUEST_FAILED'),
+    catch(error){if(res.destroyed||res.writableEnded)return;if(res.headersSent)return res.destroy(error);return json(req,res,error?.status||422,{ok:false,code:String(error?.code||error?.message||'APPLIANCE_REQUEST_FAILED'),
       ...(error?.instances?{instances:error.instances}:{})});}
   }
   if(req.method==='POST'&&p.startsWith('/v1/import/knowledge/')){
