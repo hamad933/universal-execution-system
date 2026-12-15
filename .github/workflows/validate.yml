@@ -1,43 +1,43 @@
-name: CEP Event239 actual native QEMU recovery
+name: CEP Event240 native network custody and actual guest traffic recovery
 on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
-  linux-recovery:
+  linux-fabric-baseline-and-repair:
     if: github.actor == github.repository_owner
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 8
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 68710dd887e0d79ff9285cb8141cf7f612a28e3f
+          path: baseline
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Exact source and real QEMU prerequisites
-        working-directory: cep-qualification
+      - name: Actual prior duplicate UDP admission and exact repair
         run: |
+          cd baseline/cep-qualification
           export CEP_APPLIANCE_PYTHON="$(command -v python3)"
           node verify-source-session-maintenance.mjs
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm install --no-save --ignore-scripts --package-lock=false --no-audit --no-fund playwright-core@1.56.1
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils
-          echo "CEP_QEMU_SYSTEM=$(command -v qemu-system-x86_64)" >> "$GITHUB_ENV"
-          echo "CEP_QEMU_IMG=$(command -v qemu-img)" >> "$GITHUB_ENV"
-      - name: Actual process crash, same-engine reattachment and affected regression
-        working-directory: cep-qualification
-        run: |
-          node ues-event239-qemu-recovery.mjs
-          node ues-event238-storage-relocation.mjs
-          node ues-event238-display-custody.mjs
-  windows-recovery:
+          cp ../../candidate/cep-qualification/ues-event240-fabric-custody.mjs .
+          node ues-event240-fabric-custody.mjs baseline
+          cd ../../candidate/cep-qualification
+          node verify-source-session-maintenance.mjs
+          node ues-event240-fabric-custody.mjs
+  windows-fabric-repair:
     if: github.actor == github.repository_owner
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 8
     steps:
       - shell: pwsh
         run: git config --global core.autocrlf false
@@ -48,6 +48,89 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
+      - name: Actual Windows socket custody and rebind
+        shell: pwsh
+        working-directory: cep-qualification
+        run: |
+          $env:CEP_APPLIANCE_PYTHON=(Get-Command python).Source
+          node verify-source-session-maintenance.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node ues-event240-fabric-custody.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  build-network-fixture:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build benign Linux guest with actual virtio NIC and ICMP
+        working-directory: cep-qualification
+        run: bash build-ues-network-fixture.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cep-event240-network-fixture
+          path: |
+            cep-qualification/cep-network-fixture.iso
+            cep-qualification/cep-network-fixture.iso.sha256
+          if-no-files-found: error
+          retention-days: 7
+  linux-guest-network:
+    if: github.actor == github.repository_owner
+    needs: build-network-fixture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: cep-event240-network-fixture
+          path: cep-qualification
+      - name: Exact source and actual QEMU prerequisites
+        working-directory: cep-qualification
+        run: |
+          export CEP_APPLIANCE_PYTHON="$(command -v python3)"
+          node verify-source-session-maintenance.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils
+          echo "CEP_QEMU_SYSTEM=$(command -v qemu-system-x86_64)" >> "$GITHUB_ENV"
+          echo "CEP_QEMU_IMG=$(command -v qemu-img)" >> "$GITHUB_ENV"
+          echo "CEP_APPLIANCE_PYTHON=$CEP_APPLIANCE_PYTHON" >> "$GITHUB_ENV"
+      - name: Actual three guests, ICMP before and after abrupt provider death
+        working-directory: cep-qualification
+        run: node ues-event240-guest-network.mjs
+      - name: Affected actual QEMU crash recovery regression
+        working-directory: cep-qualification
+        run: node ues-event239-qemu-recovery.mjs
+  windows-guest-network:
+    if: github.actor == github.repository_owner
+    needs: build-network-fixture
+    runs-on: windows-2025
+    timeout-minutes: 22
+    steps:
+      - shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: cep-event240-network-fixture
+          path: cep-qualification
       - name: Exact source and actual QEMU prerequisites
         shell: pwsh
         working-directory: cep-qualification
@@ -56,8 +139,6 @@ jobs:
           node verify-source-session-maintenance.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm ci --ignore-scripts --no-audit --no-fund
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm install --no-save --ignore-scripts --package-lock=false --no-audit --no-fund playwright-core@1.56.1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $paths=@("$env:ProgramFiles\qemu\qemu-img.exe","$env:ProgramFiles\QEMU\qemu-img.exe")
           $q=Get-Command qemu-img.exe -ErrorAction SilentlyContinue
@@ -72,14 +153,16 @@ jobs:
           if (-not (Test-Path $system)) { throw 'QEMU_SYSTEM_PREREQUISITE_MISSING' }
           "CEP_QEMU_IMG=$path" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
           "CEP_QEMU_SYSTEM=$system" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Actual process crash, same-engine reattachment and affected regression
+          "CEP_APPLIANCE_PYTHON=$env:CEP_APPLIANCE_PYTHON" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Actual three guests, ICMP before and after abrupt provider death
+        shell: pwsh
+        working-directory: cep-qualification
+        run: |
+          node ues-event240-guest-network.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Affected actual QEMU crash recovery regression
         shell: pwsh
         working-directory: cep-qualification
         run: |
           node ues-event239-qemu-recovery.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node ues-event238-storage-relocation.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node ues-event238-display-custody.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
