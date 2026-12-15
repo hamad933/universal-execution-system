@@ -12,7 +12,7 @@ import {shellInputForeground,colorTerminalInput} from './dist/foundation/operati
 import {portableFixture,vmxFixture} from './ues-event234-components.mjs';
 const phase=process.argv[2],sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const sha=b=>createHash('sha256').update(b).digest('hex'),blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
-const source='3dade32edafa8ac7986c88c6804a616aac43b7ec';
+const source='b9a4596268b063884cf975b14d2b4ee4b37edcad';
 const pass=(name,data={})=>console.log('PASS_EVENT234_'+name,JSON.stringify({source,...data}));
 const root=await (await import('node:fs/promises')).realpath(mkdtempSync(join(realpathSync(tmpdir()),'CEP_EVENT234_')));
 const children=[];
