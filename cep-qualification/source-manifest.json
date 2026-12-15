@@ -1,6 +1,6 @@
 {
-  "commit": "4bb82e9ecc5348475a8a407e40ace0600727ad48",
-  "tree": "bd8f64020c59ad3e0318198cdf4bdd11dd1bacce",
+  "commit": "639c3cd568f44ff645b999e887c3885a640fe033",
+  "tree": "01418b9893e22224ab0c33cf0638570c0cbe84f8",
   "files": [
     {
       "path": ".gitattributes",
@@ -2219,8 +2219,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/native-appliance-provider.mjs",
-      "blob": "e80775743abb9c4ae3a5eafec33dd5f0d75f6cbc",
-      "size": 99285
+      "blob": "2b9f10a66d717059c7cd057b2a1202144ba40bf7",
+      "size": 102905
     },
     {
       "path": "stack/local-runtime/persistence/native-knowledge-admission.mjs",
@@ -2569,8 +2569,8 @@
     },
     {
       "path": "stack/local-runtime/terminal/docker-terminal-target.mjs",
-      "blob": "2f7527de06d48052313e8cc89b1a8e02f36cc003",
-      "size": 18507
+      "blob": "ef501b9243fc2c7f667d82781d50ee9e380e71f7",
+      "size": 25229
     },
     {
       "path": "stack/local-runtime/terminal/powershell-readline-profile.mjs",
