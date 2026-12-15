@@ -1,44 +1,13 @@
-name: CEP Event243 affected actual provider crash recovery
+name: CEP Event244 native Dynamips actual engine prerequisite
 on:
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
 jobs:
-  linux-provider-recovery:
-    if: github.actor == github.repository_owner
-    runs-on: ubuntu-24.04
-    timeout-minutes: 14
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.16.0'
-      - uses: actions/download-artifact@v4
-        with:
-          name: cep-event240-network-fixture
-          path: cep-qualification
-          run-id: 49637952594
-          github-token: ${{ github.token }}
-      - name: Actual isolated official provider crash and guest traffic recovery
-        working-directory: cep-qualification
-        run: |
-          export CEP_APPLIANCE_PYTHON="$(command -v python3)"
-          node verify-source-session-maintenance.mjs
-          npm ci --ignore-scripts --no-audit --no-fund
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils
-          export CEP_QEMU_SYSTEM="$(command -v qemu-system-x86_64)"
-          export CEP_QEMU_IMG="$(command -v qemu-img)"
-          node ues-event240-guest-network.mjs
-  windows-provider-recovery:
+  windows-dynamips:
     if: github.actor == github.repository_owner
     runs-on: windows-2025
-    timeout-minutes: 18
+    timeout-minutes: 10
     steps:
       - shell: pwsh
         run: git config --global core.autocrlf false
@@ -49,33 +18,32 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - uses: actions/download-artifact@v4
-        with:
-          name: cep-event240-network-fixture
-          path: cep-qualification
-          run-id: 49637952594
-          github-token: ${{ github.token }}
-      - name: Actual Windows official provider crash and guest traffic recovery
+      - name: Exact source and official native Dynamips release
         shell: pwsh
         working-directory: cep-qualification
         run: |
+          $ErrorActionPreference='Stop'
           $env:CEP_APPLIANCE_PYTHON=(Get-Command python).Source
           node verify-source-session-maintenance.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm ci --ignore-scripts --no-audit --no-fund
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $paths=@("$env:ProgramFiles\qemu\qemu-img.exe","$env:ProgramFiles\QEMU\qemu-img.exe")
-          $q=Get-Command qemu-img.exe -ErrorAction SilentlyContinue
-          $path=if ($q) {$q.Source} else {$paths | Where-Object {Test-Path $_} | Select-Object -First 1}
-          if (-not $path) {
-            choco install qemu -y --no-progress --limit-output
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            $path=$paths | Where-Object {Test-Path $_} | Select-Object -First 1
-          }
-          if (-not $path) { throw 'QEMU_IMG_PREREQUISITE_MISSING' }
-          $system=Join-Path (Split-Path $path) 'qemu-system-x86_64.exe'
-          if (-not (Test-Path $system)) { throw 'QEMU_SYSTEM_PREREQUISITE_MISSING' }
-          $env:CEP_QEMU_IMG=$path
-          $env:CEP_QEMU_SYSTEM=$system
-          node ues-event240-guest-network.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $release=Invoke-RestMethod -Uri 'https://api.github.com/repos/GNS3/dynamips/releases/tags/v0.2.17' -Headers @{'User-Agent'='CEP-UES-native-engine-proof'}
+          $release.assets | Select-Object name,size,browser_download_url | ConvertTo-Json -Compress
+          $assets=@($release.assets | Where-Object {$_.name -match '(?i)(win|cygwin)' -and $_.name -match '(?i)\.(zip|7z|tar\.gz|exe)$'})
+          $preferred=@($assets | Where-Object {$_.name -match '(?i)(32bit|i386|i686|x86|win32)' -and $_.name -notmatch '(?i)(x86_64|amd64|64bit)'})
+          if ($preferred.Count -eq 1) {$asset=$preferred[0]} elseif ($assets.Count -eq 1) {$asset=$assets[0]} else {throw 'DYNAMIPS_OFFICIAL_WINDOWS_ASSET_UNRESOLVED'}
+          if (-not $asset.browser_download_url.StartsWith('https://github.com/GNS3/dynamips/releases/download/v0.2.17/')) {throw 'DYNAMIPS_VENDOR_LOCATOR_CHANGED'}
+          $root=Join-Path $env:RUNNER_TEMP 'cep-dynamips-0.2.17'
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $archive=Join-Path $root $asset.name
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $archive
+          if ((Get-Item $archive).Length -ne $asset.size) {throw 'DYNAMIPS_VENDOR_DOWNLOAD_SIZE_MISMATCH'}
+          Get-FileHash -Algorithm SHA256 $archive
+          $out=Join-Path $root 'engine'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          if ($asset.name -match '(?i)\.zip$') {Expand-Archive -LiteralPath $archive -DestinationPath $out}
+          else {& 'C:\Program Files\7-Zip\7z.exe' x $archive "-o$out" -y; if ($LASTEXITCODE -ne 0) {throw 'DYNAMIPS_VENDOR_EXTRACTION_FAILED'}}
+          $executables=@(Get-ChildItem -LiteralPath $out -Recurse -File -Filter dynamips.exe)
+          if ($executables.Count -ne 1) {throw 'DYNAMIPS_NATIVE_EXECUTABLE_UNRESOLVED'}
+          $env:CEP_DYNAMIPS=$executables[0].FullName
+          node ues-event244-dynamips-prerequisite.mjs
+          if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
