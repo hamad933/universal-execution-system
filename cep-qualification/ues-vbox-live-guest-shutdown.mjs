@@ -32,6 +32,11 @@ try{
  v('storagectl',uuid,'--name','SATA','--add','sata','--controller','IntelAhci');v('storageattach',uuid,'--storagectl','SATA','--port','0','--device','0','--type','hdd','--medium',disk);
  v('storagectl',uuid,'--name','IDE','--add','ide');v('storageattach',uuid,'--storagectl','IDE','--port','0','--device','0','--type','dvddrive','--medium',iso);
  const diskBefore=await sha(disk),seed=resolve('../cep-light-prior/cep.sqlite'),databasePath=join(root,'cep.sqlite'),storage=join(root,'managed');
+ // The hypervisor may legitimately update VDI container metadata while the guest runs.
+ // Read back the complete logical payload via the vendor itself before and after each case.
+ // Keep the original graph/medium identity and ISO invariants, and record the raw-container change.
+ const logicalDiskHash=async label=>{const raw=join(root,label+'.raw');v('clonemedium','disk',disk,raw,'--format','RAW');try{return await sha(raw);}finally{v('closemedium','disk',raw);await rm(raw,{force:true});}};
+ const logicalBefore=await logicalDiskHash('baseline-logical');
  assert.equal(await gitblob(seed),'95535136945c735593c446c2ec05d398018e3672');await copyFile(seed,databasePath);await mkdir(storage);
  process.env.CEP_SQLITE_PATH=databasePath;db=new CepSqlitePersistenceProvider({databasePath});terminal=new ConptyTerminalManager({archiveRoot:join(root,'archive')});native=new NativeApplianceProvider(db,terminal,{root:storage,assertRun:()=>{throw Error('UNEXPECTED_RUN')},readRun:()=>{throw Error('UNEXPECTED_RUN')}});
  const cwd=process.cwd(),receipts=[],intents=[],errors=[];let unexpected=0;
@@ -83,9 +88,11 @@ try{
   const after=await inspectNativeSource({path:cfg});assert.equal(after.runtime,'poweroff');assert.equal(after.mediaDigest,observed.mediaDigest);
   const serialLog=await readFile(serial,'utf8');assert(serialLog.includes('CEP_GUEST_ACPI_BUTTON '+boot));assert(serialLog.includes('CEP_GUEST_CLEAN_SHUTDOWN '+boot));assert.equal([...serialLog.matchAll(/CEP_GUEST_BOOT ([a-f0-9-]+)/g)].length,1);assert(!serialLog.includes('CEP_GUEST_POWEROFF_ERROR'));
   const replay=await native.operation('source-resume-shutdown',intents.at(-1));assert(replay.idempotentReplay);assert.deepEqual(replay.maintenance,receipt.maintenance);
-  assert.equal(await sha(disk),diskBefore);assert.equal(await sha(iso),isoBefore);
+  const containerAfter=await sha(disk),logicalAfter=await logicalDiskHash(runtime+'-logical');
+  console.log('VBOX_LIVE_DISK_READBACK',JSON.stringify({runtime,containerBefore:diskBefore,containerAfter,containerBytesEqual:containerAfter===diskBefore,logicalBefore,logicalAfter,logicalBytesEqual:logicalAfter===logicalBefore}));
+  assert.equal(logicalAfter,logicalBefore,'GUEST_VISIBLE_DISK_PAYLOAD_CHANGED');assert.equal(await sha(iso),isoBefore);
   await page.close();
-  console.log('PASS_ACTUAL_VBOX_LIVE_GUEST_ACPI_SHUTDOWN',JSON.stringify({source:'365ed2d6aa4a678062548f2ceed17f8df686369a',runtime,locale:lang,viewport:width,bootIdentity:boot,guestAcpiEvent:true,guestSyncAndPoweroffMarker:true,noColdBoot:true,actualProvider:true,actualIsolatedSqlite:true,actualHeadedChrome:true,wrongSessionRejected:true,replay:true,mediaPreserved:true,guestScope:'minimal Linux initramfs; product receipt does not claim guest consistency'}));
+  console.log('PASS_ACTUAL_VBOX_LIVE_GUEST_ACPI_SHUTDOWN',JSON.stringify({source:'365ed2d6aa4a678062548f2ceed17f8df686369a',runtime,locale:lang,viewport:width,bootIdentity:boot,guestAcpiEvent:true,guestSyncAndPoweroffMarker:true,noColdBoot:true,actualProvider:true,actualIsolatedSqlite:true,actualHeadedChrome:true,wrongSessionRejected:true,replay:true,mediaGraphPreserved:true,logicalDiskPreserved:true,containerBytesEqual:containerAfter===diskBefore,guestScope:'minimal Linux initramfs; product receipt does not claim guest consistency'}));
  }
  assert.equal(intents.length,2);assert.equal(unexpected,0);assert.deepEqual(errors,[]);assert.deepEqual(db.connection.prepare('PRAGMA foreign_key_check').all(),[]);
  console.log('PASS_ACTUAL_VBOX_RUNNING_AND_PAUSED_GUEST_SHUTDOWN',JSON.stringify({source:'365ed2d6aa4a678062548f2ceed17f8df686369a',cases:2,providerStateReadback:true,guestIndependentEvidence:true,noSavedStateResumeClaim:true}));

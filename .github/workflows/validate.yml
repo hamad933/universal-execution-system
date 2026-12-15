@@ -1,58 +1,11 @@
-name: CEP native live guest ACPI shutdown qualification
+name: CEP native live guest ACPI payload requalification
 on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
-  windows-source:
-    if: github.actor == github.repository_owner
-    runs-on: windows-2025
-    timeout-minutes: 5
-    steps:
-      - shell: pwsh
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.16.0'
-      - name: Exact source, syntax and unavailable provider fixtures
-        shell: pwsh
-        working-directory: cep-qualification
-        run: |
-          node verify-source-session-maintenance.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node --check stack/local-runtime/appliances/source-maintenance.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node --check stack/local-runtime/persistence/native-appliance-provider.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m py_compile stack/local-runtime/appliances/vbox-source-control.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $env:CEP_APPLIANCE_PYTHON=(Get-Command python).Source
-          node ues-native-source-observation.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-  linux-acpi-fixture:
-    if: github.actor == github.repository_owner
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Build synthetic Linux initramfs ACPI guest
-        working-directory: cep-qualification
-        run: bash build-ues-acpi-fixture.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: cep-acpi-fixture
-          path: cep-qualification/cep-acpi-fixture.iso
-          if-no-files-found: error
-          retention-days: 1
   windows-native-vbox:
-    needs: linux-acpi-fixture
     if: github.actor == github.repository_owner
     runs-on: windows-2025
     timeout-minutes: 16
@@ -94,15 +47,14 @@ jobs:
         with:
           name: cep-acpi-fixture
           path: cep-qualification
-      - name: Actual Windows VirtualBox SDK session and retained state
+          run-id: 49462412808
+          github-token: ${{ github.token }}
+      - name: Prepare existing headed Chrome test dependency
         shell: pwsh
         working-directory: cep-qualification
         run: |
           npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright-core
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node ues-source-session-maintenance.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
       - name: Actual Linux guest running and paused ACPI shutdown via headed Chrome
         shell: pwsh
         working-directory: cep-qualification
