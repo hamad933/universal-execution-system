@@ -26,7 +26,24 @@ def sdk():
         from vboxapi import VirtualBoxManager
         return VirtualBoxManager(None, None)
     except (ImportError, OSError):
-        fail("APPLIANCE_VBOX_SOURCE_SDK_UNAVAILABLE")
+        if os.name != "nt":
+            fail("APPLIANCE_VBOX_SOURCE_SDK_UNAVAILABLE")
+        try:
+            # The registered COM type library is the same vendor API.
+            # EnsureDispatch loads the actual installed enums; do not hard-code
+            # values which differ between VirtualBox major versions.
+            from win32com.client import gencache, constants
+            class NativeCOM:
+                def __init__(self):
+                    self.vbox = gencache.EnsureDispatch("VirtualBox.VirtualBox")
+                    self.constants = constants
+                def getSessionObject(self, _vbox):
+                    return gencache.EnsureDispatch("VirtualBox.Session")
+                def deinit(self):
+                    self.vbox = None
+            return NativeCOM()
+        except (ImportError, OSError):
+            fail("APPLIANCE_VBOX_SOURCE_COM_UNAVAILABLE")
 
 def path_identity(actual, expected):
     if not actual or not expected:

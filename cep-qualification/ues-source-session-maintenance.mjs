@@ -31,8 +31,8 @@ try{
  assert.deepEqual(first.sourceActions,[]);
  assert.equal(first.lockOwnership,'NOT_ESTABLISHED');
  const holderScript=join(root,'hold.py');
- await writeFile(holderScript,'import sys,os,json\nfrom vboxapi import VirtualBoxManager\nm=VirtualBoxManager(None,None)\nv=m.vbox\ns=m.getSessionObject(v)\nvm=v.findMachine(sys.argv[1])\nvm.lockMachine(s,m.constants.LockType_Write)\ntry:\n print(json.dumps({"pid":os.getpid()}),flush=True)\n sys.stdin.readline()\nfinally:\n s.unlockMachine()\n m.deinit()\n');
- holder=spawn(python,[holderScript,uuid],{stdio:['pipe','pipe','pipe']});
+ await writeFile(holderScript,'import sys,os,json,importlib.util\nspec=importlib.util.spec_from_file_location("cep_vbox",sys.argv[2])\nmod=importlib.util.module_from_spec(spec)\nspec.loader.exec_module(mod)\nm=mod.sdk()\nv=m.vbox\ns=m.getSessionObject(v)\nvm=v.findMachine(sys.argv[1])\nvm.lockMachine(s,m.constants.LockType_Write)\ntry:\n print(json.dumps({"pid":os.getpid()}),flush=True)\n sys.stdin.readline()\nfinally:\n s.unlockMachine()\n m.deinit()\n');
+ holder=spawn(python,[holderScript,uuid,resolve('stack/local-runtime/appliances/vbox-source-control.py')],{stdio:['pipe','pipe','pipe']});
  let stderr='';holder.stderr.on('data',b=>stderr+=b.toString());
  const line=await Promise.race([once(holder.stdout,'data').then(([b])=>b.toString()),once(holder,'exit').then(()=>{throw Error('SDK_HOLDER_EXIT:'+stderr)}),wait(15000).then(()=>{throw Error('SDK_HOLDER_TIMEOUT')})]);
  const pid=JSON.parse(line).pid;
@@ -104,7 +104,7 @@ try{
  assert.equal(await sha(saved),savedBefore);assert.equal(await sha(disk),diskBefore);
  assert.deepEqual(db.connection.prepare('PRAGMA foreign_key_check').all(),[]);
  assert.equal(await gitblob(seed),'95535136945c735593c446c2ec05d398018e3672');
- console.log('PASS_ACTUAL_VBOX_DISCARD_PROVIDER_AND_SQLITE',JSON.stringify({source:'149bb9a84eeb1a132abd245bfe2fdff0113cad38',actualVendorMethod:true,providerWriteLock:true,opaqueAdoptedReferenceOnly:true,staleTokenRejected:true,wrongStateIdentityRejected:true,providerPoweredOff:true,detachedReference:true,retainedStateBytes:true,diskBytesPreserved:true,mediaGraphPreserved:true,actualSqlite:true,replay:true,lostAckReadback:true,validGuestRAM:false,liveResumeShutdownNotRun:true}));
+ console.log('PASS_ACTUAL_VBOX_DISCARD_PROVIDER_AND_SQLITE',JSON.stringify({source:'e483bb39e1a6cdf65413a23e37af082ecdffb503',actualVendorMethod:true,providerWriteLock:true,opaqueAdoptedReferenceOnly:true,staleTokenRejected:true,wrongStateIdentityRejected:true,providerPoweredOff:true,detachedReference:true,retainedStateBytes:true,diskBytesPreserved:true,mediaGraphPreserved:true,actualSqlite:true,replay:true,lostAckReadback:true,validGuestRAM:false,liveResumeShutdownNotRun:true}));
 }finally{
  if(holder){holder.stdin.end();await once(holder,'exit').catch(()=>{});}
  if(native)await native.shutdown().catch(()=>{});if(terminal)await terminal.shutdown().catch(()=>{});if(db)db.close();
