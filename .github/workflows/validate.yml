@@ -1,10 +1,41 @@
-name: CEP Event241 real Docker start receipt crash falsifier
+name: CEP Event241 actual Docker launch custody and impacted regression
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  linux-docker-baseline:
+  linux-docker-recovery:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Exact source and actual local Docker/TUN prerequisites
+        working-directory: cep-qualification
+        run: |
+          export CEP_APPLIANCE_PYTHON="$(command -v python3)"
+          node verify-source-session-maintenance.mjs
+          node --check stack/local-runtime/terminal/docker-terminal-target.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+          docker --host unix:///var/run/docker.sock info --format '{{.ID}} {{.OSType}}'
+          docker --host unix:///var/run/docker.sock pull python:3.12-alpine
+          sudo modprobe tun || true
+          if [ ! -c /dev/net/tun ]; then sudo mkdir -p /dev/net; sudo mknod /dev/net/tun c 10 200; fi
+          test -c /dev/net/tun
+      - name: Actual provider death, exact start replay, actual abrupt TAP reattachment
+        working-directory: cep-qualification
+        run: node ues-event241-docker-start-custody.mjs
+      - name: Impacted actual Docker and TAP provider regression
+        working-directory: cep-qualification
+        run: node ues-docker-integrated-proof.mjs
+  linux-qemu-regression:
     if: github.actor == github.repository_owner
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -17,14 +48,54 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Verify exact prior source and actual local Docker
+      - name: Exact source and actual QEMU
         working-directory: cep-qualification
         run: |
           export CEP_APPLIANCE_PYTHON="$(command -v python3)"
           node verify-source-session-maintenance.mjs
           npm ci --ignore-scripts --no-audit --no-fund
-          docker --host unix:///var/run/docker.sock info --format '{{.ID}} {{.OSType}}'
-          docker --host unix:///var/run/docker.sock pull python:3.12-alpine
-      - name: Actual provider death before running container receipt
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils
+          export CEP_QEMU_SYSTEM="$(command -v qemu-system-x86_64)"
+          export CEP_QEMU_IMG="$(command -v qemu-img)"
+          node ues-event239-qemu-recovery.mjs
+  windows-qemu-regression:
+    if: github.actor == github.repository_owner
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Exact source, Windows syntax and actual QEMU prerequisites
+        shell: pwsh
         working-directory: cep-qualification
-        run: node ues-event241-docker-start-custody.mjs baseline
+        run: |
+          $env:CEP_APPLIANCE_PYTHON=(Get-Command python).Source
+          node verify-source-session-maintenance.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check stack/local-runtime/terminal/docker-terminal-target.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $paths=@("$env:ProgramFiles\qemu\qemu-img.exe","$env:ProgramFiles\QEMU\qemu-img.exe")
+          $q=Get-Command qemu-img.exe -ErrorAction SilentlyContinue
+          $path=if ($q) {$q.Source} else {$paths | Where-Object {Test-Path $_} | Select-Object -First 1}
+          if (-not $path) {
+            choco install qemu -y --no-progress --limit-output
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $path=$paths | Where-Object {Test-Path $_} | Select-Object -First 1
+          }
+          if (-not $path) { throw 'QEMU_IMG_PREREQUISITE_MISSING' }
+          $system=Join-Path (Split-Path $path) 'qemu-system-x86_64.exe'
+          if (-not (Test-Path $system)) { throw 'QEMU_SYSTEM_PREREQUISITE_MISSING' }
+          $env:CEP_QEMU_IMG=$path
+          $env:CEP_QEMU_SYSTEM=$system
+          node ues-event239-qemu-recovery.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
