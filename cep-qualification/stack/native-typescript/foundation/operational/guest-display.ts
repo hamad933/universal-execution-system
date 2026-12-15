@@ -119,7 +119,12 @@ export class GuestDisplay {
 
   async confirmReleased() {
     await this.queue;
-    if(this.releaseAcknowledged&&!(await this.releaseAcknowledged))throw Error('APPLIANCE_DISPLAY_RELEASE_UNCONFIRMED');
+    if(this.releaseAcknowledged&&!(await this.releaseAcknowledged)){
+      // A lost response does not mean the provider still holds this input.
+      // Retry the attachment-scoped release readback, not a new claim.
+      this.releaseAcknowledged=this.send({kind:'release'}).then(receipt=>receipt.released===true,()=>false);
+      if(!(await this.releaseAcknowledged))throw Error('APPLIANCE_DISPLAY_RELEASE_UNCONFIRMED');
+    }
   }
 
   setActive(active:boolean) {

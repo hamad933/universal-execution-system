@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdtemp,mkdir,copyFile,readFile,realpath,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join,resolve} from 'node:path';
+import {join,resolve,sep,extname} from 'node:path';
+import {createServer} from 'node:http';
+import {existsSync} from 'node:fs';
+import {chromium} from 'playwright-core';
 import {CepSqlitePersistenceProvider} from './stack/local-runtime/persistence/sqlite-persistence-provider.mjs';
 import {ConptyTerminalManager} from './stack/local-runtime/terminal/conpty-terminal-manager.mjs';
 import {NativeApplianceProvider} from './stack/local-runtime/persistence/native-appliance-provider.mjs';
@@ -63,6 +66,51 @@ try{
  await assert.rejects(input(old,'key',{key:'a',down:true}),/APPLIANCE_DISPLAY_INPUT_CUSTODY_MISMATCH/);assert.equal(sent.length,newerCount);
  await input(next,'release');assert.equal(live.heldKeys.size,0);assert.equal(live.attachment,null);
  pass('ACTUAL_QEMU_DISPLAY_RELEASE_READBACK',{actualQmp:true,lostResponseReadback:true,noDuplicateReleaseCommand:true,otherOwnerUnaffected:true,oldInputRejected:true});
+ // Mount the actual GuestDisplay owner against the same real QMP provider.
+ // Drop only the response after the real release completed, then prove UI
+ // confirmation recovers using the same attachment, without a second QMP release.
+ const browserProof={releaseRequests:[],errors:[],dropFirst:true};
+ const server=createServer(async(req,res)=>{
+   const reply=(status,obj)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(obj));};
+   try{
+     const u=new URL(req.url,'http://127.0.0.1');
+     if(u.pathname.startsWith('/v1/appliances/')){
+       let raw='';for await(const part of req)raw+=part;const body=JSON.parse(raw||'{}');
+       if(u.pathname.endsWith('/frame'))return reply(200,{ok:true,frame:await native.frame(body)});
+       if(u.pathname.endsWith('/display-input')){
+         const ack=await native.sendDisplay(body);
+         if(body.kind==='release'){
+           browserProof.releaseRequests.push({attachment:body.attachment,ack:structuredClone(ack),qmpCount:sent.length});
+           if(browserProof.dropFirst){browserProof.dropFirst=false;return reply(503,{ok:false,code:'FIXTURE_LOST_RESPONSE_AFTER_ACTUAL_RELEASE'});}
+         }
+         return reply(200,{ok:true,...ack});
+       }
+       return reply(404,{ok:false,code:'UNEXPECTED_FIXTURE_ROUTE'});
+     }
+     if(u.pathname==='/'){
+       res.writeHead(200,{'content-type':'text/html; charset=utf-8'});
+       return res.end('<!doctype html><html lang="en"><body><main id="fixture"></main><script type="module">import {GuestDisplay,guestDisplayMarkup} from "/dist/foundation/operational/guest-display.js";const root=document.querySelector("#fixture");root.innerHTML=guestDisplayMarkup();window.guest=new GuestDisplay(root,'+JSON.stringify(binding)+');guest.setActive(true);</script></body></html>');
+     }
+     const p=resolve(process.cwd(),'.'+u.pathname);if(!p.startsWith(resolve('dist')+sep))return res.writeHead(403).end();
+     res.writeHead(200,{'content-type':extname(p)==='.js'?'application/javascript':extname(p)==='.css'?'text/css':'application/octet-stream'});res.end(await readFile(p));
+   }catch(e){reply(e.status||409,{ok:false,code:e.code||e.message});}
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
+ try{
+   const executablePath=[process.env.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/google-chrome-stable'].find(p=>p&&existsSync(p));assert(executablePath,'ACTUAL_CHROME_REQUIRED');
+   browser=await chromium.launch({executablePath,headless:true});const page=await browser.newPage({viewport:{width:1280,height:720}});page.on('pageerror',e=>browserProof.errors.push(String(e)));
+   const port=server.address().port;await page.goto('http://127.0.0.1:'+port+'/?persistencePort='+port);
+   await page.waitForFunction(()=>window.guest?.previous,{timeout:15000});await page.locator('[data-display-capture]').click();
+   await until(()=>live.attachment,10000,'BROWSER_CLAIM_MISSING');const owner=live.attachment;
+   await page.keyboard.down('Shift');await until(()=>live.heldKeys.has('shift'),10000,'BROWSER_HELD_KEY_MISSING');
+   await page.evaluate(()=>guest.setInputAllowed(false));await until(()=>browserProof.releaseRequests.length===1,10000,'BROWSER_RELEASE_MISSING');
+   assert.equal(live.attachment,null);assert.equal(live.heldKeys.size,0);assert.equal(browserProof.releaseRequests[0].ack.released,true);
+   const before=sent.length;await page.evaluate(()=>guest.confirmReleased());assert.equal(browserProof.releaseRequests.length,2);
+   assert(browserProof.releaseRequests.every(x=>x.attachment===owner));assert.equal(browserProof.releaseRequests[1].ack.alreadyReleased,true);
+   assert.equal(sent.length,before);assert.equal(await page.locator('[data-display-capture]').isDisabled(),true);assert.equal(await page.locator('[data-display-capture]').getAttribute('aria-pressed'),'false');
+   assert.deepEqual(browserProof.errors,[]);await page.keyboard.up('Shift');await page.evaluate(()=>guest.dispose());
+   pass('ACTUAL_CHROME_GUEST_DISPLAY_RELEASE_RECOVERY',{headless:true,actualQmp:true,attachment:owner,realUiCapture:true,realHeldKey:true,lostResponse:true,releaseRequests:2,noSecondQmpRelease:true,disabledCapture:true,scope:'mounted GuestDisplay component; not original full Product window'});
+ }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
  await op('stop',{instanceId:b.id,expectedRevision:b.revision,epoch:b.runtime.epoch});assert.equal(native.instance(b.id).state,'STOPPED');
  assert.equal(await blob(seed),'95535136945c735593c446c2ec05d398018e3672');assert.equal(await sha(iso),isoBefore);
  console.log('PASS_EVENT238_MANAGED_QEMU_ALL');
