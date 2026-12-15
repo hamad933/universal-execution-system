@@ -10,8 +10,8 @@ import {selectedLocalPath} from '../appliances/local-path-custody.mjs';
 import {inspectImport, readAssetLocation, resolveVariantMedia, selectGns3Device, stageImport, stageIndependentQemuCopy} from '../appliances/catalog-import.mjs';
 import {engineStatus,ovmfFirmware,runTool,tool} from '../appliances/engine-tools.mjs';
 import {dynamipsStartupPath,frameOf,startEngine} from '../appliances/native-engine.mjs';
-import {openDockerFabric,retireDockerFabric} from '../appliances/docker-fabric.mjs';
-import {portableDiskName,portableLabSchema,portableQemuProfile,readPortableLab} from '../appliances/portable-native-lab.mjs';
+import {openDockerFabric} from '../appliances/docker-fabric.mjs';
+import {portableDiskName,portableLabSchema,portableQemuProfile,readPortableLab,capturePortableFirmware,assertPortableFirmwarePair,stagePortableFirmwareSeed,readManagedFirmwareSeed} from '../appliances/portable-native-lab.mjs';
 import {canonicalJson} from './sqlite-persistence-provider.mjs';
 import {inspectLocalDockerImage,observeProvisionedDockerTarget,provisionLocalDockerTarget,stopLocalDockerTarget} from '../terminal/docker-terminal-target.mjs';
 
@@ -122,6 +122,7 @@ export class NativeApplianceProvider {
           if(engine==='qemu'&&specification.firmware==='uefi')await ovmfFirmware();
           const {root,rootId} = await this.storage();
           await Promise.all(assets.map(asset => readAssetLocation(asset,root,rootId)));
+          if(specification.portableFirmware)await readManagedFirmwareSeed(root,rootId,specification.portableFirmware);
         }
         return {profileId,revision:profile.revision,status:'READY'};
       } catch (failure) {
@@ -511,11 +512,10 @@ export class NativeApplianceProvider {
   }
 
   async reconcileDocker(row,previous,operationId) {
-    const profile=this.profile(row.profile_id), authored=parse(row.binding_json),image=profile.specification.dockerImage;
+    const profile=this.profile(row.profile_id), authored=parse(row.binding_json);
+    if(profile.specification.dockerImage?.relayImageId)throw error('APPLIANCE_DOCKER_RELAY_REATTACH_UNAVAILABLE',409);
     const {target,running}=await observeProvisionedDockerTarget(previous.container,'cep-device-'+row.id,authored);
     if(!running){
-      if(image?.relayImageId)await retireDockerFabric(target,image,row,authored.networkAddress,{epoch:previous.epoch,
-        previous:previous.relay,token:digest([previous.epoch,operationId,'relay-reattach']),initialToken:previous.relayToken});
       return this.connection.transaction(()=>{
         this.update(row,'STOPPED',null);
         const result={instance:this.describe(this.instance(row.id)),observed:'RECORDED_DOCKER_CONTAINER_STOPPED'};
@@ -524,23 +524,15 @@ export class NativeApplianceProvider {
       });
     }
     this.assertRun(authored,row.profile_id);
-    const token=digest([previous.epoch,operationId,'relay-reattach']);
-    let session,relay,ports=[];
+    const session=await this.terminal.openContainer(target,authored);
     try{
-      if(image?.relayImageId){
-        await retireDockerFabric(target,image,row,authored.networkAddress,{epoch:previous.epoch,previous:previous.relay,token,initialToken:previous.relayToken});
-        relay=await openDockerFabric(target,image,row,authored.networkAddress,{epoch:previous.epoch,token});
-      }
-      session=await this.terminal.openContainer(target,authored);
       const current=this.terminal.session(session.id);
-      if(!current||current.state==='completed'||current.state==='unavailable'||relay?.closed)throw error('APPLIANCE_ENGINE_EXIT_BEFORE_ATTACH');
-      if(relay)ports=[this.fabric.attachStream(row.id,'eth0',relay)];
-      const live={session,container:target,ports,relay,binding:{instanceId:row.id,runId:row.run_id,epoch:previous.epoch},
+      if(!current||current.state==='completed'||current.state==='unavailable')throw error('APPLIANCE_ENGINE_EXIT_BEFORE_ATTACH');
+      const live={session,container:target,ports:[],binding:{instanceId:row.id,runId:row.run_id,epoch:previous.epoch},
         displayQueue:Promise.resolve(),heldKeys:new Set(),heldButtons:new Set()};
       this.active.set(row.id,live);
       return this.connection.transaction(()=>{
         this.update(row,'RUNNING',{...previous,container:target,sessionId:current.id,processId:current.processId,
-          ...(relay?{relay:relay.receipt,relayToken:token}:{}),
           reattachment:{previousSessionId:previous.sessionId,attachedAt:now()}});
         const result={instance:this.describe(this.instance(row.id)),observed:'RECORDED_DOCKER_CONTAINER_REATTACHED'};
         this.recordOperation(operationId,'COMMITTED',{ok:true,operationId,...result});
@@ -548,9 +540,7 @@ export class NativeApplianceProvider {
       });
     }catch(failure){
       this.active.delete(row.id);
-      for(const port of ports)this.fabric.removePort(port);
-      if(session)await this.terminal.close(session.id).then(({cleanup})=>{if(!cleanup.exited)failure.uncertain=true;}).catch(()=>{failure.uncertain=true;});
-      if(relay)await relay.stop().catch(()=>{failure.uncertain=true;});
+      await this.terminal.close(session.id).catch(()=>{});
       throw failure;
     }
   }
@@ -687,7 +677,7 @@ export class NativeApplianceProvider {
           await mkdir(dirname(target),{recursive:true});await rename(temporary,target);
         }
         const stored=existing??await stat(target);
-        const {name,source,descriptor,variant,...specification}=profile.specification;
+        const {name,source,descriptor,variant,portableFirmware,...specification}=profile.specification;
         const result=this.connection.transaction(()=>this.keepProfile({engine:'qemu',name:input.name.trim(),
           sourceKey:cloneSource,revision:row.revision,profile:specification,
           native:{kind:snapshot?'LINKED_IMMUTABLE_CHECKPOINT':'FULL_DISK_CLONE',...provenance}},[{...copy,id,rootId,locator,
@@ -758,7 +748,8 @@ export class NativeApplianceProvider {
       for(const [deviceIndex,device] of devices.entries()){
         signal.throwIfAborted();
         const profile=this.profile(device.profileId),assets=this.assets(device.profileId),disks=[];
-        if(profile.specification.firmware==='uefi')throw error('APPLIANCE_PORTABLE_LAB_FIRMWARE_STATE_UNAVAILABLE');
+        const cwd=join(root,'instances',device.id);
+        const firmware=profile.specification.firmware==='uefi'?await capturePortableFirmware(cwd,deviceIndex,profile.specification.portableFirmware):null;
         if(!assets.length||assets.length>8||assets.some(asset=>asset.format==='iso')){
           throw error('APPLIANCE_PORTABLE_LAB_WRITABLE_DISKS_REQUIRED');
         }
@@ -771,7 +762,13 @@ export class NativeApplianceProvider {
           const copy=await stageIndependentQemuCopy({base,overlay,destination:join(staging,file),virtual:asset.virtual_length,signal});
           disks.push({file,digest:copy.digest,bytes:copy.bytes,virtual:copy.virtual});
         }
-        entries.push({id:device.nodeId,name:device.name,sourceProfileId:profile.id,sourceProfileRevision:profile.revision,specification,disks});
+        if(firmware){
+          const final=await capturePortableFirmware(cwd,deviceIndex,profile.specification.portableFirmware);
+          if(canonicalJson(final.state)!==canonicalJson(firmware.state))throw error('APPLIANCE_PORTABLE_LAB_FIRMWARE_STATE_CHANGED');
+          await writeFile(join(staging,firmware.state.file),firmware.data,{flag:'wx',flush:true});
+        }
+        entries.push({id:device.nodeId,name:device.name,sourceProfileId:profile.id,sourceProfileRevision:profile.revision,specification,disks,
+          ...(firmware?{firmwareState:firmware.state}:{})});
       }
       if(canonicalJson(this.portableLabLinks(run.runId,devices))!==canonicalJson(links))throw error('APPLIANCE_PORTABLE_LAB_TOPOLOGY_CHANGED',409);
       const title=validName(input.name)?input.name.trim():source.definitionId;
@@ -797,10 +794,17 @@ export class NativeApplianceProvider {
       signal.throwIfAborted();
       if(await artifactDigest(join(dirname(reviewed.file),disk.file))!==disk.digest)throw error('APPLIANCE_PORTABLE_LAB_DISK_CHANGED');
     }
+    const firmwareDevices=reviewed.bundle.devices.filter(device=>device.firmwareState);
+    if(firmwareDevices.length){
+      const pair=await ovmfFirmware();
+      for(const device of firmwareDevices)assertPortableFirmwarePair(device.firmwareState,pair);
+    }
     for(const [index,device] of reviewed.bundle.devices.entries()){
+      signal.throwIfAborted();
+      const portableFirmware=device.firmwareState?await stagePortableFirmwareSeed(dirname(reviewed.file),device.firmwareState,root,rootId):null;
       const plan={file:reviewed.file,descriptorDigest:reviewed.manifestDigest,engine:'qemu',format:'cep-native-lab',
         portableStandalone:true,requiresManaged:true,name:device.name,sourceKey:'cep-native-lab:'+digest([input.operationId,device.id]),
-        revision:reviewed.manifestDigest,profile:device.specification,native:{kind:portableLabSchema,source:reviewed.bundle.source,nodeId:device.id},
+        revision:reviewed.manifestDigest,profile:{...device.specification,...(portableFirmware?{portableFirmware}:{})},native:{kind:portableLabSchema,source:reviewed.bundle.source,nodeId:device.id},
         diskFiles:device.disks.map(disk=>join(dirname(reviewed.file),disk.file)),expectedAssets:device.disks.map(disk=>disk.digest)};
       const assets=await stageImport(plan,{root,rootId,managed:true,signal,operationId:digest([input.operationId,index]),
         assetIdentity:(id,custody)=>this.assetIdentity(id,custody),assetReceipt:id=>this.admittedAssetReceipt(id)});
@@ -848,6 +852,7 @@ export class NativeApplianceProvider {
     const assets = await Promise.all(this.assets(profile.id).map(async asset => ({
       format:asset.format,path:await readAssetLocation(asset,root,rootId),
     })));
+    const firmwareSeed=profile.specification.portableFirmware?await readManagedFirmwareSeed(root,rootId,profile.specification.portableFirmware):null;
     const reservation = ['qemu','dynamips'].includes(profile.engine) ? profile.specification.memMiB * 1024 ** 2 : 0;
     if (reservation && reservation + this.pendingMemoryBytes > freemem() - 256 * 1024 ** 2) {
       throw error('APPLIANCE_HOST_MEMORY_UNAVAILABLE');
@@ -862,18 +867,13 @@ export class NativeApplianceProvider {
         if (!image) throw error('APPLIANCE_DOCKER_IMAGE_REQUIRED');
         const authored=parse(row.binding_json);
         const container=await provisionLocalDockerTarget({...image,name:'cep-device-' + row.id},authored);
-        const relayToken=image.relayImageId?digest([epoch,'relay-start']):null;
-        this.update(row,'STARTING',{epoch,engine:'docker',container,relayToken});
-        let relay,session,ports=[];
+        let relay;
         try{
-          if(image.relayImageId)relay=await openDockerFabric(container,image,row,authored.networkAddress,{epoch,token:relayToken});
-          session=await this.terminal.openContainer(container,authored);
-          if(relay?.closed)throw error('APPLIANCE_DOCKER_TAP_CLOSED_BEFORE_ATTACH');
-          ports=relay?[this.fabric.attachStream(row.id,'eth0',relay)]:[];
-          live={session,container,ports,relay,relayToken,binding:{instanceId:row.id,runId:row.run_id,epoch}};
+          if(image.relayImageId)relay=await openDockerFabric(container,image,row,authored.networkAddress);
+          const session=await this.terminal.openContainer(container,authored);
+          const ports=relay?[this.fabric.attachStream(row.id,'eth0',relay)]:[];
+          live={session,container,ports,relay,binding:{instanceId:row.id,runId:row.run_id,epoch}};
         }catch(error){
-          for(const port of ports)this.fabric.removePort(port);
-          if(session)await this.terminal.close(session.id).then(({cleanup})=>{if(!cleanup.exited)error.uncertain=true;}).catch(()=>{error.uncertain=true;});
           if(relay)await relay.stop().catch(()=>{error.uncertain=true;});
           await stopLocalDockerTarget(container).catch(()=>{error.uncertain=true;});
           throw error;
@@ -886,7 +886,7 @@ export class NativeApplianceProvider {
           if(vpcsMacIndex>255)throw error('APPLIANCE_VPCS_RUN_MAC_SPACE_EXHAUSTED',409);
         }
         live = await startEngine({instance:row,engine:profile.engine,specification:profile.specification,root,assets,
-          terminal:this.terminal,fabric:this.fabric,epoch,vpcsMacIndex});
+          terminal:this.terminal,fabric:this.fabric,epoch,vpcsMacIndex,firmwareSeed});
         live.binding = live.session.deviceBinding;
       }
       live.displayQueue = Promise.resolve();
@@ -897,7 +897,7 @@ export class NativeApplianceProvider {
       if (!current || ['unavailable','completed'].includes(current.state)) throw error('APPLIANCE_ENGINE_EXIT_BEFORE_ATTACH');
       this.update(row,'RUNNING',{epoch,sessionId:current.id,processId:current.processId,
         executable:live.toolPath ?? null,startedAt:current.createdAt,engine:profile.engine,qmp:live.features ?? null,
-        ...(live.container ? {container:live.container,relayToken:live.relayToken??null,...(live.relay?{relay:live.relay.receipt}:{})} : {}),...(live.startup?{startup:live.startup}:{}),
+        ...(live.container ? {container:live.container} : {}),...(live.startup?{startup:live.startup}:{}),
         ...(live.firmware?{firmware:live.firmware}:{}),
         ...(live.consoleEndpoint ? {consoleEndpoint:live.consoleEndpoint} : {})});
       return {instance:this.describe(this.instance(row.id))};
@@ -1158,8 +1158,7 @@ export class NativeApplianceProvider {
     await Promise.allSettled([...this.operations.values()].map(operation => operation.promise));
     const failures = await Promise.allSettled([...this.active].map(async ([id,live])=>{
       const row=this.instance(id);
-      if(!restart||!live.container||row.state!=='RUNNING')return this.stop(row,live);
-      if(live.relay)await live.relay.stop();
+      if(!restart||!live.container||live.relay||row.state!=='RUNNING')return this.stop(row,live);
       const {cleanup}=await this.terminal.close(live.session.id);
       if(!cleanup.exited)throw error('APPLIANCE_DOCKER_CHANNEL_DETACH_UNCERTAIN',409);
       this.clearLive(id,live);

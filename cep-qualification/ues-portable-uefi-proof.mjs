@@ -17,6 +17,8 @@ const root=await realpath(mkdtempSync(join(tmpdir(),'CEP_PORTABLE_UEFI_')));
 const storage=join(root,'appliances'),dbPath=join(root,'cep.sqlite'),seed=resolve('../cep-light-prior/cep.sqlite');
 mkdirSync(storage);assert.equal(blob(readFileSync(seed)),'95535136945c735593c446c2ec05d398018e3672');copyFileSync(seed,dbPath);
 const pair=await ovmfFirmware();console.log('ACTUAL_UEFI_PAIR',JSON.stringify(pair));
+// The isolated UES runtime designates its single pinned empty seed copy as its canonical database.
+process.env.CEP_SQLITE_PATH=dbPath;
 const p=new CepSqlitePersistenceProvider({databasePath:dbPath});
 const terminal=new ConptyTerminalManager({archiveRoot:join(root,'archive')});
 const bindings=new Map(),runs=new Map();

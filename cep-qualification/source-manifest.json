@@ -1,6 +1,6 @@
 {
-  "commit": "16995de8ec567bca3c9de56f37d0ac71c9f7d95d",
-  "tree": "5fdb68728c40cad73b6bd848df02f034ecc369da",
+  "commit": "32e39ec389c1e7c5987bab55fb4560649779c7eb",
+  "tree": "18e06e16b04e983e5ed0addacdd875f85128c5d4",
   "files": [
     {
       "path": ".gitattributes",
@@ -2074,8 +2074,8 @@
     },
     {
       "path": "stack/local-runtime/appliances/docker-fabric.mjs",
-      "blob": "aef80915f36c13e0a9490360c1511294155c84d5",
-      "size": 2834
+      "blob": "1a9512582c2e3f17afbdd264b0bd950520f7036a",
+      "size": 2368
     },
     {
       "path": "stack/local-runtime/appliances/docker-tap-relay.py",
@@ -2109,13 +2109,13 @@
     },
     {
       "path": "stack/local-runtime/appliances/native-engine.mjs",
-      "blob": "950db6ae95a2e1f32bb287ea7e8ede786280bb85",
-      "size": 19221
+      "blob": "b3a1d8a7393c2d493c37ae43c90a201dda5d5fc5",
+      "size": 19731
     },
     {
       "path": "stack/local-runtime/appliances/portable-native-lab.mjs",
-      "blob": "9bc008d84ddc7fa30fa3ee73564a3dee8ee0180d",
-      "size": 5740
+      "blob": "cccaa45c125aa9df23acfaa191ceb5731422a1cf",
+      "size": 10575
     },
     {
       "path": "stack/local-runtime/audit/audit-event-provider.mjs",
@@ -2179,8 +2179,8 @@
     },
     {
       "path": "stack/local-runtime/persistence/native-appliance-provider.mjs",
-      "blob": "fcb48c44879a0cef8a43baf12f6f8f5d7159650d",
-      "size": 69705
+      "blob": "3209ab27cf5f9a53fc50ca73ad221c5607dbf0a0",
+      "size": 69517
     },
     {
       "path": "stack/local-runtime/persistence/native-knowledge-admission.mjs",
@@ -2529,8 +2529,8 @@
     },
     {
       "path": "stack/local-runtime/terminal/docker-terminal-target.mjs",
-      "blob": "71958d5a804e6183d31d35d8adbc2514ceaa11ed",
-      "size": 15665
+      "blob": "a017169d5c8e9551d81fda80dfbd6e8c838c1e9f",
+      "size": 11864
     },
     {
       "path": "stack/local-runtime/terminal/powershell-readline-profile.mjs",
