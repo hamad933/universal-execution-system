@@ -1,4 +1,4 @@
-name: CEP cumulative owner-contract changed-owner qualification
+name: CEP portable UEFI state exact changed-owner qualification
 on:
   workflow_dispatch:
 permissions:
@@ -6,10 +6,6 @@ permissions:
 jobs:
   qualification:
     if: github.actor == github.repository_owner
-    strategy:
-      fail-fast: false
-      matrix:
-        phase: [qemu]
     runs-on: windows-2025
     timeout-minutes: 12
     steps:
@@ -18,42 +14,25 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Exact changed source and dependencies
+      - name: Exact source and dependencies
         shell: pwsh
         working-directory: cep-qualification
         run: |
-          node verify-cumulative-source.mjs
+          node verify-portable-uefi-source.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm ci --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Deterministic build and changed runtime syntax
-        if: matrix.phase == 'build'
-        shell: pwsh
-        working-directory: cep-qualification
-        run: |
-          node tools/build-runtime.mjs
+          node --check stack/local-runtime/appliances/portable-native-lab.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node verify-cumulative-source.mjs
-          if ($LASTEXITCODE -ne 0) { git diff --name-only; exit $LASTEXITCODE }
-          node --check stack/local-runtime/appliances/catalog-import.mjs
+          node --check stack/local-runtime/appliances/native-engine.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check stack/local-runtime/persistence/native-appliance-provider.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Changed runtime syntax only
-        shell: pwsh
-        working-directory: cep-qualification
-        run: |
-          node --check stack/local-runtime/appliances/catalog-import.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node --check stack/local-runtime/persistence/native-appliance-provider.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Install QEMU for actual managed-disk equivalence
-        if: matrix.phase == 'qemu'
+      - name: Actual QEMU and installed OVMF prerequisite
         shell: pwsh
         timeout-minutes: 7
         run: |
@@ -63,14 +42,31 @@ jobs:
             choco install qemu -y --no-progress --limit-output
             if ($LASTEXITCODE -ne 0) { throw 'QEMU_INSTALL_PREREQUISITE_FAILED' }
           }
-          $path = if ($q) { $q.Source } else { $paths | Where-Object { Test-Path $_ } | Select-Object -First 1 }
-          if (-not $path) { throw 'QEMU_IMG_PREREQUISITE_MISSING' }
-          "CEP_QEMU_IMG=$path" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Changed owner positive and negative proof
-        if: matrix.phase != 'build'
+          $img = if ($q) { $q.Source } else { $paths | Where-Object { Test-Path $_ } | Select-Object -First 1 }
+          if (-not $img) { throw 'QEMU_IMG_PREREQUISITE_MISSING' }
+          $homeDir = Split-Path $img
+          $system = Join-Path $homeDir 'qemu-system-x86_64.exe'
+          if (-not (Test-Path $system)) { throw 'QEMU_SYSTEM_PREREQUISITE_MISSING' }
+          $fw = @(Get-ChildItem -Path $homeDir -Recurse -File -Filter '*.fd')
+          $codes = @($fw | Where-Object { $_.Name -match '(?i)(edk2.*x86_64.*code|OVMF_CODE)' -and $_.Name -notmatch '(?i)secure|secboot|ms\.' })
+          $vars = @($fw | Where-Object { $_.Name -match '(?i)(edk2.*(i386|x86_64).*vars|OVMF_VARS)' -and $_.Name -notmatch '(?i)secure|secboot|ms\.' })
+          $selected = $null
+          foreach ($c in $codes) { foreach ($v in $vars) {
+            if (($c.Length + $v.Length) -in @(2097152,4194304)) {
+              $cb=[IO.File]::ReadAllBytes($c.FullName);$vb=[IO.File]::ReadAllBytes($v.FullName)
+              if ([Text.Encoding]::ASCII.GetString($cb,40,4) -eq '_FVH' -and [Text.Encoding]::ASCII.GetString($vb,40,4) -eq '_FVH') { $selected=@($c.FullName,$v.FullName);break }
+            }
+          }; if ($selected) { break } }
+          if (-not $selected) { $fw | Select-Object Name,Length; throw 'EXACT_OVMF_PAIR_PREREQUISITE_MISSING' }
+          "CEP_QEMU_IMG=$img" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          "CEP_QEMU_SYSTEM=$system" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          "CEP_QEMU_OVMF_CODE=$($selected[0])" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          "CEP_QEMU_OVMF_VARS=$($selected[1])" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          & $system --version
+      - name: Real QEMU firmware state export import and restart
         shell: pwsh
         working-directory: cep-qualification
         timeout-minutes: 4
         run: |
-          node ues-cumulative-owner-proof.mjs ${{ matrix.phase }}
+          node ues-portable-uefi-proof.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
