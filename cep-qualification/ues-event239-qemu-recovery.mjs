@@ -31,14 +31,14 @@ async function closeProvider(restart=false){if(native)await native.shutdown({res
 const op=async(kind,input)=>native.operation(kind,{...input,operationId:input.operationId||randomUUID()});
 const request=(id,extra={})=>{const row=native.instance(id),runtime=JSON.parse(row.runtime_json||'null');return {instanceId:id,expectedRevision:row.revision,runId,epoch:runtime?.epoch,...extra};};
 async function heartbeat(instance){
- let text='',cursor=0;await until(()=>{const r=terminal.output(instance.runtime.sessionId,cursor);text+=Buffer.from(r.dataBase64,'base64').toString('utf8');cursor=r.nextCursor;return text.includes('CEP239_HEARTBEAT');},30000,'ACTUAL_GUEST_HEARTBEAT_MISSING');return text;
+ let text='',cursor=0;await until(()=>{const r=terminal.output(instance.runtime.sessionId,cursor);text+=Buffer.from(r.dataBase64,'base64').toString('utf8');cursor=r.nextCursor;return text.includes('C239H');},30000,'ACTUAL_GUEST_HEARTBEAT_MISSING');return text;
 }
 function bootBytes(){
  // Benign boot-sector witness: one boot marker, then a periodic serial heartbeat.
  const code=[0xfa,0x31,0xc0,0x8e,0xd8,0x8e,0xd0,0xbc,0,0x7c,0xfb];const out=(p,v)=>code.push(0xba,p&255,p>>8,0xb0,v,0xee);
  out(0x3f9,0);out(0x3fb,0x80);out(0x3f8,1);out(0x3f9,0);out(0x3fb,3);out(0x3fa,0xc7);out(0x3fc,0x0b);
  const print=text=>{for(const byte of Buffer.from(text)){code.push(0xba,0xfd,0x03,0xec,0xa8,0x20,0x74,0xfb);out(0x3f8,byte);}};
- print('CEP239_BOOT_ONCE\r\n');const loop=code.length;print('CEP239_HEARTBEAT\r\n');
+ print('C239B\r\n');const loop=code.length;print('C239H\r\n');
  code.push(0xb4,0x86,0xb9,0x0f,0,0xba,0x40,0x42,0xcd,0x15);const rel=loop-(code.length+3);code.push(0xe9,rel&255,(rel>>8)&255);assert(code.length<510);
  const bytes=Buffer.alloc(1048576);Buffer.from(code).copy(bytes);bytes[510]=0x55;bytes[511]=0xaa;return bytes;
 }
@@ -83,7 +83,7 @@ root=await realpath(await mkdtemp(join(tmpdir(),'CEP239_QEMU_RECOVERY_')));
 const owned=[];let child;
 const crashWorker=async mode=>{
  let logs='';child=spawn(process.execPath,[resolve('ues-event239-qemu-recovery.mjs'),'worker',mode,root],{windowsHide:true,stdio:['ignore','pipe','pipe']});for(const s of [child.stdout,child.stderr])s.on('data',b=>{logs=(logs+b).slice(-16000);});const exited=once(child,'exit');
- const witness=await until(async()=>{if(child.exitCode!==null||child.signalCode!==null)throw Error('WORKER_EXIT:'+logs);try{return JSON.parse(await readFile(join(root,mode+'.json'),'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;return null;}},90000,'CRASH_SEAM_MISSING');
+ let witness;const end=Date.now()+90000;while(Date.now()<end){if(child.exitCode!==null||child.signalCode!==null)throw Error('WORKER_EXIT:'+child.exitCode+':'+child.signalCode+':'+logs);try{witness=JSON.parse(await readFile(join(root,mode+'.json'),'utf8'));break;}catch(e){if(e.code!=='ENOENT')throw e;}await wait(100);}if(!witness)throw Error('CRASH_SEAM_MISSING:'+logs);
  assert.equal(witness.providerPid,child.pid);owned.push(...witness.records);assert(child.kill('SIGKILL'));const [code,signal]=await exited;assert(code!==0||signal);child=null;
  return witness;
 };
@@ -118,8 +118,8 @@ try{
    assert.equal(x.runtime.processId,before[i].pid);assert.equal(x.runtime.epoch,before[i].epoch);assert.deepEqual(x.runtime.nativeLaunch.identity,before[i].identity);assert.deepEqual(x.runtime.nativeLaunch.ports,before[i].ports);assert.notEqual(x.runtime.sessionId,before[i].session);assert.equal(terminal.session(before[i].session),null);assert.equal((await native.active.get(x.id).qmp.call('query-uuid')).UUID,x.runtime.epoch);
   }
   assert.equal(a.state,'RUNNING');assert.equal(b.state,'PAUSED');assert.equal((await native.active.get(bId).qmp.call('query-status')).running,false);
-  assert.equal((await op('reconcile',reattachA)).idempotentReplay,true);const aText=await heartbeat(a);assert(!aText.includes('CEP239_BOOT_ONCE'),'UNEXPECTED_GUEST_COLD_BOOT');
-  b=(await op('resume',request(bId))).instance;assert.equal(b.state,'RUNNING');assert(!(await heartbeat(b)).includes('CEP239_BOOT_ONCE'),'UNEXPECTED_PAUSED_GUEST_COLD_BOOT');
+  assert.equal((await op('reconcile',reattachA)).idempotentReplay,true);const aText=await heartbeat(a);assert(!aText.includes('C239B'),'UNEXPECTED_GUEST_COLD_BOOT');
+  b=(await op('resume',request(bId))).instance;assert.equal(b.state,'RUNNING');assert(!(await heartbeat(b)).includes('C239B'),'UNEXPECTED_PAUSED_GUEST_COLD_BOOT');
   const link=native.links(runId).find(x=>x.id===meta.linkId);assert.equal(link.ports.length,2);assert(link.ports.every(x=>x.attached));
   pass('ACTUAL_RUNNING_PAUSED_REATTACH',{actualGracefulProviderRestart:true,actualSecondProviderCrash:true,twoIndependentEngines:true,samePidBirthEpoch:true,pausedPreserved:true,actualSerialHeartbeatWithoutColdBoot:true,exactUdpEndpointRebind:true,oldChannelRetired:true,wrongEpochAndRunRejected:true,reconcileReplay:true});
   await op('stop',request(aId));assert.equal(native.instance(aId).state,'STOPPED');assert.equal(native.instance(bId).state,'RUNNING');const remaining=record(bId,native.active.get(bId));owned.push(remaining);await closeProvider(true);
@@ -127,4 +127,4 @@ try{
   pass('ACTUAL_ENGINE_EXIT_RECOVERY',{actualOwnedProcessExit:true,observedStopped:true,noAutomaticRelaunch:true,siblingStopIndependent:true,foreignKeys:true,donorUnchanged:true,seedUnchanged:true});
  }
  console.log('PASS_EVENT239_QEMU_RECOVERY_ALL');
-}finally{clearTimeout(watchdog);if(child){child.kill('SIGKILL');await once(child,'exit').catch(()=>{});}try{await closeProvider();}catch(e){console.error('FIXTURE_PROVIDER_CLEANUP',e.message);}for(const r of owned.reverse())try{await killOwned(r);}catch(e){console.error('FIXTURE_OWNED_PROCESS_CLEANUP',e.message);}await rm(root,{recursive:true,force:true,maxRetries:8,retryDelay:300});}
+}finally{clearTimeout(watchdog);if(child&&child.exitCode===null&&child.signalCode===null){const done=once(child,'exit');child.kill('SIGKILL');await done.catch(()=>{});}try{await closeProvider();}catch(e){console.error('FIXTURE_PROVIDER_CLEANUP',e.message);}for(const r of owned.reverse())try{await killOwned(r);}catch(e){console.error('FIXTURE_OWNED_PROCESS_CLEANUP',e.message);}await rm(root,{recursive:true,force:true,maxRetries:8,retryDelay:300});}
